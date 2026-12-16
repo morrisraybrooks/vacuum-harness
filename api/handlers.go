@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
 	"syscall"
 	"time"
 
@@ -17,7 +18,8 @@ import (
 
 // Server represents the API server
 type Server struct {
-	messageBus *core.MessageBus
+	messageBus   *core.MessageBus
+	orchestrator *core.Orchestrator
 	port       int
 	startTime  time.Time
 	isRunning  bool
@@ -36,9 +38,29 @@ func (s *Server) SetMessageBus(bus *core.MessageBus) {
 	s.messageBus = bus
 }
 
+// SetOrchestrator sets the orchestrator reference so the API can report agent state
+func (s *Server) SetOrchestrator(o *core.Orchestrator) {
+	s.orchestrator = o
+}
+
+// corsMiddleware allows a locally served dashboard page to call this API
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Start starts the API server
 func (s *Server) Start() error {
 	router := mux.NewRouter()
+	router.Use(corsMiddleware)
 	
 	// Health and status
 	router.HandleFunc("/api/v1/health", s.handleHealth).Methods("GET")
@@ -47,6 +69,9 @@ func (s *Server) Start() error {
 	
 	// Basic info
 	router.HandleFunc("/api/v1/info", s.handleInfo).Methods("GET")
+
+	// Agent roster and state
+	router.HandleFunc("/api/v1/agents", s.handleAgents).Methods("GET", "OPTIONS")
 	
 	// API documentation
 	router.HandleFunc("/api/v1", s.handleAPIDoc).Methods("GET")
@@ -111,6 +136,32 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"environment": getEnv("ENVIRONMENT", "development"),
 		"startTime":   s.startTime.Format(time.RFC3339),
 		"uptime":      time.Since(s.startTime).String(),
+	})
+}
+
+func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
+	agents := []map[string]interface{}{}
+
+	if s.orchestrator != nil {
+		for id, a := range s.orchestrator.GetAgents() {
+			agents = append(agents, map[string]interface{}{
+				"id":          id,
+				"name":        a.GetName(),
+				"description": a.GetDescription(),
+				"state":       fmt.Sprintf("%v", a.GetState()),
+				"priority":    fmt.Sprintf("%v", a.GetPriority()),
+			})
+		}
+	}
+
+	sort.Slice(agents, func(i, j int) bool {
+		return agents[i]["id"].(string) < agents[j]["id"].(string)
+	})
+
+	writeJSONResponse(w, http.StatusOK, map[string]interface{}{
+		"count":     len(agents),
+		"agents":    agents,
+		"timestamp": time.Now().Format(time.RFC3339),
 	})
 }
 

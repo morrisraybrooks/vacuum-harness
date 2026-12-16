@@ -71,6 +71,7 @@ func (s *Server) Init() error {
 	// Initialize API server
 	s.apiServer = api.NewServer(s.port)
 	s.apiServer.SetMessageBus(s.messageBus)
+	s.apiServer.SetOrchestrator(s.orchestrator)
 	log.Println("API server initialized")
 	
 	log.Println("Server initialized successfully")

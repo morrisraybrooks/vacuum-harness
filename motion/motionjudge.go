@@ -311,7 +311,7 @@ func (a *MotionJudgeAgent) Start() error {
 	
 	// Auto-calibrate if needed
 	if a.config.AutoCalibrate && !a.calibration.Calibrated {
-		if err := a.StartCalibration(); err != nil {
+		if err := a.startCalibrationLocked(); err != nil {
 			a.LogError(fmt.Sprintf("Failed to start calibration: %v", err))
 			return err
 		}
@@ -554,7 +554,14 @@ func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 func (a *MotionJudgeAgent) StartCalibration() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
+	return a.startCalibrationLocked()
+}
+
+// startCalibrationLocked performs calibration startup. The caller MUST already
+// hold a.mu. sync.RWMutex is not reentrant, so a locked caller (such as Start)
+// must use this instead of StartCalibration or it will deadlock itself.
+func (a *MotionJudgeAgent) startCalibrationLocked() error {
 	if a.state == StateCalibrating {
 		return fmt.Errorf("already calibrating")
 	}

@@ -126,30 +126,47 @@ run-pi: build-linux-arm64
 	@GOOS=linux GOARCH=arm64 $(GOCMD) run $(MAIN_FILE)
 
 # =============================================================================
-# ODROID targets
+# Emergency stop (Slice 0)
 # =============================================================================
+# The estop binary is deliberately separate from the agent harness: it must keep
+# working when everything else is wedged.
 
-.PHONY: build-odroid
-build-odroid:
-	@echo "Building for ODROID (ARM64)..."
-	@mkdir -p $(BUILD_DIR)/odroid
-	GOOS=linux GOARCH=arm64 $(GOBUILD) $(BUILD_FLAGS) -ldflags="$(LDFLAGS)" -o $(BUILD_DIR)/odroid/$(BINARY) $(MAIN_FILE)
-	@echo "Build complete: $(BUILD_DIR)/odroid/$(BINARY)"
+ESTOP_BINARY := estop
+ESTOP_MAIN := ./cmd/estop
 
-.PHONY: deploy-odroid
-deploy-odroid: build-odroid
-	@echo "Deploying to ODROID..."
-	@if [ -z "$$ODROID_HOST" ]; then \
-		echo "Error: ODROID_HOST environment variable not set"; \
+.PHONY: build-estop
+build-estop:
+	@echo "Building $(ESTOP_BINARY) for Raspberry Pi 4 (linux/arm64)..."
+	@mkdir -p $(BUILD_DIR)/linux_arm64
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GOBUILD) $(BUILD_FLAGS) -ldflags="$(LDFLAGS)" \
+		-o $(BUILD_DIR)/linux_arm64/$(ESTOP_BINARY) $(ESTOP_MAIN)
+	@echo "Build complete: $(BUILD_DIR)/linux_arm64/$(ESTOP_BINARY)"
+
+.PHONY: test-estop
+test-estop:
+	@echo "Testing the emergency stop..."
+	$(GOTEST) -race ./estop/... ./hardware/... ./safety/limits/... ./cmd/estop/...
+
+.PHONY: run-estop-sim
+run-estop-sim:
+	@echo "Running estop in simulation mode (no hardware)..."
+	$(GOCMD) run $(ESTOP_MAIN) --simulate --socket /tmp/estop.sock
+
+.PHONY: deploy-estop
+deploy-estop: build-estop
+	@echo "Deploying estop to the Pi..."
+	@if [ -z "$$PI_HOST" ]; then \
+		echo "Error: PI_HOST environment variable not set"; \
 		exit 1; \
 	fi
-	@scp $(BUILD_DIR)/odroid/$(BINARY) odroid@$$ODROID_HOST:/home/odroid/
-	@echo "Deployed to ODROID"
-
-.PHONY: run-odroid
-run-odroid: build-odroid
-	@echo "Running on ODROID..."
-	@GOOS=linux GOARCH=arm64 $(GOCMD) run $(MAIN_FILE)
+	@echo "WARNING: the C++ VacuumController must be stopped and disabled on the"
+	@echo "target before starting estop. libgpiod line requests are exclusive."
+	@scp $(BUILD_DIR)/linux_arm64/$(ESTOP_BINARY) pi@$$PI_HOST:/tmp/$(ESTOP_BINARY)
+	@scp cmd/estop/estop.service pi@$$PI_HOST:/tmp/estop.service
+	@echo "Copied. On the Pi, finish with:"
+	@echo "  sudo install -m 0755 /tmp/estop /usr/local/bin/estop"
+	@echo "  sudo install -m 0644 /tmp/estop.service /etc/systemd/system/estop.service"
+	@echo "  sudo systemctl daemon-reload && sudo systemctl enable --now estop"
 
 # Docker targets
 
@@ -310,6 +327,12 @@ help:
 	@echo "    make docker-build-pi - Build Docker image for Raspberry Pi"
 	@echo "    make docker-run      - Run Docker container"
 	@echo "    make docker-push     - Push Docker image"
+	@echo ""
+	@echo "  Emergency stop:"
+	@echo "    make build-estop     - Build the e-stop binary for the Pi 4"
+	@echo "    make test-estop      - Test the e-stop and hardware layer"
+	@echo "    make run-estop-sim   - Run the e-stop against fakes, no hardware"
+	@echo "    make deploy-estop    - Copy the e-stop to the Pi (requires PI_HOST)"
 	@echo ""
 	@echo "  Raspberry Pi:"
 	@echo "    make deploy-pi       - Deploy to Raspberry Pi (requires PI_HOST)"

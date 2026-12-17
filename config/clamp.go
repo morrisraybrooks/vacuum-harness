@@ -6,6 +6,19 @@ import (
 	"github.com/morris/vacuum-agents/safety/limits"
 )
 
+// Bounds on the timing fields. These are not tissue limits, so they are not
+// in safety/limits, but they are safety-relevant all the same: a non-positive
+// interval panics time.NewTicker in a goroutine where nothing can recover it,
+// and an enormous one means a ceiling that is checked once an hour, which is
+// not a ceiling.
+const (
+	MinCheckIntervalMs  = 10
+	MaxCheckIntervalMs  = 5000
+	MinMonitoringRateHz = 1
+	MaxMonitoringRateHz = 1000
+	MinSensorTimeoutMs  = 50
+)
+
 // ClampToFloor forces every safety ceiling down to the floor in
 // safety/limits and returns one Clamp per value it had to move.
 //
@@ -36,6 +49,10 @@ func (c *Config) ClampToFloor() []Clamp {
 		&p.MaxPressureMmHg,
 		limits.MaxPressureStimulationMmHg,
 		"limits.MaxPressureStimulationMmHg")
+	ceiling("safety.pressure_limits.max_vacuum_mmhg",
+		&p.MaxVacuumMmHg,
+		limits.MaxPressureStimulationMmHg,
+		"limits.MaxPressureStimulationMmHg")
 	ceiling("safety.pressure_limits.warning_threshold_mmhg",
 		&p.WarningThresholdMmHg,
 		limits.WarningThresholdMmHg,
@@ -44,6 +61,40 @@ func (c *Config) ClampToFloor() []Clamp {
 		&p.AntiDetachmentThresholdMmHg,
 		limits.DefaultDetachmentThresholdMmHg,
 		"limits.DefaultDetachmentThresholdMmHg")
+
+	// Min pressure is bounded both ways. Below the sensors' valid range it
+	// silently disables the low-pressure check; above the max ceiling every
+	// reading becomes a violation.
+	if p.MinPressureMmHg < limits.MinValidPressure {
+		clamps = append(clamps, Clamp{
+			Field:     "safety.pressure_limits.min_pressure_mmhg",
+			Requested: p.MinPressureMmHg,
+			Applied:   limits.MinValidPressure,
+			Limit:     "limits.MinValidPressure",
+		})
+		p.MinPressureMmHg = limits.MinValidPressure
+	}
+
+	// Timing. Recorded as clamps so the settings page shows them like any
+	// other refusal.
+	clampInt := func(field string, value *int, min, max int, why string) {
+		if *value < min {
+			clamps = append(clamps, Clamp{Field: field, Requested: float64(*value), Applied: float64(min), Limit: why})
+			*value = min
+		} else if *value > max {
+			clamps = append(clamps, Clamp{Field: field, Requested: float64(*value), Applied: float64(max), Limit: why})
+			*value = max
+		}
+	}
+	clampInt("safety.safety_features.check_interval_ms",
+		&c.Safety.SafetyFeatures.CheckIntervalMs,
+		MinCheckIntervalMs, MaxCheckIntervalMs, "config.MinCheckIntervalMs..MaxCheckIntervalMs")
+	clampInt("calibration.sensor_settings.monitoring_rate_hz",
+		&c.Calibration.SensorSettings.MonitoringRateHz,
+		MinMonitoringRateHz, MaxMonitoringRateHz, "config.MinMonitoringRateHz..MaxMonitoringRateHz")
+	clampInt("calibration.sensor_settings.sensor_timeout_ms",
+		&c.Calibration.SensorSettings.SensorTimeoutMs,
+		MinSensorTimeoutMs, 1<<20, "config.MinSensorTimeoutMs")
 
 	return clamps
 }
@@ -86,3 +137,6 @@ func (c Config) Validate() []error {
 
 	return errs
 }
+
+// limitsMinValidPressure is the lowest pressure the sensors call valid.
+func limitsMinValidPressure() float64 { return limits.MinValidPressure }

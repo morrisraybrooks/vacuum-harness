@@ -13,6 +13,7 @@ func Default() Config {
 		Safety: SafetyTab{
 			PressureLimits: PressureLimits{
 				MaxPressureMmHg:             limits.MaxPressureStimulationMmHg,
+				MaxVacuumMmHg:               limits.MaxPressureStimulationMmHg,
 				WarningThresholdMmHg:        limits.WarningThresholdMmHg,
 				AntiDetachmentThresholdMmHg: limits.DefaultDetachmentThresholdMmHg,
 				MinPressureMmHg:             limits.MinValidPressure,

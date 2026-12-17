@@ -11,7 +11,9 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -26,6 +28,13 @@ type Config struct {
 	Hardware    HardwareTab    `yaml:"hardware"`
 	Display     DisplayTab     `yaml:"display"`
 	Diagnostics DiagnosticsTab `yaml:"diagnostics"`
+
+	// Clamped records what the floor refused on load. It is not part of the
+	// file: Save uses it to write the operator's original request back
+	// instead of laundering the clamped value into their choice. Without
+	// this, a settings page that saves an unrelated change would quietly
+	// rewrite a safety number and the refusal would vanish on next boot.
+	Clamped []Clamp `yaml:"-" json:"clamped,omitempty"`
 }
 
 // SafetyTab is the Safety tab. Its ceilings are clamped to safety/limits on
@@ -35,10 +44,17 @@ type SafetyTab struct {
 	SafetyFeatures SafetyFeatures `yaml:"safety_features"`
 }
 
-// PressureLimits is the Pressure Limits group. These are the numbers the
-// SafetyGuardian enforces, and the only ones in this file with a hard floor.
+// PressureLimits is the Pressure Limits group.
+//
+// MaxPressureMmHg, MaxVacuumMmHg and MinPressureMmHg are the numbers the
+// SafetyGuardian checks against. WarningThresholdMmHg and
+// AntiDetachmentThresholdMmHg are clamped and stored but NOT yet read by any
+// check: they are scaffolding for the slice that builds those checks. They
+// are labelled here rather than left to look enforced, because a setting
+// that appears to work and does nothing is this layer's stated anti-goal.
 type PressureLimits struct {
 	MaxPressureMmHg             float64 `yaml:"max_pressure_mmhg"`
+	MaxVacuumMmHg               float64 `yaml:"max_vacuum_mmhg"`
 	WarningThresholdMmHg        float64 `yaml:"warning_threshold_mmhg"`
 	AntiDetachmentThresholdMmHg float64 `yaml:"anti_detachment_threshold_mmhg"`
 	MinPressureMmHg             float64 `yaml:"min_pressure_mmhg"`
@@ -165,19 +181,36 @@ func Load(path string) (Config, []Clamp, error) {
 		return Config{}, nil, fmt.Errorf("reading config %s: %w", path, err)
 	}
 
-	// Unmarshal over the defaults, so a key absent from the file keeps its
+	// Decode over the defaults, so a key absent from the file keeps its
 	// floor-compliant default rather than Go's zero value. A zero ceiling
 	// would make every reading an overpressure.
-	if err := yaml.Unmarshal(data, &c); err != nil {
+	//
+	// KnownFields(true) because the same overlay that rescues an omitted key
+	// would otherwise hide a typo: an operator who means to lower a ceiling
+	// and misspells the key would silently get the default back. A misspelled
+	// key is a typo the operator has to see.
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil && err != io.EOF {
 		return Config{}, nil, fmt.Errorf("parsing config %s: %w", path, err)
 	}
 
 	clamps := c.ClampToFloor()
+	c.Clamped = clamps
 	return c, clamps, nil
 }
 
 // Save writes the config to path.
+//
+// A value the floor refused is written back as the operator asked for it, not
+// as the clamped figure. The file is their intent; the clamp is ours, and it
+// is reported through the API rather than smuggled into their file.
 func (c Config) Save(path string) error {
+	for _, cl := range c.Clamped {
+		c.restoreRequested(cl)
+	}
+	c.Clamped = nil
+
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("encoding config: %w", err)
@@ -186,4 +219,27 @@ func (c Config) Save(path string) error {
 		return fmt.Errorf("writing config %s: %w", path, err)
 	}
 	return nil
+}
+
+// restoreRequested puts one refused value back as it was asked for, so Save
+// does not rewrite the operator's file with our clamp.
+func (c *Config) restoreRequested(cl Clamp) {
+	switch cl.Field {
+	case "safety.pressure_limits.max_pressure_mmhg":
+		c.Safety.PressureLimits.MaxPressureMmHg = cl.Requested
+	case "safety.pressure_limits.max_vacuum_mmhg":
+		c.Safety.PressureLimits.MaxVacuumMmHg = cl.Requested
+	case "safety.pressure_limits.warning_threshold_mmhg":
+		c.Safety.PressureLimits.WarningThresholdMmHg = cl.Requested
+	case "safety.pressure_limits.anti_detachment_threshold_mmhg":
+		c.Safety.PressureLimits.AntiDetachmentThresholdMmHg = cl.Requested
+	case "safety.pressure_limits.min_pressure_mmhg":
+		c.Safety.PressureLimits.MinPressureMmHg = cl.Requested
+	case "safety.safety_features.check_interval_ms":
+		c.Safety.SafetyFeatures.CheckIntervalMs = int(cl.Requested)
+	case "calibration.sensor_settings.monitoring_rate_hz":
+		c.Calibration.SensorSettings.MonitoringRateHz = int(cl.Requested)
+	case "calibration.sensor_settings.sensor_timeout_ms":
+		c.Calibration.SensorSettings.SensorTimeoutMs = int(cl.Requested)
+	}
 }

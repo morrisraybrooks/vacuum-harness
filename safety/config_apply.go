@@ -21,6 +21,15 @@ func (a *SafetyGuardianAgent) IsSessionActive() bool {
 	return a.sessionActive
 }
 
+// PendingCheckIntervalMs returns the check interval the config asked for,
+// which takes effect at the next restart. The settings page labels this field
+// restart-only; this is the value it will get.
+func (a *SafetyGuardianAgent) PendingCheckIntervalMs() int {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.pendingCheckIntervalMs
+}
+
 // ApplyConfig takes the guardian's enforced limits from the config file.
 //
 // While a session is running, a ceiling may only move down: raising one is
@@ -46,7 +55,7 @@ func (a *SafetyGuardianAgent) ApplyConfig(c config.Config) error {
 		for _, cg := range []ceiling{
 			{"max_pressure_mmhg", a.config.MaxPressureMmHg, p.MaxPressureMmHg},
 			{"warning_threshold_mmhg", a.config.WarningPressureMmHg, p.WarningThresholdMmHg},
-			{"max_vacuum_mmhg", a.config.MaxVacuumMmHg, p.MaxPressureMmHg},
+			{"max_vacuum_mmhg", a.config.MaxVacuumMmHg, p.MaxVacuumMmHg},
 		} {
 			if cg.proposed > cg.current {
 				return fmt.Errorf(
@@ -58,10 +67,15 @@ func (a *SafetyGuardianAgent) ApplyConfig(c config.Config) error {
 
 	a.config.MaxPressureMmHg = p.MaxPressureMmHg
 	a.config.MinPressureMmHg = p.MinPressureMmHg
-	a.config.MaxVacuumMmHg = p.MaxPressureMmHg
+	a.config.MaxVacuumMmHg = p.MaxVacuumMmHg
 	a.config.WarningPressureMmHg = p.WarningThresholdMmHg
-	a.config.CheckIntervalMs = c.Safety.SafetyFeatures.CheckIntervalMs
 	a.config.StopOnCritical = c.Safety.SafetyFeatures.StopOnCritical
+
+	// CheckIntervalMs is restart-only. monitor() reads a.config.CheckIntervalMs
+	// without the lock and builds its ticker once, so writing the live value
+	// here would be a data race that has no effect anyway. Hold it for the
+	// next boot instead of pretending it applied.
+	a.pendingCheckIntervalMs = c.Safety.SafetyFeatures.CheckIntervalMs
 
 	// Rebuild the exposed limit table, or the settings page would keep
 	// rendering the values from boot.

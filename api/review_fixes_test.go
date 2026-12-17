@@ -2,6 +2,10 @@ package api
 
 import (
 	"context"
+
+	"github.com/morris/vacuum-agents/core"
+	"github.com/morris/vacuum-agents/game"
+	"github.com/morris/vacuum-agents/safety"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -151,5 +155,51 @@ func TestUnknownOutcomeIsRejected(t *testing.T) {
 
 	if rec := postSession(t, s, id, "end", `{"outcome":"banana"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("got %d, want 400 — an unknown outcome must not reach permanent stats", rec.Code)
+	}
+}
+
+// I4: the down-only ceiling rule is the one guarantee in the config layer
+// that exists to prevent injury, and nothing in the shipped binary ever told
+// the guardian a session had started. Starting a session must set it.
+func TestStartingASessionTellsTheSafetyGuardian(t *testing.T) {
+	bus := core.NewMessageBus(core.MessageBusConfig{BufferSize: 32})
+	t.Cleanup(bus.Stop)
+	orch := core.NewOrchestrator(bus, core.OrchestratorConfig{})
+
+	gd := game.NewGameDirector()
+	sg := safety.NewSafetyGuardianAgent()
+	for _, a := range []core.Agent{gd, sg} {
+		if err := orch.RegisterAgent(a); err != nil {
+			t.Fatalf("RegisterAgent: %v", err)
+		}
+		if err := a.Initialize(core.DefaultAgentConfig(a.GetID(), a.GetName(), a.GetDescription())); err != nil {
+			t.Fatalf("Initialize: %v", err)
+		}
+	}
+	if err := orch.StartAll(); err != nil {
+		t.Fatalf("StartAll: %v", err)
+	}
+	t.Cleanup(func() { _ = orch.StopAll() })
+
+	s := NewServer(0)
+	s.SetOrchestrator(orch)
+
+	if sg.IsSessionActive() {
+		t.Fatal("a session was already marked active before any started")
+	}
+
+	id := createSession(t, s, validCreateBody)
+	if rec := postSession(t, s, id, "start", ""); rec.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	if !sg.IsSessionActive() {
+		t.Error("a session started and the guardian was never told; the down-only ceiling rule cannot engage")
+	}
+
+	if rec := postSession(t, s, id, "end", `{"outcome":"victory"}`); rec.Code != http.StatusOK {
+		t.Fatalf("end: %d %s", rec.Code, rec.Body)
+	}
+	if sg.IsSessionActive() {
+		t.Error("a session ended and the guardian still thinks one is running; ceilings stay locked down forever")
 	}
 }

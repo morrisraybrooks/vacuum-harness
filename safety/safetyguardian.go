@@ -94,6 +94,10 @@ type SafetyConfig struct {
 	// WarningPressureMmHg is the pressure at which the system warns but keeps
 	// running. It is a pressure, unlike WarningThreshold below, which is a
 	// fraction of 1.0 and unrelated.
+	//
+	// Nothing reads this yet. It is set from config so the value is carried,
+	// but no check consults it; the warning path is for the slice that wires
+	// the sensors.
 	WarningPressureMmHg float64 `json:"warningPressureMmHg"`
 	MaxIntensity       float64 `json:"maxIntensity"`
 	MaxDurationMs      int     `json:"maxDurationMs"`
@@ -177,6 +181,7 @@ type SafetyGuardianAgent struct {
 	getVacuumFunc        func() float64
 	getTemperatureFunc   func() float64
 	sessionActive        bool
+	pendingCheckIntervalMs int
 	getIntensityFunc     func() float64
 	getMotionViolationsFunc func() int
 	emergencyStopFunc    func(reason EmergencyStopReason) bool

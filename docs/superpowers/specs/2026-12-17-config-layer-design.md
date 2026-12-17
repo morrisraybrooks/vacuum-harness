@@ -1,0 +1,121 @@
+# Config Layer — Design
+
+**Date:** 2026-12-17
+**Status:** approach B chosen by Morris; remaining calls made by Claude at
+Morris's direction ("i dont know just fix it").
+
+---
+
+## 1. Intent
+
+Give the harness a real configuration layer so a settings page has
+something to read and write, and so the agents' limits stop being
+hardcoded Go defaults.
+
+**Why now:** there are zero config files in the repo. Every one of the
+~173 settings across 7 agents is a compile-time default. Nothing can be
+changed without a rebuild.
+
+## 2. The problem this must fix
+
+Two safety systems exist and they disagree.
+
+| | SafetyGuardian | E-stop |
+|---|---|---|
+| Units | mbar | mmHg |
+| Enforced at | `safetyguardian.go:430,448,462,548` | `estop/pressure.go` |
+| Max vacuum | 150 mbar = **112.5 mmHg** | trips at **80 mmHg** |
+| Max pressure | 200 mbar = **150 mmHg** | tissue-damage figure |
+| Source | placeholder-looking | copied from C++ with line refs |
+
+`safety/limits` is imported only by the e-stop. SafetyGuardian has never
+heard of it.
+
+Currently latent: `getPressureFunc` is nil, so no hardware feeds it. A
+settings page is exactly what would wake it up.
+
+## 3. Goals
+
+- One config file, loaded at boot, writable by a settings page.
+- `safety/limits` becomes the single source of truth for safety ceilings.
+- A limit above the e-stop trip is refused, not saved.
+- mmHg everywhere internally.
+
+## 4. Non-goals
+
+- Changing the e-stop binary or its constants.
+- A settings page (separate work; this is the layer under it).
+- Per-session game config (that is `GameConfig`, passed to `CreateGame`).
+
+## 5. Anti-goals
+
+**What would make this a failure even if it worked:**
+
+- Silent threshold drift: a config that quietly raises a safety ceiling.
+- A setting that appears to save and does nothing until restart, with no
+  indication on screen.
+- Two pressure units surviving anywhere in the system.
+
+## 6. Approaches considered
+
+**A — Config file mirrors the code.** All 173 fields, flat. Honest and
+simple; hands the user a slider on every safety number and makes the unit
+split permanent. Rejected.
+
+**B — Safety floor, then tunables.** `safety/limits` is the floor;
+SafetyGuardian converts to mmHg and is clamped to it. Non-safety fields
+stay freely editable. **Chosen by Morris.**
+
+**C — Profiles only.** Named presets, no individual fields. Too coarse to
+be the foundation; kept as a UI layer on top of B.
+
+## 7. Decisions (Claude's calls, at Morris's direction)
+
+1. **Apply timing — split.** Safety ceilings and targets apply live.
+   Intervals, buffer sizes and sampling rates are restart-only, and the
+   settings page must label them so.
+   *Why:* `safetyguardian.go:315` reads `CheckIntervalMs` once at loop
+   start — same pattern as the MotionJudge bug fixed in f693ff4. Making
+   all 173 fields live means auditing every agent for cached-at-startup
+   reads. Not worth it for fields nobody tunes mid-session.
+
+2. **Ceilings move down only during a session.** Raising a safety limit
+   while a session runs is refused. Lowering is always allowed.
+   *Why:* it is the one change that can injure someone.
+
+3. **mmHg everywhere internally.** The mbar fields are converted once and
+   the mbar spelling is removed. 1 mmHg = 1.33322 mbar.
+   *Why:* the e-stop and the C++ both use mmHg. One unit or the bug
+   recurs.
+
+4. **Floor violation clamps, loudly — it does not refuse to boot.**
+   A config above the floor is clamped to the floor, logged at ERROR, and
+   surfaced in `/api/v1/status`.
+   *Why:* refusing to boot would leave the machine with no software safety
+   layer at all. A clamped-and-noisy system is safer than no system.
+
+5. **One file: `config/harness.yaml`.** Loaded at boot. Absent file means
+   defaults, written on first save.
+
+6. **Profiles are named presets over the same fields** — not a parallel
+   mechanism. A profile that violates the floor is clamped like any other.
+
+## 8. Constraints
+
+- `safety/limits` values are copied from `/home/morris/apps/src/safety/
+  SafetyConstants.h` and must not be edited to accommodate a config.
+- The e-stop runs as a separate binary and is unaffected.
+- `GameDirector` has no `SetGameConfig` by design.
+- Go 1.21, no cgo, must cross-build for Pi 4 (arm64).
+
+## 9. Left to the builder
+
+- YAML library choice.
+- File layout within `harness.yaml` (per-agent sections assumed).
+- How the clamp is reported through `/api/v1/status`.
+- Default profile contents.
+
+## 10. Open
+
+- Mistral LLM: Morris uses it today. Where it attaches (likely
+  `DialogueAgent`) is not settled and is out of scope here.

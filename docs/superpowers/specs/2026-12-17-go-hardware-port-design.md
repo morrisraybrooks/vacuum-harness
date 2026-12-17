@@ -314,13 +314,33 @@ Settled as my call, open to override:
 
 Still unanswered and genuinely blocking at the points named:
 
-1. **Solenoid failsafe wiring.** When a solenoid loses power -- or the Go
-   process dies and libgpiod releases the line -- does each chamber vent or
-   hold vacuum? Not documented anywhere in `/home/morris/apps/docs`. This does
-   not block writing Slice 0, but it **blocks the hardware checkout** and
-   decides whether a hardware interlock (relay in series with pump/valve
-   power, or an SoC watchdog) is in scope. A userspace Go process cannot by
-   itself satisfy the "cannot be starved" anti-goal.
+1. ~~**Solenoid failsafe wiring.**~~ **ANSWERED 2026-12-17 by Morris: the
+   solenoids vent when they lose power.**
+
+   This is the strongest possible answer and it settles the anti-goal. A
+   userspace Go process cannot guarantee it is never starved; it does not have
+   to. Process death, kernel stall, power loss and a released libgpiod line all
+   converge on the same physical outcome: the chambers vent. The "cannot be
+   starved" requirement is met by the wiring, not by software, which is where
+   that requirement belongs.
+
+   **No hardware interlock is needed for the vent path.** The relay-in-series
+   and SoC-watchdog options are dropped from scope.
+
+   **One question this opens, now the sharpest risk in Slice 0 (see Open risks
+   5):** if the valves vent when de-energised, the vent valves are open when
+   unpowered. The ported code drives SOL2/SOL3/SOL5 **High** to open the vents
+   and SOL1/SOL4 **Low** to close the feeds, following the C++ verbatim. That
+   is only correct if driving a line High *energises* the solenoid. If the
+   driver stage is active-low -- common with ULN2003 and opto-isolated relay
+   boards -- then every level in the vent sequence is inverted, and the
+   emergency stop would seal the chambers at pressure instead of venting them.
+   Nothing in `/home/morris/apps` records which it is: searched the C++,
+   `docs/`, and `hardware/pcb/`.
+
+   The bench test answers it directly and cheaply, with nothing attached to a
+   body: `kill -9` the process and watch the valves, then drive one line High
+   and watch again.
 2. **Is editing the C++ tree permitted** during the port, for the GPIO handover
    and any line-request split, or is it strictly read-only reference?
 3. **Can Slice 2 ship without camera motion detection?** `CameraManager` and
@@ -342,3 +362,9 @@ Still unanswered and genuinely blocking at the points named:
    Deferred to Slice 2 and may need its own design.
 4. **Browser crash blanks the panel** (Slice 4). Needs a supervisor that
    restarts Chromium. The E-stop is unaffected by design.
+5. **Drive polarity of the solenoid lines** (Slice 0). The vent sequence copies
+   the C++ levels exactly, which is right if High energises. If the driver
+   stage inverts, the emergency stop seals the chambers instead of venting
+   them -- the worst available inversion. Not recorded anywhere in the C++
+   tree. Resolved by measurement at the bench, before the e-stop is trusted.
+   Until then Slice 0 is written and unit-tested, not proven.

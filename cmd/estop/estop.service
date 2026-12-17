@@ -1,0 +1,64 @@
+# Emergency stop for the vacuum controller.
+#
+# This unit must be the ONLY thing holding the controller's GPIO lines.
+# libgpiod v2 line requests are exclusive: if the C++ VacuumController is also
+# running and claiming GPIO 21 or the solenoid lines, one of the two will fail
+# to start and the machine will be left without a working emergency stop.
+# Disable the C++ service in the same deploy that enables this one.
+#
+# Install:
+#   sudo cp estop /usr/local/bin/estop
+#   sudo cp estop.service /etc/systemd/system/estop.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now estop
+
+[Unit]
+Description=Vacuum controller emergency stop
+Documentation=file:/usr/local/share/doc/estop/README.md
+After=multi-user.target
+# Nothing else should be driving these lines.
+Conflicts=vacuum-controller.service
+
+[Service]
+Type=simple
+# Do not retry forever in silence: if the service cannot start (a GPIO line is
+# already claimed, the SPI node is missing), stop and stay failed so it is
+# visible, rather than looping once a second. With the solenoids venting on
+# power loss, a stopped e-stop means de-energised lines and vented chambers.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+ExecStart=/usr/local/bin/estop
+Restart=always
+RestartSec=1
+
+# The software half of "this must not be starved". The hardware half is still
+# open: a userspace process cannot survive a kernel stall or a power fault, and
+# whether a hardware interlock is needed depends on how the solenoids are wired
+# when they lose power. See docs/superpowers/specs section 10a.
+OOMScoreAdjust=-1000
+Nice=-20
+IOSchedulingClass=realtime
+IOSchedulingPriority=0
+
+# Hardware access.
+SupplementaryGroups=gpio spi
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/spidev0.0 rw
+# Creates /run/estop/ mode 0700. ProtectSystem=strict makes the rest of /run
+# read-only, so the reset socket MUST live in here — see defaultSocket in
+# main.go. A socket path directly in /run cannot be bound and the service
+# would crash-loop with no emergency stop.
+RuntimeDirectory=estop
+RuntimeDirectoryMode=0700
+
+# Keep the blast radius small; this process needs almost nothing.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

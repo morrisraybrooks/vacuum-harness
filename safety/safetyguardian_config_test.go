@@ -67,7 +67,7 @@ func TestAMixedSaveIsRefusedWhole(t *testing.T) {
 	a.SetSessionActive(true)
 
 	mixed := c
-	mixed.Safety.PressureLimits.MaxPressureMmHg = 70 // illegal raise
+	mixed.Safety.PressureLimits.MaxPressureMmHg = 70      // illegal raise
 	mixed.Safety.PressureLimits.WarningThresholdMmHg = 40 // legal lowering
 	if err := a.ApplyConfig(mixed); err == nil {
 		t.Fatal("a save containing an illegal raise was accepted")

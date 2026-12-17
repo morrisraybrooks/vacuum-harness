@@ -172,7 +172,8 @@ func Load(path string) (Config, []Clamp, error) {
 		return Config{}, nil, fmt.Errorf("parsing config %s: %w", path, err)
 	}
 
-	return c, nil, nil
+	clamps := c.ClampToFloor()
+	return c, clamps, nil
 }
 
 // Save writes the config to path.

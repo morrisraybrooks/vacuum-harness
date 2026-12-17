@@ -2,6 +2,7 @@
 package safety
 
 import (
+	"github.com/morris/vacuum-agents/safety/limits"
 
 	"fmt"
 	"log"
@@ -87,9 +88,13 @@ type SafetyConfig struct {
 	AutoRecover        bool `json:"autoRecover"`
 	
 	// Limits
-	MaxPressureMbar    float64 `json:"maxPressureMbar"`
-	MinPressureMbar    float64 `json:"minPressureMbar"`
-	MaxVacuumMbar      float64 `json:"maxVacuumMbar"`
+	MaxPressureMmHg    float64 `json:"maxPressureMmHg"`
+	MinPressureMmHg    float64 `json:"minPressureMmHg"`
+	MaxVacuumMmHg      float64 `json:"maxVacuumMmHg"`
+	// WarningPressureMmHg is the pressure at which the system warns but keeps
+	// running. It is a pressure, unlike WarningThreshold below, which is a
+	// fraction of 1.0 and unrelated.
+	WarningPressureMmHg float64 `json:"warningPressureMmHg"`
 	MaxIntensity       float64 `json:"maxIntensity"`
 	MaxDurationMs      int     `json:"maxDurationMs"`
 	MaxTensAmplitude   float64 `json:"maxTensAmplitude"`
@@ -114,9 +119,13 @@ func DefaultSafetyConfig() SafetyConfig {
 		Enabled:             true,
 		CheckIntervalMs:     100,
 		AutoRecover:         false,
-		MaxPressureMbar:     200.0,
-		MinPressureMbar:     -100.0,
-		MaxVacuumMbar:       150.0,
+		// The old mbar defaults converted to mmHg and were nearly twice the
+		// e-stop trip: 200 mbar is 150.0 mmHg against a trip of 80. These are
+		// the floor, which is also what the C++ shipped.
+		MaxPressureMmHg:     limits.MaxPressureStimulationMmHg,
+		MinPressureMmHg:     limits.MinValidPressure,
+		MaxVacuumMmHg:       limits.MaxPressureStimulationMmHg,
+		WarningPressureMmHg: limits.WarningThresholdMmHg,
 		MaxIntensity:        1.0,
 		MaxDurationMs:       10000,
 		MaxTensAmplitude:    0.9,
@@ -167,6 +176,7 @@ type SafetyGuardianAgent struct {
 	getPressureFunc      func() float64
 	getVacuumFunc        func() float64
 	getTemperatureFunc   func() float64
+	sessionActive        bool
 	getIntensityFunc     func() float64
 	getMotionViolationsFunc func() int
 	emergencyStopFunc    func(reason EmergencyStopReason) bool
@@ -427,12 +437,12 @@ func (a *SafetyGuardianAgent) checkPressureLimit() (bool, float64, string) {
 	
 	pressure := a.getPressureFunc()
 	
-	if pressure > a.config.MaxPressureMbar {
-		return true, pressure, fmt.Sprintf("Pressure exceeds maximum (%.1f > %.1f mbar)", pressure, a.config.MaxPressureMbar)
+	if pressure > a.config.MaxPressureMmHg {
+		return true, pressure, fmt.Sprintf("Pressure exceeds maximum (%.1f > %.1f mmHg)", pressure, a.config.MaxPressureMmHg)
 	}
 	
-	if pressure < a.config.MinPressureMbar {
-		return true, pressure, fmt.Sprintf("Pressure below minimum (%.1f < %.1f mbar)", pressure, a.config.MinPressureMbar)
+	if pressure < a.config.MinPressureMmHg {
+		return true, pressure, fmt.Sprintf("Pressure below minimum (%.1f < %.1f mmHg)", pressure, a.config.MinPressureMmHg)
 	}
 	
 	return false, pressure, ""
@@ -445,8 +455,8 @@ func (a *SafetyGuardianAgent) checkVacuumLimit() (bool, float64, string) {
 	
 	vacuum := a.getVacuumFunc()
 	
-	if vacuum > a.config.MaxVacuumMbar {
-		return true, vacuum, fmt.Sprintf("Vacuum exceeds maximum (%.1f > %.1f mbar)", vacuum, a.config.MaxVacuumMbar)
+	if vacuum > a.config.MaxVacuumMmHg {
+		return true, vacuum, fmt.Sprintf("Vacuum exceeds maximum (%.1f > %.1f mmHg)", vacuum, a.config.MaxVacuumMmHg)
 	}
 	
 	return false, vacuum, ""
@@ -799,23 +809,23 @@ func (a *SafetyGuardianAgent) initializeLimits() {
 	a.limits = map[string]SafetyLimit{
 		"pressure_max": {
 			Name:        "Maximum Pressure",
-			Description: "Maximum allowed pressure in mbar",
-			Value:       a.config.MaxPressureMbar,
-			Unit:        "mbar",
+			Description: "Maximum allowed pressure in mmHg",
+			Value:       a.config.MaxPressureMmHg,
+			Unit:        "mmHg",
 			Enabled:     true,
 		},
 		"pressure_min": {
 			Name:        "Minimum Pressure",
-			Description: "Minimum allowed pressure in mbar",
-			Value:       a.config.MinPressureMbar,
-			Unit:        "mbar",
+			Description: "Minimum allowed pressure in mmHg",
+			Value:       a.config.MinPressureMmHg,
+			Unit:        "mmHg",
 			Enabled:     true,
 		},
 		"vacuum_max": {
 			Name:        "Maximum Vacuum",
-			Description: "Maximum allowed vacuum in mbar",
-			Value:       a.config.MaxVacuumMbar,
-			Unit:        "mbar",
+			Description: "Maximum allowed vacuum in mmHg",
+			Value:       a.config.MaxVacuumMmHg,
+			Unit:        "mmHg",
 			Enabled:     true,
 		},
 		"intensity_max": {

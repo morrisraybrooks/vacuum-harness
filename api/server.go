@@ -31,7 +31,7 @@ type Server struct {
 	startTime time.Time
 	isRunning bool
 
-	allowedOrigins []string // set in Task 2; unused until then
+	allowedOrigins []string
 
 	listener net.Listener
 	httpSrv  *http.Server
@@ -45,6 +45,14 @@ func NewServer(port int) *Server {
 		bindHost:  defaultBindHost,
 		startTime: time.Now(),
 	}
+}
+
+// SetAllowedOrigins sets the origins permitted to make state-changing
+// requests. The default is empty: no cross-origin writes at all.
+func (s *Server) SetAllowedOrigins(origins []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allowedOrigins = origins
 }
 
 // SetBindHost sets the interface to bind. Call it before Start.
@@ -145,17 +153,27 @@ func (s *Server) Stop(ctx context.Context) error {
 	return nil
 }
 
-// routes builds the router. Every route in the API is registered here.
-func (s *Server) routes() *mux.Router {
+// routes returns the API handler: the router wrapped in the origin policy.
+//
+// The middleware wraps the whole router rather than using router.Use, because
+// gorilla/mux runs Use middleware only on *matched* routes. A POST to a path
+// that does not exist would otherwise skip the origin check entirely, and a
+// security control must not depend on which routes happen to be registered.
+func (s *Server) routes() http.Handler {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.routesLocked()
 }
 
-// routesLocked builds the router. The caller must hold s.mu.
-func (s *Server) routesLocked() *mux.Router {
+// routesLocked returns the API handler. The caller must hold s.mu.
+func (s *Server) routesLocked() http.Handler {
+	return corsMiddleware(s.allowedOrigins)(s.routerLocked())
+}
+
+// routerLocked builds the router. Every route in the API is registered here.
+// The caller must hold s.mu.
+func (s *Server) routerLocked() *mux.Router {
 	router := mux.NewRouter()
-	router.Use(corsMiddleware)
 
 	// Read endpoints. Paths and response shapes are unchanged.
 	router.HandleFunc("/api/v1/health", s.handleHealth).Methods("GET")

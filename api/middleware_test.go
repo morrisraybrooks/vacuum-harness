@@ -12,7 +12,7 @@ import (
 func TestPostFromDisallowedOriginIsRejected(t *testing.T) {
 	s := NewServer(0)
 	s.SetAllowedOrigins([]string{"http://localhost:8090"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/start", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/create", nil)
 	req.Header.Set("Origin", "http://evil.example")
 	rec := httptest.NewRecorder()
 	s.routes().ServeHTTP(rec, req)
@@ -35,26 +35,36 @@ func TestGetFromAnyOriginIsAllowed(t *testing.T) {
 
 // TestPostWithNoOriginHeaderIsAllowed: curl and a kiosk browser on the same
 // origin both send no Origin header.
-func TestPostWithNoOriginHeaderIsAllowed(t *testing.T) {
-	s := NewServer(0)
+// TestPostWithNoOriginHeaderReachesTheHandler must target a registered route,
+// or a 404 from an unmatched path would satisfy "not 403" without any handler
+// running and the security claim would go untested.
+func TestPostWithNoOriginHeaderReachesTheHandler(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
 	s.SetAllowedOrigins([]string{"http://localhost:8090"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/start", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/create", nil)
 	rec := httptest.NewRecorder()
 	s.routes().ServeHTTP(rec, req)
 	if rec.Code == http.StatusForbidden {
-		t.Error("a request with no Origin header is same-origin or a CLI; it must not be rejected")
+		t.Error("a non-browser client sends no Origin; it must not be rejected")
+	}
+	// 400 proves decodeBody ran: the request reached the handler.
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("got %d, want 400 from the empty body — the handler was not reached", rec.Code)
 	}
 }
 
 func TestPostFromAllowedOriginIsNotRejected(t *testing.T) {
-	s := NewServer(0)
+	s := newTestServerWithGameDirector(t)
 	s.SetAllowedOrigins([]string{"http://localhost:8090"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/start", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/create", nil)
 	req.Header.Set("Origin", "http://localhost:8090")
 	rec := httptest.NewRecorder()
 	s.routes().ServeHTTP(rec, req)
 	if rec.Code == http.StatusForbidden {
 		t.Error("the allowed origin was rejected")
+	}
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("got %d, want 400 from the empty body — the handler was not reached", rec.Code)
 	}
 }
 
@@ -76,7 +86,7 @@ func TestAllowOriginIsEchoedNotWildcard(t *testing.T) {
 // origins must not get a machine that any page can drive.
 func TestNoAllowedOriginsRejectsCrossOriginPost(t *testing.T) {
 	s := NewServer(0) // SetAllowedOrigins never called
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/start", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/session/create", nil)
 	req.Header.Set("Origin", "http://evil.example")
 	rec := httptest.NewRecorder()
 	s.routes().ServeHTTP(rec, req)

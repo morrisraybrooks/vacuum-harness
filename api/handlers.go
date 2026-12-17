@@ -16,7 +16,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, map[string]interface{}{
 		"status":    "healthy",
 		"timestamp": time.Now().Format(time.RFC3339),
-		"uptime":    time.Since(s.startTime).String(),
+		"uptime":    time.Since(s.started()).String(),
 	})
 }
 
@@ -30,9 +30,9 @@ func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	status := map[string]interface{}{
 		"timestamp": time.Now().Format(time.RFC3339),
-		"uptime":    time.Since(s.startTime).String(),
+		"uptime":    time.Since(s.started()).String(),
 		"version":   "1.0.0",
-		"isRunning": s.isRunning,
+		"isRunning": s.IsRunning(),
 	}
 
 	writeJSONResponse(w, http.StatusOK, status)
@@ -44,16 +44,16 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"version":     "1.0.0",
 		"description": "AI-powered erotic gaming system with wet spot detection",
 		"environment": getEnv("ENVIRONMENT", "development"),
-		"startTime":   s.startTime.Format(time.RFC3339),
-		"uptime":      time.Since(s.startTime).String(),
+		"startTime":   s.started().Format(time.RFC3339),
+		"uptime":      time.Since(s.started()).String(),
 	})
 }
 
 func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 	agents := []map[string]interface{}{}
 
-	if s.orchestrator != nil {
-		for id, a := range s.orchestrator.GetAgents() {
+	if orch := s.orchestratorRef(); orch != nil {
+		for id, a := range orch.GetAgents() {
 			agents = append(agents, map[string]interface{}{
 				"id":          id,
 				"name":        a.GetName(),

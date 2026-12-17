@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/mux"
 
@@ -60,8 +61,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session := gd.GetCurrentGame()
-	if session == nil {
+	// Snapshot, never the live pointer: GetCurrentGame returns the struct the
+	// engine is still mutating, and encoding it here races every transition.
+	session, ok := gd.GetCurrentGameSnapshot()
+	if !ok {
 		writeJSONResponse(w, http.StatusOK, map[string]any{"active": false})
 		return
 	}
@@ -107,8 +110,11 @@ func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request) (*game.GameD
 		return nil, "", false
 	}
 	id := mux.Vars(r)["id"]
-	if _, ok := gd.GetGame(id); !ok {
-		writeJSONResponse(w, http.StatusNotFound, map[string]any{"error": "no such session: " + id})
+	// Only active sessions can be transitioned. GetGame also searches ended
+	// sessions, which would turn "this session is over" into a 409 carrying a
+	// not-found message from the engine.
+	if !gd.IsSessionActive(id) {
+		writeJSONResponse(w, http.StatusNotFound, map[string]any{"error": "no such active session: " + id})
 		return nil, "", false
 	}
 	return gd, id, true
@@ -119,10 +125,16 @@ func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request) (*game.GameD
 // exists, but the session is not in a state that allows it.
 func writeTransitionResult(w http.ResponseWriter, gd *game.GameDirector, id string, err error) {
 	if err != nil {
-		writeJSONResponse(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		// A session that vanished between the active check and here is gone,
+		// not in conflict. Everything else is a refused transition.
+		status := http.StatusConflict
+		if strings.Contains(err.Error(), "not found") {
+			status = http.StatusNotFound
+		}
+		writeJSONResponse(w, status, map[string]any{"error": err.Error()})
 		return
 	}
-	session, _ := gd.GetGame(id)
+	session, _ := gd.GetGameSnapshot(id)
 	writeJSONResponse(w, http.StatusOK, map[string]any{"session": session})
 }
 
@@ -153,10 +165,15 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := gd.CreateGame(cfg)
 	if err != nil {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		// "not ready" is the agent being down, not bad input from the client.
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "not ready") {
+			status = http.StatusServiceUnavailable
+		}
+		writeJSONResponse(w, status, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSONResponse(w, http.StatusCreated, map[string]any{"session": session})
+	writeJSONResponse(w, http.StatusCreated, map[string]any{"session": *session})
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -198,9 +215,23 @@ func (s *Server) handleEndSession(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	if req.Outcome == "" {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "outcome is required"})
+	if !isKnownOutcome(req.Outcome) {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{
+			"error": "outcome must be one of: victory, defeat, timeout, surrender, error, interrupted, incomplete",
+		})
 		return
 	}
 	writeTransitionResult(w, gd, id, gd.EndGame(id, game.GameOutcome(req.Outcome)))
+}
+
+// isKnownOutcome guards the permanent record: EndGame writes whatever string
+// it is given into the session history and the statistics.
+func isKnownOutcome(o string) bool {
+	switch game.GameOutcome(o) {
+	case game.OutcomeVictory, game.OutcomeDefeat, game.OutcomeTimeout,
+		game.OutcomeSurrender, game.OutcomeError, game.OutcomeInterrupted,
+		game.OutcomeIncomplete:
+		return true
+	}
+	return false
 }

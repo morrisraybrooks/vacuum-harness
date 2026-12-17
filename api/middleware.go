@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/mux"
 )
@@ -17,16 +18,39 @@ func isSafeMethod(method string) bool {
 	}
 }
 
-// corsMiddleware allows reads from any origin and restricts state-changing
-// requests to the configured origins.
+// sameOrigin reports whether the Origin header names this very server.
 //
-// A request with no Origin header is same-origin or a non-browser client
-// (curl, the kiosk page itself) and is allowed: Origin is set by browsers on
-// cross-origin requests, which is exactly the case being guarded.
+// Browsers send Origin on *every* request whose method is not GET or HEAD,
+// same-origin included. Without this check the kiosk page could not press its
+// own buttons: every POST from the UI would be rejected.
+func sameOrigin(r *http.Request, origin string) bool {
+	if origin == "" || r.Host == "" {
+		return false
+	}
+	return origin == "http://"+r.Host || origin == "https://"+r.Host
+}
+
+// requiresJSONBody reports whether a method changes state and so must carry a
+// JSON content type. A simple HTML form can only send form, plain or
+// multipart content types, so demanding JSON means a cross-origin form POST
+// cannot drive the machine even if the Origin check were somehow bypassed.
+func requiresJSONBody(method string) bool {
+	return !isSafeMethod(method)
+}
+
+// corsMiddleware restricts who may read and who may change state.
 //
-// The default list is empty, which refuses every cross-origin write. An
-// operator who has not configured origins gets a machine no web page can
-// drive.
+// Reads are allowed from the configured origins and from the server's own
+// origin. State-changing requests additionally require a JSON content type.
+//
+// Access-Control-Allow-Origin is never "*": GET /api/v1/session returns the
+// whole session -- game type, difficulty, targets, progress -- and a wildcard
+// would let any page the user happens to visit read what is running right
+// now.
+//
+// The default allowed list is empty. An operator who has not configured
+// origins gets a machine that only its own pages and non-browser clients can
+// reach.
 func corsMiddleware(allowed []string) mux.MiddlewareFunc {
 	permitted := make(map[string]bool, len(allowed))
 	for _, o := range allowed {
@@ -36,19 +60,18 @@ func corsMiddleware(allowed []string) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
+			allowed := origin != "" && (permitted[origin] || sameOrigin(r, origin))
 
-			if origin != "" && permitted[origin] {
-				// Echo the origin rather than "*": "*" cannot be combined
-				// with credentials and says nothing about which origin won.
+			// Vary on Origin unconditionally: the response differs by origin
+			// whichever branch is taken, so a shared cache must not reuse it.
+			w.Header().Set("Vary", "Origin")
+			if allowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Vary", "Origin")
-			} else if isSafeMethod(r.Method) {
-				w.Header().Set("Access-Control-Allow-Origin", "*")
 			}
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 
-			if origin != "" && !permitted[origin] && !isSafeMethod(r.Method) {
+			if origin != "" && !allowed && !isSafeMethod(r.Method) {
 				http.Error(w, "origin not allowed", http.StatusForbidden)
 				return
 			}
@@ -57,6 +80,19 @@ func corsMiddleware(allowed []string) mux.MiddlewareFunc {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
+
+			if requiresJSONBody(r.Method) {
+				ct := r.Header.Get("Content-Type")
+				if i := strings.IndexByte(ct, ';'); i >= 0 {
+					ct = ct[:i]
+				}
+				ct = strings.TrimSpace(strings.ToLower(ct))
+				if ct != "" && ct != "application/json" {
+					http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+					return
+				}
+			}
+
 			next.ServeHTTP(w, r)
 		})
 	}

@@ -77,6 +77,21 @@ func (s *Server) SetOrchestrator(o *core.Orchestrator) {
 	s.orchestrator = o
 }
 
+// started returns the server's start time. Handlers must use this rather than
+// reading s.startTime directly: the field is written under the lock.
+func (s *Server) started() time.Time {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.startTime
+}
+
+// orchestratorRef returns the orchestrator, or nil.
+func (s *Server) orchestratorRef() *core.Orchestrator {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.orchestrator
+}
+
 // Addr returns the bound address. It is only meaningful after Start.
 func (s *Server) Addr() string {
 	s.mu.RLock()

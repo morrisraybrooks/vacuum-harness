@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +33,9 @@ type Server struct {
 	isRunning    bool
 	startTime    time.Time
 	port         int
+
+	bindHost       string
+	allowedOrigins []string
 }
 
 // NewServer creates a new server
@@ -41,6 +45,13 @@ func NewServer(port int) *Server {
 		startTime: time.Now(),
 	}
 }
+
+// SetBindHost sets the interface the API binds. Empty keeps the loopback
+// default.
+func (s *Server) SetBindHost(host string) { s.bindHost = host }
+
+// SetAllowedOrigins sets the browser origins permitted to change state.
+func (s *Server) SetAllowedOrigins(origins []string) { s.allowedOrigins = origins }
 
 // =============================================================================
 // Initialization
@@ -71,6 +82,10 @@ func (s *Server) Init() error {
 
 	// Initialize API server
 	s.apiServer = api.NewServer(s.port)
+	if s.bindHost != "" {
+		s.apiServer.SetBindHost(s.bindHost)
+	}
+	s.apiServer.SetAllowedOrigins(s.allowedOrigins)
 	s.apiServer.SetMessageBus(s.messageBus)
 	s.apiServer.SetOrchestrator(s.orchestrator)
 	log.Println("API server initialized")
@@ -215,10 +230,23 @@ func main() {
 	// Parse command line flags
 	port := flag.Int("port", 8080, "Port to listen on")
 	debug := flag.Bool("debug", false, "Enable debug mode")
+	bind := flag.String("bind", "127.0.0.1",
+		"Interface to bind. The default keeps the control API off the LAN; widen it deliberately.")
+	origins := flag.String("allowed-origins", "",
+		"Comma-separated browser origins allowed to change state, e.g. http://localhost:8090. "+
+			"The server's own origin is always allowed. Empty permits no other page to POST.")
 	flag.Parse()
 
 	// Create and initialize server
 	server := NewServer(*port)
+	server.SetBindHost(*bind)
+	if *origins != "" {
+		list := strings.Split(*origins, ",")
+		for i := range list {
+			list[i] = strings.TrimSpace(list[i])
+		}
+		server.SetAllowedOrigins(list)
+	}
 
 	if *debug {
 		log.SetPrefix("[DEBUG] ")

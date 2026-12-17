@@ -12,6 +12,7 @@ import (
 
 	"github.com/morris/vacuum-agents/core"
 	"github.com/morris/vacuum-agents/game"
+	"github.com/morris/vacuum-agents/safety"
 )
 
 // newTestServerWithGameDirector builds a Server wired to a real, started
@@ -114,8 +115,14 @@ const validCreateBody = `{"gameType":"edge_training","gameMode":"single_player",
 
 func TestStartUnknownSessionIs404(t *testing.T) {
 	s := newTestServerWithGameDirector(t)
-	if rec := postSession(t, s, "no-such-id", "start", ""); rec.Code != http.StatusNotFound {
+	rec := postSession(t, s, "no-such-id", "start", "")
+	if rec.Code != http.StatusNotFound {
 		t.Errorf("got %d, want 404", rec.Code)
+	}
+	// Assert the body too: mux's own route-miss is also a 404, so a typo in
+	// the route template would otherwise leave this test green.
+	if !strings.Contains(rec.Body.String(), "no such active session") {
+		t.Errorf("body %q did not come from sessionFor; the route may not match", rec.Body.String())
 	}
 }
 
@@ -139,7 +146,7 @@ func TestCreateWithEmptyBodyIs400(t *testing.T) {
 	}
 }
 
-func TestCreateThenStartThenPauseThenEnd(t *testing.T) {
+func TestCreateThenStartThenEnd(t *testing.T) {
 	s := newTestServerWithGameDirector(t)
 	id := createSession(t, s, validCreateBody)
 
@@ -190,6 +197,56 @@ func TestStartingAnAlreadyStartedSessionIs409(t *testing.T) {
 	}
 	if rec := postSession(t, s, id, "start", ""); rec.Code != http.StatusConflict {
 		t.Errorf("second start: got %d, want 409 — a session must not silently double-start", rec.Code)
+	}
+}
+
+// TestControlEndpointsNeverTripTheEmergencyStop is the behavioural half of
+// section 4.5. The route-name check below is only a lint: it would pass
+// unchanged if a handler called TriggerEmergencyStop outright. This one
+// exercises every control endpoint with a real SafetyGuardian registered and
+// asserts its emergency state never moves.
+func TestControlEndpointsNeverTripTheEmergencyStop(t *testing.T) {
+	bus := core.NewMessageBus(core.MessageBusConfig{BufferSize: 32})
+	t.Cleanup(bus.Stop)
+	orch := core.NewOrchestrator(bus, core.OrchestratorConfig{})
+
+	gd := game.NewGameDirector()
+	sg := safety.NewSafetyGuardianAgent()
+	for _, a := range []core.Agent{gd, sg} {
+		if err := orch.RegisterAgent(a); err != nil {
+			t.Fatalf("RegisterAgent: %v", err)
+		}
+		if err := a.Initialize(core.DefaultAgentConfig(a.GetID(), a.GetName(), a.GetDescription())); err != nil {
+			t.Fatalf("Initialize %s: %v", a.GetID(), err)
+		}
+	}
+	if err := orch.StartAll(); err != nil {
+		t.Fatalf("StartAll: %v", err)
+	}
+	t.Cleanup(func() { _ = orch.StopAll() })
+
+	s := NewServer(0)
+	s.SetOrchestrator(orch)
+
+	if sg.IsEmergencyStop() {
+		t.Fatal("emergency stop already active before the test ran")
+	}
+
+	id := createSession(t, s, validCreateBody)
+	for _, step := range []struct{ path, body string }{
+		{"start", ""}, {"pause", ""}, {"resume", ""},
+		{"end", `{"outcome":"victory"}`},
+	} {
+		postSession(t, s, id, step.path, step.body)
+		if sg.IsEmergencyStop() {
+			t.Fatalf("%s tripped the emergency stop; only the physical button and the e-stop binary may do that", step.path)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/session", nil)
+	s.routes().ServeHTTP(httptest.NewRecorder(), req)
+	if sg.IsEmergencyStop() {
+		t.Error("reading session state tripped the emergency stop")
 	}
 }
 

@@ -1,0 +1,170 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/mux"
+	"github.com/morris/vacuum-agents/core"
+)
+
+// defaultBindHost keeps the API on the loopback interface unless a deployment
+// deliberately widens it. The harness drives hardware; binding every interface
+// by default would put its control endpoints on the LAN.
+const defaultBindHost = "127.0.0.1"
+
+// Server serves the harness API.
+type Server struct {
+	mu sync.RWMutex
+
+	messageBus   *core.MessageBus
+	orchestrator *core.Orchestrator
+
+	port     int
+	bindHost string
+
+	startTime time.Time
+	isRunning bool
+
+	allowedOrigins []string // set in Task 2; unused until then
+
+	listener net.Listener
+	httpSrv  *http.Server
+}
+
+// NewServer creates a new API server bound to the loopback interface.
+// A port of 0 asks the kernel for a free port; read it back with Addr.
+func NewServer(port int) *Server {
+	return &Server{
+		port:      port,
+		bindHost:  defaultBindHost,
+		startTime: time.Now(),
+	}
+}
+
+// SetBindHost sets the interface to bind. Call it before Start.
+func (s *Server) SetBindHost(host string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bindHost = host
+}
+
+// SetMessageBus sets the message bus reference.
+func (s *Server) SetMessageBus(bus *core.MessageBus) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.messageBus = bus
+}
+
+// SetOrchestrator sets the orchestrator reference so the API can report agent
+// state and reach agents.
+func (s *Server) SetOrchestrator(o *core.Orchestrator) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orchestrator = o
+}
+
+// Addr returns the bound address. It is only meaningful after Start.
+func (s *Server) Addr() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.listener == nil {
+		return ""
+	}
+	return s.listener.Addr().String()
+}
+
+// IsRunning reports whether the server is serving.
+func (s *Server) IsRunning() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.isRunning
+}
+
+// Start binds the listener and serves in the background. It returns an error
+// if the address cannot be bound, so a caller learns about a port clash here
+// rather than from a log line later.
+func (s *Server) Start() error {
+	s.mu.Lock()
+	if s.isRunning {
+		s.mu.Unlock()
+		return fmt.Errorf("api: already running")
+	}
+	addr := fmt.Sprintf("%s:%d", s.bindHost, s.port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("api: listen %s: %w", addr, err)
+	}
+	srv := &http.Server{
+		Handler:           s.routesLocked(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	s.listener = ln
+	s.httpSrv = srv
+	s.isRunning = true
+	s.mu.Unlock()
+
+	log.Printf("API server listening on %s", ln.Addr().String())
+
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Printf("API server: %v", err)
+		}
+		s.mu.Lock()
+		s.isRunning = false
+		s.mu.Unlock()
+	}()
+
+	return nil
+}
+
+// Stop shuts the server down gracefully, closing the listener so no further
+// request can reach a handler. It is safe to call on a server that never
+// started.
+func (s *Server) Stop(ctx context.Context) error {
+	s.mu.Lock()
+	srv := s.httpSrv
+	s.httpSrv = nil
+	s.listener = nil
+	s.isRunning = false
+	s.mu.Unlock()
+
+	if srv == nil {
+		return nil
+	}
+	if err := srv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("api: shutdown: %w", err)
+	}
+	log.Println("API server stopped")
+	return nil
+}
+
+// routes builds the router. Every route in the API is registered here.
+func (s *Server) routes() *mux.Router {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.routesLocked()
+}
+
+// routesLocked builds the router. The caller must hold s.mu.
+func (s *Server) routesLocked() *mux.Router {
+	router := mux.NewRouter()
+	router.Use(corsMiddleware)
+
+	// Read endpoints. Paths and response shapes are unchanged.
+	router.HandleFunc("/api/v1/health", s.handleHealth).Methods("GET")
+	router.HandleFunc("/api/v1/ping", s.handlePing).Methods("GET")
+	router.HandleFunc("/api/v1/status", s.handleStatus).Methods("GET")
+	router.HandleFunc("/api/v1/info", s.handleInfo).Methods("GET")
+	router.HandleFunc("/api/v1/agents", s.handleAgents).Methods("GET", "OPTIONS")
+	router.HandleFunc("/api/v1", s.handleAPIDoc).Methods("GET")
+	router.HandleFunc("/api/v1/", s.handleAPIDoc).Methods("GET")
+
+	return router
+}

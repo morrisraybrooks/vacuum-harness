@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -48,32 +49,32 @@ func NewServer(port int) *Server {
 // Init initializes the server
 func (s *Server) Init() error {
 	log.Println("Initializing Vacuum Agent Harness Server...")
-	
+
 	// Initialize message bus
 	s.messageBus = core.NewMessageBus(core.MessageBusConfig{
 		BufferSize: 10000,
 	})
 	log.Println("Message bus initialized")
-	
+
 	// Initialize orchestrator
 	s.orchestrator = core.NewOrchestrator(s.messageBus, core.OrchestratorConfig{
-		StartTimeout:    30 * time.Second,
-		StopTimeout:     30 * time.Second,
+		StartTimeout:      30 * time.Second,
+		StopTimeout:       30 * time.Second,
 		StartOnInitialize: true,
 	})
 	log.Println("Orchestrator initialized")
-	
+
 	// Initialize agents
 	if err := s.initAgents(); err != nil {
 		return fmt.Errorf("failed to initialize agents: %v", err)
 	}
-	
+
 	// Initialize API server
 	s.apiServer = api.NewServer(s.port)
 	s.apiServer.SetMessageBus(s.messageBus)
 	s.apiServer.SetOrchestrator(s.orchestrator)
 	log.Println("API server initialized")
-	
+
 	log.Println("Server initialized successfully")
 	return nil
 }
@@ -81,7 +82,7 @@ func (s *Server) Init() error {
 // initAgents initializes all agents
 func (s *Server) initAgents() error {
 	log.Println("Initializing agents...")
-	
+
 	// Create agents
 	agents := []core.Agent{
 		dialogue.NewDialogueAgent(),
@@ -92,21 +93,21 @@ func (s *Server) initAgents() error {
 		safety.NewSafetyGuardianAgent(),
 		game.NewConsequenceDirector(),
 	}
-	
+
 	// Register agents with orchestrator
 	for _, agent := range agents {
 		if err := s.orchestrator.RegisterAgent(agent); err != nil {
 			log.Printf("Warning: Failed to register agent %s: %v", agent.GetID(), err)
 		}
 	}
-	
+
 	// Initialize all agents
 	for _, agent := range agents {
 		if err := agent.Initialize(core.DefaultAgentConfig(agent.GetID(), agent.GetName(), agent.GetDescription())); err != nil {
 			log.Printf("Warning: Failed to initialize agent %s: %v", agent.GetID(), err)
 		}
 	}
-	
+
 	log.Printf("Initialized %d agents", len(agents))
 	return nil
 }
@@ -120,54 +121,59 @@ func (s *Server) Start() error {
 	if s.isRunning {
 		return fmt.Errorf("server already running")
 	}
-	
+
 	log.Println("Starting Vacuum Agent Harness Server...")
-	
-	// Start API server first so it's available even if agents take time
+
+	// Start API server first so it's available even if agents take time.
+	// A failed start is fatal: the API is how this harness is controlled, and
+	// running the agents with no way to reach them is worse than not starting.
 	if s.apiServer != nil {
 		if err := s.apiServer.Start(); err != nil {
-			log.Printf("Warning: Failed to start API server: %v", err)
+			return fmt.Errorf("start API server: %w", err)
 		}
-		log.Printf("API server started on port %d", s.port)
+		log.Printf("API server started on %s", s.apiServer.Addr())
 	}
-	
+
 	// Start agents
 	if s.orchestrator != nil {
 		if err := s.orchestrator.StartAll(); err != nil {
 			log.Printf("Warning: Failed to start all agents: %v", err)
 		}
 	}
-	
+
 	s.isRunning = true
 	log.Println("Server started successfully")
-	
+
 	// Log startup info
 	s.logStartupInfo()
-	
+
 	return nil
 }
 
 // Stop stops the server
 func (s *Server) Stop() error {
 	log.Println("Stopping Vacuum Agent Harness Server...")
-	
-	// Stop API server
+
+	// Stop the API server before the agents, so no in-flight request can
+	// reach an agent that is shutting down.
 	if s.apiServer != nil {
-		if err := s.apiServer.Stop(); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.apiServer.Stop(ctx); err != nil {
 			log.Printf("Warning: Failed to stop API server: %v", err)
 		}
 	}
-	
+
 	// Stop agents
 	if s.orchestrator != nil {
 		if err := s.orchestrator.StopAll(); err != nil {
 			log.Printf("Warning: Failed to stop all agents: %v", err)
 		}
 	}
-	
+
 	s.isRunning = false
 	log.Println("Server stopped")
-	
+
 	return nil
 }
 
@@ -180,7 +186,7 @@ func (s *Server) logStartupInfo() {
 	log.Println("")
 	log.Printf("Start time: %s\n", s.startTime.Format(time.RFC3339))
 	log.Println("")
-	
+
 	if s.orchestrator != nil {
 		agents := s.orchestrator.GetAgents()
 		log.Printf("Agents: %d\n", len(agents))
@@ -188,7 +194,7 @@ func (s *Server) logStartupInfo() {
 			log.Printf("  - %s (%s)\n", id, agent.GetState())
 		}
 	}
-	
+
 	log.Println("")
 	log.Printf("API Server running on port %d\n", s.port)
 	log.Println("")
@@ -210,25 +216,25 @@ func main() {
 	port := flag.Int("port", 8080, "Port to listen on")
 	debug := flag.Bool("debug", false, "Enable debug mode")
 	flag.Parse()
-	
+
 	// Create and initialize server
 	server := NewServer(*port)
-	
+
 	if *debug {
 		log.SetPrefix("[DEBUG] ")
 		log.SetFlags(log.LstdFlags | log.Lshortfile)
 	}
-	
+
 	// Initialize
 	if err := server.Init(); err != nil {
 		log.Fatalf("Failed to initialize server: %v", err)
 	}
-	
+
 	// Start
 	if err := server.Start(); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
-	
+
 	// Wait for interrupt
 	waitForInterrupt(server)
 }
@@ -238,18 +244,18 @@ func waitForInterrupt(server *Server) {
 	// Channel for receiving signals
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-	
+
 	// Wait for signal
 	<-sigChan
-	
+
 	log.Println("")
 	log.Println("Received interrupt signal, shutting down...")
-	
+
 	// Stop server
 	if err := server.Stop(); err != nil {
 		log.Printf("Error stopping server: %v", err)
 	}
-	
+
 	log.Println("Server stopped")
 	os.Exit(0)
 }

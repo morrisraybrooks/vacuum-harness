@@ -29,7 +29,7 @@ import (
 //
 // Every one of these is "we cannot show the machine is safe", which is not the
 // same as "the machine is unsafe" — but it is the same answer: do not reset.
-func ResetConditions(button gpio.InputLine, r adc.Reader, channel int) func() error {
+func ResetConditions(button gpio.InputLine, r adc.Reader, channels []int) func() error {
 	return func() error {
 		if button != nil {
 			held, err := button.Active()
@@ -42,19 +42,28 @@ func ResetConditions(button gpio.InputLine, r adc.Reader, channel int) func() er
 		}
 
 		if r != nil {
-			p, err := r.ReadPressure(channel)
-			if err != nil {
-				return fmt.Errorf("estop: cannot read pressure channel %d: %w", channel, err)
-			}
-			if p < limits.MinValidPressure {
-				return fmt.Errorf("estop: pressure channel %d is pinned at the rail (reading %.2f)", channel, p)
-			}
-			if p > limits.MaxValidPressure {
-				return fmt.Errorf("estop: pressure channel %d reads %.2f mmHg, outside the sensor range", channel, p)
-			}
-			if p >= limits.EmergencyStopPressureMmHg {
-				return fmt.Errorf("estop: pressure is still %.2f mmHg, at or above the %.1f mmHg limit",
-					p, limits.EmergencyStopPressureMmHg)
+			for _, channel := range channels {
+				raw, err := r.ReadRaw(channel)
+				if err != nil {
+					return fmt.Errorf("estop: cannot read pressure channel %d: %w", channel, err)
+				}
+				p, err := r.ReadPressure(channel)
+				if err != nil {
+					return fmt.Errorf("estop: cannot read pressure channel %d: %w", channel, err)
+				}
+				if adc.IsPressureChannel(channel) && raw <= BottomRailRaw {
+					return fmt.Errorf("estop: pressure channel %d is bottom-railed (raw %d): sensor disconnected", channel, raw)
+				}
+				if p < limits.MinValidPressure {
+					return fmt.Errorf("estop: pressure channel %d is pinned at the rail (reading %.2f)", channel, p)
+				}
+				if p > limits.MaxValidPressure {
+					return fmt.Errorf("estop: pressure channel %d reads %.2f mmHg, outside the sensor range", channel, p)
+				}
+				if p >= limits.EmergencyStopPressureMmHg {
+					return fmt.Errorf("estop: pressure on channel %d is still %.2f mmHg, at or above the %.1f mmHg limit",
+						channel, p, limits.EmergencyStopPressureMmHg)
+				}
 			}
 		}
 		return nil

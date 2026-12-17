@@ -34,7 +34,7 @@ func TestResetConditionsRefuseWhileButtonHeld(t *testing.T) {
 	c, in, r := resetFixture(t)
 	c.SetInputActive(estop.PinButton, true)
 
-	check := estop.ResetConditions(in, r, adc.OuterSealChannel)
+	check := estop.ResetConditions(in, r, []int{adc.OuterSealChannel})
 	err := check()
 	if err == nil {
 		t.Fatal("ResetConditions passed while the button is held")
@@ -50,7 +50,7 @@ func TestResetConditionsRefuseWhilePressureHigh(t *testing.T) {
 	r.SetCalibration(adc.Calibration{Slope: 60.0, Offset: 0})
 	r.SetPressure(adc.OuterSealChannel, limits.EmergencyStopPressureMmHg+5)
 
-	check := estop.ResetConditions(in, r, adc.OuterSealChannel)
+	check := estop.ResetConditions(in, r, []int{adc.OuterSealChannel})
 	if err := check(); err == nil {
 		t.Fatal("ResetConditions passed while pressure is still above the trip")
 	}
@@ -60,7 +60,7 @@ func TestResetConditionsRefuseOnSensorError(t *testing.T) {
 	_, in, r := resetFixture(t)
 	r.SetError(adc.OuterSealChannel, errors.New("spi down"))
 
-	check := estop.ResetConditions(in, r, adc.OuterSealChannel)
+	check := estop.ResetConditions(in, r, []int{adc.OuterSealChannel})
 	if err := check(); err == nil {
 		t.Fatal("ResetConditions passed while the sensor cannot be read")
 	}
@@ -71,7 +71,7 @@ func TestResetConditionsRefuseOnRailPinnedSensor(t *testing.T) {
 	_, in, r := resetFixture(t)
 	r.SetRaw(adc.OuterSealChannel, 1023)
 
-	check := estop.ResetConditions(in, r, adc.OuterSealChannel)
+	check := estop.ResetConditions(in, r, []int{adc.OuterSealChannel})
 	if err := check(); err == nil {
 		t.Fatal("ResetConditions passed with a rail-pinned sensor")
 	}
@@ -79,7 +79,7 @@ func TestResetConditionsRefuseOnRailPinnedSensor(t *testing.T) {
 
 func TestResetConditionsPassWhenClear(t *testing.T) {
 	_, in, r := resetFixture(t)
-	check := estop.ResetConditions(in, r, adc.OuterSealChannel)
+	check := estop.ResetConditions(in, r, []int{adc.OuterSealChannel})
 	if err := check(); err != nil {
 		t.Fatalf("ResetConditions = %v, want nil when button released and pressure low", err)
 	}

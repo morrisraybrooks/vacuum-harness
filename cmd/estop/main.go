@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"log"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,12 +32,17 @@ import (
 
 const gpioConsumer = "VacuumController-EmergencyStop"
 
+// defaultSocket lives inside the directory the systemd unit creates with
+// RuntimeDirectory=estop. ProtectSystem=strict makes the rest of /run
+// read-only, so a socket placed directly in /run cannot be bound at all.
+const defaultSocket = "/run/estop/estop.sock"
+
 type config struct {
 	chipPath string
 	spiPath  string
 	spiSpeed int
 	socket   string
-	channel  int
+	channels []int
 	simulate bool
 
 	// onReady is called once everything is wired, for tests.
@@ -50,7 +57,7 @@ type system struct {
 	latch    *estop.Latch
 	button   gpio.InputLine
 	watcher  *estop.ButtonWatcher
-	pressure *estop.PressureMonitor
+	pressure []*estop.PressureMonitor
 	resetSrv *estop.ResetServer
 }
 
@@ -59,10 +66,24 @@ func main() {
 	flag.StringVar(&cfg.chipPath, "chip", "/dev/gpiochip0", "GPIO character device")
 	flag.StringVar(&cfg.spiPath, "spi", adc.DefaultSPIDevice, "spidev node for the MCP3008")
 	flag.IntVar(&cfg.spiSpeed, "spi-speed", adc.DefaultSPISpeedHz, "SPI clock, Hz")
-	flag.StringVar(&cfg.socket, "socket", "/run/estop.sock", "local reset socket")
-	flag.IntVar(&cfg.channel, "channel", adc.OuterSealChannel, "pressure channel to watch")
+	flag.StringVar(&cfg.socket, "socket", defaultSocket, "local reset socket")
+	var channelList string
+	flag.StringVar(&channelList, "channels", "0,1,2",
+		"pressure channels to watch (outer seal, tank, clitoral cylinder)")
 	flag.BoolVar(&cfg.simulate, "simulate", false, "run against fakes, with no hardware")
 	flag.Parse()
+
+	for _, f := range strings.Split(channelList, ",") {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		n, err := strconv.Atoi(f)
+		if err != nil {
+			log.Fatalf("estop: bad -channels value %q: %v", f, err)
+		}
+		cfg.channels = append(cfg.channels, n)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -77,10 +98,16 @@ func main() {
 func build(cfg config) (*system, error) {
 	s := &system{}
 
+	if len(cfg.channels) == 0 {
+		cfg.channels = []int{adc.OuterSealChannel}
+	}
+
 	if cfg.simulate {
 		s.chip = gpio.NewFakeChip()
 		fr := adc.NewFakeReader()
-		fr.SetPressure(cfg.channel, 5)
+		for _, ch := range cfg.channels {
+			fr.SetPressure(ch, 20)
+		}
 		s.reader = fr
 	} else {
 		chip, err := gpio.OpenChip(cfg.chipPath, gpioConsumer)
@@ -116,10 +143,10 @@ func build(cfg config) (*system, error) {
 	})
 
 	s.watcher = estop.NewButtonWatcher(button, s.latch, estop.DefaultButtonPoll)
-	s.pressure = estop.NewPressureMonitor(s.reader, cfg.channel, s.latch,
+	s.pressure = estop.NewPressureMonitors(s.reader, cfg.channels, s.latch,
 		limits.CriticalPhaseMonitoringRateHz)
 	s.resetSrv = estop.NewResetServer(cfg.socket, s.latch,
-		estop.ResetConditions(button, s.reader, cfg.channel))
+		estop.ResetConditions(button, s.reader, cfg.channels))
 
 	return s, nil
 }
@@ -154,8 +181,8 @@ func run(ctx context.Context, cfg config) (*system, error) {
 	}
 	defer s.Close()
 
-	log.Printf("estop: watching button on GPIO %d, pressure channel %d, trip %.1f mmHg",
-		estop.PinButton, cfg.channel, limits.EmergencyStopPressureMmHg)
+	log.Printf("estop: watching button on GPIO %d, pressure channels %v, trip %.1f mmHg",
+		estop.PinButton, cfg.channels, limits.EmergencyStopPressureMmHg)
 	log.Printf("estop: reset socket %s", cfg.socket)
 	if cfg.simulate {
 		log.Printf("estop: SIMULATION MODE — no hardware is being driven")
@@ -164,10 +191,40 @@ func run(ctx context.Context, cfg config) (*system, error) {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	done := make(chan error, 3)
+	// Only the safety watchers are fatal. The reset socket is the convenience
+	// half of the reset channel: if it dies, log it loudly and keep watching.
+	// Wiring its failure to be as fatal as a dead button would mean a socket
+	// permission change takes down the emergency stop.
+	watchers := 1 + len(s.pressure)
+	done := make(chan error, watchers)
 	go func() { done <- s.watcher.Run(runCtx) }()
-	go func() { done <- s.pressure.Run(runCtx) }()
-	go func() { done <- s.resetSrv.Run(runCtx) }()
+	for _, m := range s.pressure {
+		go func(m *estop.PressureMonitor) { done <- m.Run(runCtx) }(m)
+	}
+	go func() {
+		if err := s.resetSrv.Run(runCtx); err != nil {
+			log.Printf("estop: RESET SOCKET UNAVAILABLE (watchers continue): %v", err)
+		}
+	}()
+
+	// Keep retrying the vent while the machine has not been confirmed safe.
+	go func() {
+		t := time.NewTicker(500 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-t.C:
+				if s.latch.VentFailed() {
+					log.Printf("estop: SAFE STATE NOT CONFIRMED — retrying vent")
+					if err := s.latch.RetryVent(); err != nil {
+						log.Printf("estop: vent retry failed: %v", err)
+					}
+				}
+			}
+		}
+	}()
 
 	if cfg.onReady != nil {
 		cfg.onReady(s)
@@ -193,7 +250,7 @@ func run(ctx context.Context, cfg config) (*system, error) {
 
 	// Give the monitors a moment to notice the cancellation.
 	timeout := time.After(2 * time.Second)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < watchers; i++ {
 		select {
 		case <-done:
 		case <-timeout:

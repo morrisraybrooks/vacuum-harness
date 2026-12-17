@@ -20,6 +20,12 @@ Conflicts=vacuum-controller.service
 
 [Service]
 Type=simple
+# Do not retry forever in silence: if the service cannot start (a GPIO line is
+# already claimed, the SPI node is missing), stop and stay failed so it is
+# visible, rather than looping once a second. With the solenoids venting on
+# power loss, a stopped e-stop means de-energised lines and vented chambers.
+StartLimitIntervalSec=60
+StartLimitBurst=5
 ExecStart=/usr/local/bin/estop
 Restart=always
 RestartSec=1
@@ -37,7 +43,12 @@ IOSchedulingPriority=0
 SupplementaryGroups=gpio spi
 DeviceAllow=/dev/gpiochip0 rw
 DeviceAllow=/dev/spidev0.0 rw
+# Creates /run/estop/ mode 0700. ProtectSystem=strict makes the rest of /run
+# read-only, so the reset socket MUST live in here — see defaultSocket in
+# main.go. A socket path directly in /run cannot be bound and the service
+# would crash-loop with no emergency stop.
 RuntimeDirectory=estop
+RuntimeDirectoryMode=0700
 
 # Keep the blast radius small; this process needs almost nothing.
 NoNewPrivileges=yes

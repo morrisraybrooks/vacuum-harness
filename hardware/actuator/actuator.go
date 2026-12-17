@@ -5,20 +5,35 @@
 // HardwareManager::enterFullVentState. Two things in that sequence are part of
 // the safety contract, not incidental detail:
 //
-//   - Electrical stimulation is cut before anything pneumatic happens.
 //   - Vent valves are opened before vacuum feeds are closed, so the chambers
-//     are never sealed at pressure even briefly.
+//     are never sealed at pressure even briefly. This matches the C++.
+//   - Electrical stimulation is cut before anything pneumatic happens. This is
+//     a deliberate change, not a port: HardwareManager::enterFullVentState
+//     calls the pneumatics first and the TENS controller second. Cutting the
+//     electrical channels first is strictly safer and costs nothing. Do not
+//     "restore fidelity" here without a reason.
 //
-// A write that fails does not abandon the rest of the sequence. Half a vent is
-// worse than a reported error.
+// A write that fails does not abandon the rest of the sequence, and the whole
+// sequence is retried a few times before it gives up. Half a vent is worse
+// than a reported error, and a transient driver fault must not turn into a
+// permanently sealed chamber.
 package actuator
 
 import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/morris/vacuum-agents/hardware/gpio"
+)
+
+// Vent retry policy. The sequence is a handful of GPIO writes, so a retry
+// costs microseconds; a transient driver fault that is not retried costs a
+// chamber sealed at pressure.
+const (
+	ventAttempts = 3
+	ventRetryGap = 5 * time.Millisecond
 )
 
 // Output pin assignments, BCM numbering, from ActuatorControl.h lines 133-142
@@ -98,6 +113,21 @@ func (a *Actuator) EnterFullVentState() error {
 		return errors.New("actuator: closed")
 	}
 
+	var err error
+	for attempt := 1; attempt <= ventAttempts; attempt++ {
+		if err = a.ventOnce(); err == nil {
+			return nil
+		}
+		if attempt < ventAttempts {
+			time.Sleep(ventRetryGap)
+		}
+	}
+	return fmt.Errorf("actuator: full vent failed after %d attempts: %w", ventAttempts, err)
+}
+
+// ventOnce runs the sequence once. Every write is attempted even if an earlier
+// one fails.
+func (a *Actuator) ventOnce() error {
 	var errs []error
 	set := func(pin int, l gpio.Level) {
 		line, ok := a.lines[pin]

@@ -5,6 +5,7 @@ package adc
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -66,6 +67,22 @@ type spiReader struct {
 	speedHz uint32
 	cal     Calibration
 	closed  bool
+
+	// tx, rx and msg are heap-allocated once and reused under mu.
+	//
+	// The kernel is handed these addresses as integers inside msg. Go's
+	// unsafe.Pointer rules only guarantee an address stays valid across a
+	// uintptr conversion when the conversion happens in the syscall call
+	// expression itself, because a goroutine stack can move at any call.
+	// Stack arrays would therefore be unsound here: a stack growth between
+	// taking the address and the ioctl would hand the kernel a stale pointer,
+	// and the kernel would write a conversion result into a dead frame. On
+	// this device that reads as a plausible-but-wrong pressure, which is the
+	// one failure mode that is not fail-safe. Heap allocation makes the
+	// addresses stable.
+	tx  *[3]byte
+	rx  *[3]byte
+	msg *spiIOCTransfer
 }
 
 // OpenSPI opens the MCP3008 on the given spidev node.
@@ -84,12 +101,22 @@ func OpenSPI(device string, speedHz int) (Reader, error) {
 		f.Close()
 		return nil, fmt.Errorf("adc: set spi bits on %s: %w", device, err)
 	}
+	if speedHz <= 0 {
+		speedHz = DefaultSPISpeedHz
+	}
 	speed := uint32(speedHz)
 	if err := ioctlPtr(f.Fd(), iow(4, 4), unsafe.Pointer(&speed)); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("adc: set spi speed on %s: %w", device, err)
 	}
-	return &spiReader{f: f, speedHz: speed, cal: DefaultCalibration()}, nil
+	return &spiReader{
+		f:       f,
+		speedHz: speed,
+		cal:     DefaultCalibration(),
+		tx:      new([3]byte),
+		rx:      new([3]byte),
+		msg:     new(spiIOCTransfer),
+	}, nil
 }
 
 func ioctlPtr(fd uintptr, req uint, arg unsafe.Pointer) error {
@@ -104,22 +131,27 @@ func ioctlPtr(fd uintptr, req uint, arg unsafe.Pointer) error {
 // MCP3008::spiTransfer does: send 0x01, 0x80|(channel<<4), 0x00; the 10-bit
 // result is the low 2 bits of rx[1] joined with rx[2].
 func (r *spiReader) transfer(channel int) (uint16, error) {
-	tx := [3]byte{0x01, byte(0x80 | (channel << 4)), 0x00}
-	var rx [3]byte
+	r.tx[0], r.tx[1], r.tx[2] = 0x01, byte(0x80|(channel<<4)), 0x00
+	r.rx[0], r.rx[1], r.rx[2] = 0, 0, 0
 
-	msg := spiIOCTransfer{
-		txBuf:       uint64(uintptr(unsafe.Pointer(&tx[0]))),
-		rxBuf:       uint64(uintptr(unsafe.Pointer(&rx[0]))),
+	*r.msg = spiIOCTransfer{
+		txBuf:       uint64(uintptr(unsafe.Pointer(r.tx))),
+		rxBuf:       uint64(uintptr(unsafe.Pointer(r.rx))),
 		length:      3,
 		speedHz:     r.speedHz,
 		bitsPerWord: 8,
 	}
 	// SPI_IOC_MESSAGE(1): one transfer, so the size field is sizeof(struct).
-	req := iow(0, unsafe.Sizeof(msg))
-	if err := ioctlPtr(r.f.Fd(), req, unsafe.Pointer(&msg)); err != nil {
+	req := iow(0, unsafe.Sizeof(*r.msg))
+	err := ioctlPtr(r.f.Fd(), req, unsafe.Pointer(r.msg))
+	// Keep the buffers alive until the kernel has finished with them.
+	runtime.KeepAlive(r.tx)
+	runtime.KeepAlive(r.rx)
+	runtime.KeepAlive(r.msg)
+	if err != nil {
 		return 0, fmt.Errorf("adc: spi transfer channel %d: %w", channel, err)
 	}
-	return (uint16(rx[1]&0x03) << 8) | uint16(rx[2]), nil
+	return (uint16(r.rx[1]&0x03) << 8) | uint16(r.rx[2]), nil
 }
 
 func (r *spiReader) ReadRaw(channel int) (uint16, error) {

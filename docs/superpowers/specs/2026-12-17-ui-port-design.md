@@ -74,6 +74,46 @@ the ~11mm a fingertip reliably hits.
 6. **Palette ported verbatim.** Those contrast values were tuned
    deliberately and Morris has low vision.
 
+## 4a. The scale factor — port this, and fix it
+
+`ModernMedicalStyle` has a global UI scale, clamped 0.5x to 4x
+(`ModernMedicalStyle.cpp:106`), applied through `scaleValue()` to every
+font size **and** every spacing unit:
+
+    getDisplayTitle() -> scaleValue(32)   getBody()    -> scaleValue(14)
+    getHeadline()     -> scaleValue(20)   getCaption() -> scaleValue(12)
+    Spacing::getBaseUnit() -> scaleValue(8)
+
+This is the right mechanism and it is the single most important thing in
+the port: it is how the UI serves low vision, and it is also what would
+make the ported dashboard usable on a smaller panel.
+
+**Three things are broken, all verified:**
+
+1. **`setScaleFactor()` is never called.** Nothing in the codebase
+   invokes it. The scale is permanently 1.0.
+2. **The Font Settings controls do nothing.** `m_fontSizeNormalSpin`
+   (range 8-32) and `m_fontSizeLargeSpin` (range 12-48) are created,
+   ranged and defaulted, then never read — no signal, no query. They are
+   not connected to the scale factor or to anything else.
+3. **The theme selector does nothing.** `m_themeCombo` offers Light,
+   Dark and High Contrast and is never read.
+
+So the accessibility features in the Qt app are decorative. Morris has
+low vision; this is the defect that matters most.
+
+**Port decision:** the scale factor is the design, the spinboxes are
+not. In CSS it maps directly onto a `--ui-scale` custom property on
+`:root` with every size expressed against it, which is both the faithful
+port and the simpler implementation.
+
+- Settings > Display gets **one** scale control, 0.5x to 4x, that
+  actually takes effect.
+- The two dead spinboxes do not port.
+- **High Contrast must actually work**, or not be offered.
+
+Per the config design, the scale is a display setting and applies live.
+
 ## 5. Non-goals
 
 - Redesigning the visual language.

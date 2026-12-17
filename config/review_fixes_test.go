@@ -84,7 +84,7 @@ func TestAMisspelledKeyIsAnError(t *testing.T) {
 // The out-of-range request must not be silently rewritten as their choice.
 func TestSavingAfterALoadDoesNotLaunderTheClamp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "harness.yaml")
-	if err := os.WriteFile(path, []byte("safety:\n  pressure_limits:\n    max_pressure_mmhg: 150.0\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("safety:\n  pressure_limits:\n    max_pressure_mmhg: 400.0\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 

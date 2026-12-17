@@ -9,8 +9,8 @@ import (
 
 func TestTheOldGoDefaultIsClampedToTheFloor(t *testing.T) {
 	c := Default()
-	// 200 mbar, the pre-config SafetyGuardian default, is 150.0 mmHg.
-	c.Safety.PressureLimits.MaxPressureMmHg = 150.0
+	// Above the top of the published clinical range (225 mmHg).
+	c.Safety.PressureLimits.MaxPressureMmHg = 400.0
 	clamps := c.ClampToFloor()
 
 	if got := c.Safety.PressureLimits.MaxPressureMmHg; got != limits.MaxPressureStimulationMmHg {
@@ -19,17 +19,17 @@ func TestTheOldGoDefaultIsClampedToTheFloor(t *testing.T) {
 	if len(clamps) != 1 {
 		t.Fatalf("got %d clamps, want 1: %+v", len(clamps), clamps)
 	}
-	if clamps[0].Requested != 150.0 || clamps[0].Applied != limits.MaxPressureStimulationMmHg {
+	if clamps[0].Requested != 400.0 || clamps[0].Applied != limits.MaxPressureStimulationMmHg {
 		t.Errorf("the clamp record does not describe what happened: %+v", clamps[0])
 	}
 }
 
-// A ceiling between the stimulation max (75) and the e-stop trip (80) is
-// legal against the trip but leaves the software layer no room to act
-// first, which defeats the point of having one.
+// A ceiling between the operating max and the e-stop trip is legal against
+// the trip but leaves the software layer no room to act first, which defeats
+// the point of having one.
 func TestACeilingBelowTheTripButAboveTheMaxIsStillClamped(t *testing.T) {
 	c := Default()
-	c.Safety.PressureLimits.MaxPressureMmHg = 79.0
+	c.Safety.PressureLimits.MaxPressureMmHg = limits.EmergencyStopPressureMmHg - 1
 	clamps := c.ClampToFloor()
 	if got := c.Safety.PressureLimits.MaxPressureMmHg; got != limits.MaxPressureStimulationMmHg {
 		t.Errorf("max pressure = %v, want %v: the e-stop must never be the first thing to fire", got, limits.MaxPressureStimulationMmHg)
@@ -42,6 +42,7 @@ func TestACeilingBelowTheTripButAboveTheMaxIsStillClamped(t *testing.T) {
 func TestLoweringACeilingIsNeverClamped(t *testing.T) {
 	c := Default()
 	c.Safety.PressureLimits.MaxPressureMmHg = 40.0
+	c.Safety.PressureLimits.MaxVacuumMmHg = 40.0
 	c.Safety.PressureLimits.WarningThresholdMmHg = 30.0
 	if clamps := c.ClampToFloor(); len(clamps) != 0 {
 		t.Errorf("lowering a ceiling was clamped: %+v", clamps)
@@ -67,7 +68,7 @@ func TestInvertedLimitsAreReportedNotReordered(t *testing.T) {
 func TestAClampedValueIsNotSavedAsIfChosen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "harness.yaml")
 	c := Default()
-	c.Safety.PressureLimits.MaxPressureMmHg = 150.0
+	c.Safety.PressureLimits.MaxPressureMmHg = 400.0
 	if err := c.Save(path); err != nil {
 		t.Fatalf("Save: %v", err)
 	}

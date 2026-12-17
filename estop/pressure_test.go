@@ -27,23 +27,27 @@ func runMonitor(t *testing.T, m *estop.PressureMonitor) {
 	go m.Run(ctx)
 }
 
-// TestDefaultCalibrationCannotReachTheTrip records a property inherited from
-// the C++ implementation: with the shipped calibration the ADC pins at the rail
-// at about 78.8 mmHg, below the 80 mmHg emergency stop threshold. The machine
-// still fails safe — a pinned sensor trips as a fault and vents — but the
-// over-pressure comparison itself is unreachable without recalibration.
+// TestTheTripIsReachableBySensor is the deliberate update the previous version
+// of this test asked for.
 //
-// This test exists to make that visible rather than surprising. If the sensor
-// is ever recalibrated, it fails and should be updated deliberately.
-func TestDefaultCalibrationCannotReachTheTrip(t *testing.T) {
+// It used to record that the 80 mmHg trip sat ABOVE the ~78.8 mmHg rail, so the
+// over-pressure comparison could never evaluate true. The machine still failed
+// safe then — a pinned sensor trips as a fault and vents — but it vented at
+// sensor saturation rather than at a chosen pressure, and the threshold was
+// decorative.
+//
+// The trip is now 78.0 mmHg, just inside the rail, so the comparison fires at a
+// defined pressure. The rail-pinned fault path remains underneath it as a
+// backstop; see TestRailPinnedReadingTripsAsFault.
+func TestTheTripIsReachableBySensor(t *testing.T) {
 	maxP := adc.MaxRepresentablePressure(adc.OuterSealChannel, adc.DefaultCalibration())
-	if maxP >= limits.EmergencyStopPressureMmHg {
-		t.Fatalf("max representable pressure %.2f now reaches the %.1f mmHg trip; "+
-			"the over-pressure path is live and this test should be revisited",
+	if maxP < limits.EmergencyStopPressureMmHg {
+		t.Fatalf("max representable pressure %.2f mmHg is below the %.1f mmHg trip; "+
+			"the over-pressure comparison can never fire and the machine would only vent on sensor saturation",
 			maxP, limits.EmergencyStopPressureMmHg)
 	}
-	t.Logf("max representable %.2f mmHg < trip %.1f mmHg: over-pressure arrives as a rail-pinned fault",
-		maxP, limits.EmergencyStopPressureMmHg)
+	t.Logf("trip %.1f mmHg is inside the %.2f mmHg rail: over-pressure fires at a chosen pressure",
+		limits.EmergencyStopPressureMmHg, maxP)
 }
 
 func TestPressureAboveLimitTriggers(t *testing.T) {
@@ -88,6 +92,7 @@ func TestPressureAtLimitTriggers(t *testing.T) {
 
 func TestPressureBelowLimitDoesNotTrigger(t *testing.T) {
 	r, _, l := newPressure(t)
+	// Comfortably inside the rail and well below the trip.
 	r.SetPressure(adc.OuterSealChannel, limits.EmergencyStopPressureMmHg-20)
 	m := estop.NewPressureMonitor(r, adc.OuterSealChannel, l, fastHz)
 	runMonitor(t, m)

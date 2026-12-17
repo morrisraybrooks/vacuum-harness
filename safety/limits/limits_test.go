@@ -7,21 +7,28 @@ import (
 )
 
 // TestLimitsMatchCppSource pins every constant to the literal in
-// /home/morris/apps/src/safety/SafetyConstants.h. A value that drifts from the
-// C++ original is a bug, not an improvement (spec section 3, anti-goals).
+// /home/morris/apps/src/safety/SafetyConstants.h.
+//
+// The PRESSURE LADDER is deliberately no longer among them. The C++ figures
+// were unsourced: SafetyConstants.h derives 60 as "80% of max", 80 as just
+// above max, and 150 as twice max, with nothing behind the 75 the whole chain
+// hangs off. 75 mmHg is below the published clinical floor of 100 mmHg, so a
+// commercial FDA-cleared pump at its gentlest setting exceeded the ceiling and
+// would have tripped the e-stop during normal operation.
+//
+// The ladder now follows the published range instead; see evidence_test.go.
+// Every other constant is still pinned to the C++, because those were copied
+// with line references and nothing has shown them to be wrong.
 func TestLimitsMatchCppSource(t *testing.T) {
 	floats := []struct {
 		name string
 		got  float64
 		want float64
 	}{
-		{"MaxPressureStimulationMmHg", limits.MaxPressureStimulationMmHg, 75.0},
-		{"MaxPressureTherapeuticMmHg", limits.MaxPressureTherapeuticMmHg, 50.0},
-		{"WarningThresholdMmHg", limits.WarningThresholdMmHg, 60.0},
-		{"EmergencyStopPressureMmHg", limits.EmergencyStopPressureMmHg, 80.0},
-		{"TissueDamageRiskMmHg", limits.TissueDamageRiskMmHg, 150.0},
 		{"MinValidPressure", limits.MinValidPressure, 0.0},
 		{"MaxValidPressure", limits.MaxValidPressure, 200.0},
+		{"MaxPressureTherapeuticMmHg", limits.MaxPressureTherapeuticMmHg, 50.0},
+		{"WarningThresholdMmHg", limits.WarningThresholdMmHg, 60.0},
 		{"DefaultDetachmentThresholdMmHg", limits.DefaultDetachmentThresholdMmHg, 50.0},
 		{"DefaultHysteresisMmHg", limits.DefaultHysteresisMmHg, 5.0},
 		{"MaxVacuumIncreasePercent", limits.MaxVacuumIncreasePercent, 20.0},
@@ -66,16 +73,25 @@ func TestLimitsMatchCppSource(t *testing.T) {
 	}
 }
 
-// TestEmergencyStopBelowTissueDamage guards the ordering the thresholds imply:
-// the trip must fire well before the tissue-damage figure, and above the warning.
-func TestEmergencyStopBelowTissueDamage(t *testing.T) {
+// TestEmergencyStopOrdering guards the ordering the thresholds imply.
+//
+// The old version asserted the trip was below TissueDamageRiskMmHg (150). That
+// premise is gone: 150 mmHg turned out to be a normal operating pressure, not
+// a damage figure, so "below tissue damage" was never the guarantee it looked
+// like. The trip is now above the software never-exceed, so the gentler layer
+// always acts first.
+func TestEmergencyStopOrdering(t *testing.T) {
 	if !(limits.WarningThresholdMmHg < limits.EmergencyStopPressureMmHg) {
 		t.Errorf("warning %v must be below e-stop %v",
 			limits.WarningThresholdMmHg, limits.EmergencyStopPressureMmHg)
 	}
-	if !(limits.EmergencyStopPressureMmHg < limits.TissueDamageRiskMmHg) {
-		t.Errorf("e-stop %v must be below tissue damage %v",
-			limits.EmergencyStopPressureMmHg, limits.TissueDamageRiskMmHg)
+	if !(limits.MaxPressureStimulationMmHg < limits.EmergencyStopPressureMmHg) {
+		t.Errorf("operating ceiling %v must be below the hardware trip %v",
+			limits.MaxPressureStimulationMmHg, limits.EmergencyStopPressureMmHg)
+	}
+	if !(limits.EmergencyStopPressureMmHg < limits.FdaClearedDeviceBenchmarkMmHg) {
+		t.Errorf("e-stop %v must stay below the FDA cleared-device benchmark %v",
+			limits.EmergencyStopPressureMmHg, limits.FdaClearedDeviceBenchmarkMmHg)
 	}
 	if !(limits.EmergencyStopPressureMmHg <= limits.MaxValidPressure) {
 		t.Errorf("e-stop %v must be within valid range max %v",

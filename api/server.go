@@ -170,6 +170,13 @@ func (s *Server) routesLocked() http.Handler {
 	return corsMiddleware(s.allowedOrigins)(s.routerLocked())
 }
 
+// routerForTest exposes the raw router so tests can walk the route table.
+func (s *Server) routerForTest() *mux.Router {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.routerLocked()
+}
+
 // routerLocked builds the router. Every route in the API is registered here.
 // The caller must hold s.mu.
 func (s *Server) routerLocked() *mux.Router {
@@ -183,6 +190,13 @@ func (s *Server) routerLocked() *mux.Router {
 	router.HandleFunc("/api/v1/agents", s.handleAgents).Methods("GET", "OPTIONS")
 	// Session state.
 	router.HandleFunc("/api/v1/session", s.handleSession).Methods("GET")
+
+	// Session control. None of these touches the e-stop.
+	router.HandleFunc("/api/v1/session/create", s.handleCreateSession).Methods("POST")
+	router.HandleFunc("/api/v1/session/{id}/start", s.handleStartSession).Methods("POST")
+	router.HandleFunc("/api/v1/session/{id}/pause", s.handlePauseSession).Methods("POST")
+	router.HandleFunc("/api/v1/session/{id}/resume", s.handleResumeSession).Methods("POST")
+	router.HandleFunc("/api/v1/session/{id}/end", s.handleEndSession).Methods("POST")
 
 	router.HandleFunc("/api/v1", s.handleAPIDoc).Methods("GET")
 	router.HandleFunc("/api/v1/", s.handleAPIDoc).Methods("GET")

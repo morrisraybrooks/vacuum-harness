@@ -833,8 +833,8 @@ func (d *GameDirector) StartGame(sessionID string) error {
 		return fmt.Errorf("game session not found: %s", sessionID)
 	}
 	
-	if session.State == GameStateRunning {
-		return fmt.Errorf("game already running")
+	if session.State == GameStateRunning || session.State == GameStateStarting {
+		return fmt.Errorf("game already started")
 	}
 	
 	if session.State == GameStateGameOver || session.State == GameStateVictory || session.State == GameStateDefeat {

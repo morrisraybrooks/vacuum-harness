@@ -77,6 +77,8 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 
 // createSessionRequest is the body of POST /api/v1/session/create.
 type createSessionRequest struct {
+	// Preset names a built-in game. When set, the other fields are ignored.
+	Preset      string  `json:"preset"`
 	GameType    string  `json:"gameType"`
 	GameMode    string  `json:"gameMode"`
 	GameName    string  `json:"gameName"`
@@ -153,8 +155,30 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
+	// A preset is the normal path for the UI: one name instead of a config
+	// assembled field by field.
+	if req.Preset != "" {
+		if !isKnownPreset(req.Preset) {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]any{
+				"error": "unknown preset: " + req.Preset + " (GET /api/v1/presets lists them)",
+			})
+			return
+		}
+		session, err := gd.CreateGame(game.GetGameConfigPreset(req.Preset))
+		if err != nil {
+			status := http.StatusBadRequest
+			if strings.Contains(err.Error(), "not ready") {
+				status = http.StatusServiceUnavailable
+			}
+			writeJSONResponse(w, status, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSONResponse(w, http.StatusCreated, map[string]any{"session": *session})
+		return
+	}
+
 	if req.GameType == "" {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "gameType is required"})
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "gameType or preset is required"})
 		return
 	}
 

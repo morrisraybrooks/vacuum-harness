@@ -3,155 +3,295 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VACUUM HARNESS — AGENT DASHBOARD</title>
+<title>Vacuum Harness — Control</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap');
-
+  /* Palette ported from /home/morris/apps/src/gui/styles/ModernMedicalStyle.cpp.
+     Every value there is commented "Darker for better contrast". */
   :root{
-    --bg:#080c0a; --panel:#0d1410; --panel2:#111b15;
-    --border:#1a2e1f; --phosphor:#39ff6a; --amber:#ffb300;
-    --text:#9fe3b1; --muted:#4e7a5c; --danger:#ff4444;
-    --scan:rgba(0,0,0,.18);
+    --blue:#1565C0; --green:#1B5E20; --orange:#E65100;
+    --red:#B71C1C; --purple:#4A148C;
+    --bg:#FAFAFA; --card:#FFFFFF; --text:#212121; --muted:#616161;
+    --line:#E0E0E0;
+    /* One scale factor that actually works. The Qt setScaleFactor() is built,
+       clamped 0.5x-4x, wired to every font size -- and never called. */
+    --ui-scale:1;
   }
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
   body{
     background:var(--bg); color:var(--text);
-    font-family:'Share Tech Mono',monospace;
-    font-size:22px; line-height:1.5; min-height:100vh; padding-bottom:60px;
+    font-family:"Segoe UI",Arial,sans-serif;
+    font-size:calc(20px * var(--ui-scale));
+    line-height:1.5; padding-bottom:40px;
   }
-  body::before{content:'';position:fixed;inset:0;z-index:1000;pointer-events:none;
-    background:repeating-linear-gradient(to bottom,transparent 0 2px,var(--scan) 2px 4px)}
+  header{
+    background:var(--card); border-bottom:3px solid var(--line);
+    padding:calc(20px * var(--ui-scale)) calc(28px * var(--ui-scale));
+    display:flex; align-items:center; gap:calc(20px * var(--ui-scale)); flex-wrap:wrap;
+  }
+  h1{font-size:calc(34px * var(--ui-scale)); font-weight:700; color:var(--blue)}
+  .conn{margin-left:auto; font-size:calc(18px * var(--ui-scale)); color:var(--muted)}
+  .dot{display:inline-block;width:calc(14px * var(--ui-scale));height:calc(14px * var(--ui-scale));
+       border-radius:50%;background:var(--muted);margin-right:8px;vertical-align:middle}
+  .dot.on{background:var(--green)}
+  .dot.off{background:var(--red)}
+  main{max-width:1500px;margin:0 auto;padding:calc(24px * var(--ui-scale))}
+  section{
+    background:var(--card); border:2px solid var(--line); border-radius:10px;
+    padding:calc(24px * var(--ui-scale)); margin-bottom:calc(24px * var(--ui-scale));
+  }
+  h2{font-size:calc(24px * var(--ui-scale));font-weight:700;color:var(--blue);
+     margin-bottom:calc(18px * var(--ui-scale));
+     border-bottom:2px solid var(--line);padding-bottom:calc(10px * var(--ui-scale))}
 
-  header{border-bottom:2px solid var(--border);padding:28px 32px 22px;
-    background:linear-gradient(180deg,#0d1812,transparent)}
-  h1{font-family:'Orbitron',sans-serif;font-size:46px;font-weight:900;
-    color:var(--phosphor);text-shadow:0 0 18px rgba(57,255,106,.5);letter-spacing:2px}
-  .sub{font-size:22px;color:var(--muted);margin-top:8px}
+  /* Session state: the two readouts from the controller face. */
+  .readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+            gap:calc(20px * var(--ui-scale))}
+  .readout{border:2px solid var(--line);border-radius:8px;padding:calc(20px * var(--ui-scale))}
+  .readout .label{font-size:calc(17px * var(--ui-scale));color:var(--muted);
+                  text-transform:uppercase;letter-spacing:.5px}
+  .readout .value{font-size:calc(58px * var(--ui-scale));font-weight:700;line-height:1.1;
+                  margin-top:calc(8px * var(--ui-scale))}
+  .v-idle{color:var(--muted)} .v-run{color:var(--green)}
+  .v-pause{color:var(--orange)} .v-end{color:var(--blue)}
 
-  .bar{display:flex;flex-wrap:wrap;gap:18px;padding:26px 32px}
-  .stat{flex:1 1 240px;background:var(--panel);border:2px solid var(--border);
-    border-radius:12px;padding:20px 24px}
-  .stat .k{font-size:19px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
-  .stat .v{font-size:40px;font-weight:700;color:var(--phosphor);
-    text-shadow:0 0 14px rgba(57,255,106,.35);margin-top:6px;word-break:break-word}
-  .stat.warn .v{color:var(--amber);text-shadow:0 0 14px rgba(255,179,0,.35)}
-  .stat.bad  .v{color:var(--danger);text-shadow:0 0 14px rgba(255,68,68,.4)}
+  /* Game selection. Big targets. */
+  .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));
+         gap:calc(18px * var(--ui-scale))}
+  .game{
+    text-align:left;background:var(--card);border:3px solid var(--line);
+    border-radius:10px;padding:calc(20px * var(--ui-scale));cursor:pointer;
+    font-family:inherit;color:var(--text);transition:border-color .12s,background .12s;
+  }
+  .game:hover{border-color:var(--blue);background:#F5F9FF}
+  .game.sel{border-color:var(--blue);background:#E8F1FC}
+  .game .name{font-size:calc(26px * var(--ui-scale));font-weight:700;color:var(--blue)}
+  .game .desc{font-size:calc(18px * var(--ui-scale));color:var(--muted);
+              margin-top:calc(6px * var(--ui-scale))}
+  .game .meta{font-size:calc(16px * var(--ui-scale));color:var(--muted);
+              margin-top:calc(10px * var(--ui-scale))}
 
-  h2{font-family:'Orbitron',sans-serif;font-size:30px;color:var(--amber);
-    padding:18px 32px 10px;letter-spacing:1px}
+  /* Controls. Large hit areas, per the controller-face design. */
+  .controls{display:flex;gap:calc(18px * var(--ui-scale));flex-wrap:wrap}
+  .btn{
+    flex:1 1 240px;min-height:calc(104px * var(--ui-scale));
+    font-family:inherit;font-size:calc(30px * var(--ui-scale));font-weight:700;
+    color:#fff;border:none;border-radius:10px;cursor:pointer;padding:0 20px;
+  }
+  .btn:disabled{background:#BDBDBD !important;cursor:not-allowed;color:#F5F5F5}
+  .btn-start{background:var(--green)}
+  .btn-pause{background:var(--orange)}
+  .btn-end{background:var(--blue)}
 
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
-    gap:20px;padding:8px 32px}
-  .agent{background:var(--panel);border:2px solid var(--border);border-left:10px solid var(--muted);
-    border-radius:12px;padding:22px 26px}
-  .agent.run{border-left-color:var(--phosphor);box-shadow:0 0 22px rgba(57,255,106,.10)}
-  .agent.stop{border-left-color:var(--danger)}
-  .agent .nm{font-family:'Orbitron',sans-serif;font-size:27px;font-weight:700;color:#d6ffe3}
-  .agent .id{font-size:18px;color:var(--muted);margin-top:4px}
-  .agent .ds{font-size:20px;margin-top:14px;color:var(--text)}
-  .pill{display:inline-block;margin-top:16px;padding:7px 18px;border-radius:999px;
-    font-size:20px;font-weight:700;letter-spacing:1px;
-    background:rgba(57,255,106,.12);color:var(--phosphor);border:2px solid var(--phosphor)}
-  .pill.stop{background:rgba(255,68,68,.12);color:var(--danger);border-color:var(--danger)}
-
-  footer{padding:26px 32px;color:var(--muted);font-size:19px}
-  .dot{display:inline-block;width:14px;height:14px;border-radius:50%;
-    background:var(--phosphor);box-shadow:0 0 12px var(--phosphor);margin-right:10px;
-    animation:p 2s infinite}
-  .dot.bad{background:var(--danger);box-shadow:0 0 12px var(--danger)}
-  @keyframes p{0%,100%{opacity:1}50%{opacity:.25}}
-  .err{margin:20px 32px;padding:20px 24px;border:2px solid var(--danger);
-    border-radius:12px;color:var(--danger);font-size:22px;display:none}
+  .note{
+    font-size:calc(17px * var(--ui-scale));color:var(--muted);
+    margin-top:calc(16px * var(--ui-scale));line-height:1.6;
+  }
+  .warn{
+    background:#FFF8E1;border-left:6px solid var(--orange);
+    padding:calc(16px * var(--ui-scale));border-radius:6px;
+    font-size:calc(18px * var(--ui-scale));margin-top:calc(16px * var(--ui-scale));
+  }
+  table{width:100%;border-collapse:collapse;font-size:calc(19px * var(--ui-scale))}
+  td{padding:calc(12px * var(--ui-scale)) 0;border-bottom:1px solid var(--line)}
+  td.k{color:var(--muted)} td.v{text-align:right;font-weight:700}
+  .agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+          gap:calc(14px * var(--ui-scale))}
+  .agent{border:2px solid var(--line);border-radius:8px;padding:calc(16px * var(--ui-scale))}
+  .agent .an{font-size:calc(21px * var(--ui-scale));font-weight:700}
+  .agent .as{font-size:calc(16px * var(--ui-scale));color:var(--muted);margin-top:4px}
+  .pill{display:inline-block;padding:4px 14px;border-radius:999px;color:#fff;
+        font-size:calc(15px * var(--ui-scale));font-weight:700;margin-top:calc(10px * var(--ui-scale))}
+  .pill.run{background:var(--green)} .pill.stop{background:var(--muted)}
+  .scalebar{display:flex;align-items:center;gap:12px;font-size:calc(17px * var(--ui-scale))}
+  .scalebar input{width:220px}
+  #msg{font-size:calc(19px * var(--ui-scale));margin-top:calc(14px * var(--ui-scale));min-height:1.5em}
+  #msg.err{color:var(--red);font-weight:700}
+  #msg.ok{color:var(--green);font-weight:700}
 </style>
 </head>
 <body>
 <header>
-  <h1>VACUUM HARNESS</h1>
-  <div class="sub"><span class="dot" id="dot"></span><span id="conn">connecting…</span></div>
+  <h1>Vacuum Harness</h1>
+  <div class="scalebar">
+    <label for="scale">Text size</label>
+    <input id="scale" type="range" min="0.8" max="2.2" step="0.1" value="1">
+    <span id="scaleval">1.0&times;</span>
+  </div>
+  <div class="conn"><span class="dot" id="dot"></span><span id="conn">connecting…</span></div>
 </header>
 
-<div class="err" id="err"></div>
+<main>
+  <section>
+    <h2>Session</h2>
+    <div class="readouts">
+      <div class="readout"><div class="label">State</div><div class="value v-idle" id="state">—</div></div>
+      <div class="readout"><div class="label">Game</div><div class="value" id="game" style="font-size:calc(34px * var(--ui-scale))">none</div></div>
+    </div>
+    <div class="controls" style="margin-top:calc(22px * var(--ui-scale))">
+      <button class="btn btn-start" id="bStart">START</button>
+      <button class="btn btn-pause" id="bPause">PAUSE</button>
+      <button class="btn btn-end"   id="bEnd">END</button>
+    </div>
+    <div id="msg"></div>
+    <div class="note">
+      This screen cannot stop the machine in an emergency. The emergency stop is
+      the physical button and its own separate program. END finishes a session
+      normally; it is not a safety control.
+    </div>
+  </section>
 
-<div class="bar">
-  <div class="stat"><div class="k">Health</div><div class="v" id="health">—</div></div>
-  <div class="stat"><div class="k">Agents Running</div><div class="v" id="running">—</div></div>
-  <div class="stat"><div class="k">Uptime</div><div class="v" id="uptime">—</div></div>
-  <div class="stat"><div class="k">Environment</div><div class="v" id="env">—</div></div>
-  <div class="stat"><div class="k">Version</div><div class="v" id="ver">—</div></div>
-</div>
+  <section>
+    <h2>Choose a game</h2>
+    <div class="games" id="games">Loading…</div>
+  </section>
 
-<h2>AGENTS</h2>
-<div class="grid" id="grid"></div>
+  <section>
+    <h2>Safety</h2>
+    <table id="safety"><tr><td class="k">Loading…</td><td class="v"></td></tr></table>
+    <div id="sensorwarn"></div>
+  </section>
 
-<footer>Polling <span id="api"></span> every 2s · last update <span id="ts">—</span></footer>
+  <section>
+    <h2>Agents</h2>
+    <div class="agents" id="agents">Loading…</div>
+  </section>
+</main>
 
 <script>
-// The Go harness API always lives on :8080. This page is usually served from a
-// different port (or file://), so only reuse location.origin when we ARE on 8080.
-const API = (location.protocol.startsWith('http') && location.port === '8080')
-  ? location.origin
-  : 'http://' + (location.hostname || '127.0.0.1') + ':8080';
-document.getElementById('api').textContent = API + '/api/v1';
-
+const API = location.protocol + '//' + location.hostname + ':8080/api/v1';
 const $ = id => document.getElementById(id);
+let selected = null, session = null, busy = false;
 
-async function get(p){
-  const r = await fetch(API + '/api/v1' + p, {cache:'no-store'});
-  if(!r.ok) throw new Error(p + ' → HTTP ' + r.status);
-  return r.json();
+const scale = $('scale');
+scale.addEventListener('input', () => {
+  document.documentElement.style.setProperty('--ui-scale', scale.value);
+  $('scaleval').textContent = (+scale.value).toFixed(1) + '\u00D7';
+  localStorage.setItem('uiScale', scale.value);
+});
+const savedScale = localStorage.getItem('uiScale');
+if (savedScale) { scale.value = savedScale; scale.dispatchEvent(new Event('input')); }
+
+async function api(path, opts) {
+  const r = await fetch(API + path, Object.assign({cache:'no-store'}, opts));
+  const text = await r.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch (e) { /* not json */ }
+  if (!r.ok) throw new Error((body && body.error) || ('HTTP ' + r.status));
+  return body;
 }
 
-function uptimeShort(u){
-  if(!u) return '—';
-  const m = u.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/);
-  if(!m) return u;
-  const h = +(m[1]||0), mi = +(m[2]||0), s = Math.floor(+(m[3]||0));
-  if(h) return h+'h '+mi+'m';
-  if(mi) return mi+'m '+s+'s';
-  return s+'s';
+function say(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind || ''; }
+
+async function loadPresets() {
+  try {
+    const d = await api('/presets');
+    $('games').innerHTML = d.presets.map(p => `
+      <button class="game" data-name="${p.name}">
+        <div class="name">${p.label}</div>
+        <div class="desc">${p.description}</div>
+        <div class="meta">${Math.round(p.durationMs/60000)} min &middot;
+          ${p.targetEdges} edges &middot;
+          ${p.allowOrgasms ? 'finish allowed' : 'no finish'}</div>
+      </button>`).join('');
+    document.querySelectorAll('.game').forEach(b =>
+      b.addEventListener('click', () => {
+        selected = b.dataset.name;
+        document.querySelectorAll('.game').forEach(x => x.classList.remove('sel'));
+        b.classList.add('sel');
+        say('Selected ' + b.querySelector('.name').textContent + '. Press START.', 'ok');
+        paint();
+      }));
+  } catch (e) { $('games').textContent = 'Could not load games: ' + e.message; }
 }
 
-function ok(on){
-  $('dot').className = 'dot' + (on ? '' : ' bad');
-  $('conn').textContent = on ? 'connected — live' : 'disconnected';
-  $('err').style.display = on ? 'none' : 'block';
+function paint() {
+  const st = session ? session.state : null;
+  const running = st === 'running', paused = st === 'paused';
+  const live = running || paused;
+
+  $('state').textContent = st ? st.toUpperCase() : 'IDLE';
+  $('state').className = 'value ' + (running ? 'v-run' : paused ? 'v-pause' : st ? 'v-end' : 'v-idle');
+  $('game').textContent = session ? (session.gameType || '—') : 'none';
+
+  $('bStart').disabled = busy || live || !selected;
+  $('bPause').disabled = busy || !live;
+  $('bEnd').disabled   = busy || !live;
+  $('bPause').textContent = paused ? 'RESUME' : 'PAUSE';
 }
 
-async function tick(){
-  try{
-    const [h, info, ag] = await Promise.all([get('/health'), get('/info'), get('/agents')]);
+async function act(fn, label) {
+  busy = true; paint();
+  try { await fn(); say(label + ' ok', 'ok'); }
+  catch (e) { say(label + ' failed: ' + e.message, 'err'); }
+  finally { busy = false; await refresh(); }
+}
 
-    $('health').textContent = (h.status||'—').toUpperCase();
-    $('health').parentElement.className = 'stat' + (h.status === 'healthy' ? '' : ' bad');
-    $('uptime').textContent = uptimeShort(h.uptime);
-    $('env').textContent = (info.environment||'—').toUpperCase();
-    $('ver').textContent = info.version || '—';
+$('bStart').addEventListener('click', () => act(async () => {
+  const created = await api('/session/create', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({preset: selected})
+  });
+  await api('/session/' + created.session.id + '/start', {
+    method:'POST', headers:{'Content-Type':'application/json'}
+  });
+}, 'Start'));
 
-    const list = ag.agents || [];
-    const run = list.filter(a => (a.state||'').toUpperCase() === 'RUNNING').length;
-    $('running').textContent = run + ' / ' + list.length;
-    $('running').parentElement.className = 'stat' + (run === list.length && list.length ? '' : ' warn');
+$('bPause').addEventListener('click', () => act(async () => {
+  const action = session.state === 'paused' ? 'resume' : 'pause';
+  await api('/session/' + session.id + '/' + action, {
+    method:'POST', headers:{'Content-Type':'application/json'}
+  });
+}, 'Pause/resume'));
 
-    $('grid').innerHTML = list.map(a => {
-      const r = (a.state||'').toUpperCase() === 'RUNNING';
-      return `<div class="agent ${r?'run':'stop'}">
-        <div class="nm">${esc(a.name)}</div>
-        <div class="id">${esc(a.id)} · priority ${esc(a.priority)}</div>
-        <div class="ds">${esc(a.description)}</div>
-        <div class="pill ${r?'':'stop'}">${esc(a.state)}</div>
-      </div>`;
-    }).join('') || '<div class="ds">No agents reported.</div>';
+$('bEnd').addEventListener('click', () => act(async () => {
+  await api('/session/' + session.id + '/end', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({outcome:'incomplete'})
+  });
+}, 'End'));
 
-    $('ts').textContent = new Date().toLocaleTimeString();
-    ok(true);
-  }catch(e){
-    ok(false);
-    $('err').textContent = 'Cannot reach the harness API at ' + API + ' — ' + e.message
-      + '. Is the server running on port 8080?';
+async function refresh() {
+  try {
+    const [sess, status, agents] = await Promise.all([
+      api('/session'), api('/status'), api('/agents')
+    ]);
+    session = sess.active ? sess.session : null;
+    $('dot').className = 'dot on'; $('conn').textContent = 'connected';
+
+    const s = status.config && status.config.sensor;
+    const rows = [];
+    if (s) {
+      rows.push(['Configured ceiling', s.configuredCeilingMmHg.toFixed(1) + ' mmHg']);
+      rows.push(['Sensor can read to', s.sensorCeilingMmHg.toFixed(1) + ' mmHg']);
+    }
+    rows.push(['Clamped settings', (status.config && status.config.clamped || []).length]);
+    $('safety').innerHTML = rows.map(r =>
+      `<tr><td class="k">${r[0]}</td><td class="v">${r[1]}</td></tr>`).join('');
+
+    $('sensorwarn').innerHTML = (s && s.shortfall)
+      ? `<div class="warn"><strong>Sensor shortfall.</strong> ${s.note}</div>`
+      : `<div class="warn"><strong>Note.</strong> The pressure sensor reads to about
+         ${s ? s.sensorCeilingMmHg.toFixed(0) : '?'} mmHg. The published clinical working
+         range for these devices starts at 100 mmHg, so this hardware cannot reach or
+         measure a therapeutic pressure. Nothing is wired to these checks yet.</div>`;
+
+    const list = agents.agents || [];
+    $('agents').innerHTML = list.map(a => `
+      <div class="agent">
+        <div class="an">${a.name || a.id}</div>
+        <div class="as">${a.description || ''}</div>
+        <span class="pill ${a.state === 'RUNNING' ? 'run' : 'stop'}">${a.state || '—'}</span>
+      </div>`).join('');
+  } catch (e) {
+    $('dot').className = 'dot off';
+    $('conn').textContent = 'disconnected — ' + e.message;
   }
+  paint();
 }
-function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-tick(); setInterval(tick, 2000);
+
+loadPresets();
+refresh();
+setInterval(refresh, 2000);
 </script>
 </body>
 </html>

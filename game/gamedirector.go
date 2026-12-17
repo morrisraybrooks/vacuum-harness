@@ -469,6 +469,11 @@ type GameDirector struct {
 	// Statistics
 	stats GameStatistics
 	
+	// warmupCancel closes when the director stops, so a warmup goroutine does
+	// not outlive it. An uncancellable sleep is the bug fixed in f693ff4 for
+	// MotionJudge; same shape here.
+	warmupCancel chan struct{}
+
 	// State tracking
 	isReady bool
 	isLoaded bool
@@ -543,6 +548,12 @@ func (d *GameDirector) Initialize(config core.AgentConfig) error {
 
 // Start starts the agent
 func (d *GameDirector) Start() error {
+	d.mu.Lock()
+	if d.warmupCancel == nil {
+		d.warmupCancel = make(chan struct{})
+	}
+	d.mu.Unlock()
+
 	if err := d.BaseAgent.Start(); err != nil {
 		return err
 	}
@@ -565,14 +576,23 @@ func (d *GameDirector) Stop() error {
 	// End all active sessions
 	for id, session := range d.activeSessions {
 		if session.State == GameStateRunning || session.State == GameStatePaused {
-			d.EndGame(id, OutcomeInterrupted)
+			// Lock-free internal: we already hold d.mu.
+			if err := d.endGame(id, OutcomeInterrupted); err != nil {
+				d.LogError(fmt.Sprintf("ending session %s during stop: %v", id, err))
+			}
 		}
 	}
 	
+	// Release any warmup goroutine before the agent goes down.
+	if d.warmupCancel != nil {
+		close(d.warmupCancel)
+		d.warmupCancel = nil
+	}
+
 	d.activeSessions = make(map[string]*GameSession)
 	d.currentSession = nil
 	d.isReady = false
-	
+
 	return d.BaseAgent.Stop()
 }
 
@@ -859,12 +879,22 @@ func (d *GameDirector) StartGame(sessionID string) error {
 	}
 	
 	// Start the game
-	session.State = GameStateStarting
+	// Running, not Starting. runWarmupPhase below waits 30s and then checks
+	// "State == GameStateRunning && Phase == PhaseWarmup" before advancing the
+	// phase, so Running with PhaseWarmup is the state this function was always
+	// meant to produce. Starting was assigned here and consumed nowhere: the
+	// only other assignment of Running in this file is inside ResumeGame, so a
+	// started game never reached Running, PauseGame always answered "game not
+	// running", and the warmup phase never advanced either.
+	session.State = GameStateRunning
 	session.Phase = PhaseWarmup
 	session.StartTime = time.Now()
 	
 	// Start warmup phase
-	go d.runWarmupPhase(session)
+	if d.warmupCancel == nil {
+		d.warmupCancel = make(chan struct{})
+	}
+	go d.runWarmupPhase(session, d.warmupCancel)
 	
 	// Emit event
 	d.emitGameStarted(*session)
@@ -874,12 +904,16 @@ func (d *GameDirector) StartGame(sessionID string) error {
 }
 
 // runWarmupPhase runs the warmup phase
-func (d *GameDirector) runWarmupPhase(session *GameSession) {
+func (d *GameDirector) runWarmupPhase(session *GameSession, cancel <-chan struct{}) {
 	// Warmup lasts 30 seconds
 	warmupDuration := 30 * time.Second
-	
-	time.Sleep(warmupDuration)
-	
+
+	select {
+	case <-time.After(warmupDuration):
+	case <-cancel:
+		return
+	}
+
 	d.mu.Lock()
 	// Transition to main phase
 	if session.State == GameStateRunning && session.Phase == PhaseWarmup {
@@ -956,7 +990,16 @@ func (d *GameDirector) ResumeGame(sessionID string) error {
 func (d *GameDirector) EndGame(sessionID string, outcome GameOutcome) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+	return d.endGame(sessionID, outcome)
+}
+
+// endGame ends a session. The caller must hold d.mu.
+//
+// Split out because Stop() holds the lock while ending every active session:
+// sync.RWMutex is not reentrant, so calling the public EndGame from there
+// deadlocked. It was unreachable only because no session ever reached
+// GameStateRunning, so Stop's loop body never ran.
+func (d *GameDirector) endGame(sessionID string, outcome GameOutcome) error {
 	session, ok := d.activeSessions[sessionID]
 	if !ok {
 		return fmt.Errorf("game session not found: %s", sessionID)

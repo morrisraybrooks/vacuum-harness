@@ -174,7 +174,6 @@ func TestCreateThenStartThenEnd(t *testing.T) {
 // Fixing it means deciding what warmup is for, which is a game-engine design
 // decision and not this slice's to make.
 func TestPauseAndResumeAfterStart(t *testing.T) {
-	t.Skip("blocked: GameDirector never transitions Starting -> Running; only ResumeGame sets it")
 
 	s := newTestServerWithGameDirector(t)
 	id := createSession(t, s, validCreateBody)
@@ -270,4 +269,69 @@ func TestNoControlRouteTouchesTheEmergencyStop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Walk: %v", err)
 	}
+}
+
+// The UI needs the list of games it can offer, and a way to start one by name
+// rather than reassembling a GameConfig field by field.
+func TestPresetsAreListed(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/presets", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200", rec.Code)
+	}
+	var body struct {
+		Presets []struct {
+			Name  string `json:"name"`
+			Label string `json:"label"`
+		} `json:"presets"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("not the shape the UI reads: %v", err)
+	}
+	if len(body.Presets) < 5 {
+		t.Errorf("got %d presets, want at least the 5 real ones", len(body.Presets))
+	}
+	for _, p := range body.Presets {
+		if p.Name == "" || p.Label == "" {
+			t.Errorf("preset missing name or label: %+v", p)
+		}
+	}
+}
+
+func TestCreatingFromAPresetWorks(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
+	rec := postJSON(t, s, "/api/v1/session/create", `{"preset":"edge_training"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+	}
+	var body struct {
+		Session struct {
+			ID       string `json:"id"`
+			GameType string `json:"gameType"`
+		} `json:"session"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Session.GameType != "edge_training" {
+		t.Errorf("gameType = %q, want edge_training", body.Session.GameType)
+	}
+}
+
+func TestAnUnknownPresetIs400(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
+	rec := postJSON(t, s, "/api/v1/session/create", `{"preset":"nope"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("got %d, want 400 for an unknown preset", rec.Code)
+	}
+}
+
+func postJSON(t *testing.T, s *Server, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+	return rec
 }

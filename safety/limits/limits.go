@@ -11,24 +11,92 @@ package limits
 
 // Pressure limits, in mmHg.
 const (
-	// MaxPressureStimulationMmHg is the ceiling for stimulation use. (line 25)
-	MaxPressureStimulationMmHg = 75.0
-	// MaxPressureTherapeuticMmHg is the ceiling for therapeutic use. (line 29)
+	// THE SENSOR IS THE BINDING CONSTRAINT, NOT THE TISSUE.
+	//
+	// The shipped front end is an MCP3008 at 3.3 V, 10-bit, behind a 20/30
+	// divider at 16.67 mmHg/V. That rails at about 78.8 mmHg: see
+	// adc.MaxRepresentablePressure. Above the rail the reading stops rising,
+	// so any limit set above it can never fire.
+	//
+	// The published clinical working range for vacuum erection devices is
+	// 100-225 mmHg (5th International Consultation on Sexual Medicine). The
+	// stock hardware therefore cannot reach a therapeutic pressure, and more
+	// importantly cannot MEASURE one. Every figure in this block is capped by
+	// the instrument, not chosen from the evidence.
+	//
+	// This is why the original C++ ladder looked arbitrary: 75 mmHg was picked
+	// to fit a sensor that rails at 78.8, then 60 as "80% of max", 80 as just
+	// above max, and 150 as twice max. The chain was built around the
+	// instrument and then labelled as tissue limits.
+
+	// MaxPressureStimulationMmHg is the ceiling for normal stimulation use.
+	// Held below the warning so the warning can fire first.
+	MaxPressureStimulationMmHg = 70.0
+
+	// MaxPressureTherapeuticMmHg is the gentler ceiling for therapeutic use.
+	// Was 50.0 and named as a therapeutic pressure, which it is not: the
+	// published therapeutic FLOOR is 100 mmHg. The name said the opposite of
+	// the evidence. It is a gentle-mode ceiling and nothing more.
 	MaxPressureTherapeuticMmHg = 50.0
-	// WarningThresholdMmHg is where the system warns but keeps running. (line 32)
+
+	// WarningThresholdMmHg is where the system warns but keeps running.
 	WarningThresholdMmHg = 60.0
+
 	// EmergencyStopPressureMmHg is the hard trip. Above this the machine enters
-	// the spec 5.5 full-vent state and latches. (line 35)
-	EmergencyStopPressureMmHg = 80.0
-	// TissueDamageRiskMmHg is the figure the trip exists to stay far below. (line 39)
-	TissueDamageRiskMmHg = 150.0
+	// the spec 5.5 full-vent state and latches.
+	//
+	// Was 80.0, which sat ABOVE the 78.8 mmHg sensor rail: the pressure e-stop
+	// could never fire on a genuine over-pressure, because the channel pinned
+	// before the threshold was reached. Now just inside the rail so it can.
+	EmergencyStopPressureMmHg = 78.0
+
+	// TissueDamageRiskMmHg was 150.0, labelled "hard limit never to be
+	// exceeded". 150 mmHg is mid-therapeutic-range: a normal operating
+	// pressure for a commercial device, not a damage threshold, and it matched
+	// no published injury figure.
+	//
+	// Deprecated: it described nothing real. Use EmergencyStopPressureMmHg for
+	// the enforced trip, and the reference figures below for context.
+	TissueDamageRiskMmHg = EmergencyStopPressureMmHg
+)
+
+// Published reference figures. NONE of these are enforced: the sensor cannot
+// reach them. They are recorded so the numbers above are never again mistaken
+// for clinical findings, and so a sensor upgrade has a target.
+const (
+	// ClinicalRangeFloorMmHg and ClinicalRangeTopMmHg are the consensus
+	// therapeutic working range for vacuum erection devices, from the 5th
+	// International Consultation on Sexual Medicine. Above the top there is no
+	// published evidence of added benefit and a rising injury rate.
+	//
+	// Caveat for whoever uses these: the range is from devices used WITH a
+	// constriction ring to produce an erection. This machine has no
+	// constriction ring, so the range may not transfer directly.
+	ClinicalRangeFloorMmHg = 100.0
+	ClinicalRangeTopMmHg   = 225.0
+
+	// FdaClearedDeviceBenchmarkMmHg is 17 inHg, the level the FDA's Class II
+	// special controls guidance for External Penile Rigidity Devices describes
+	// cleared pumps as sitting below, and above which a manufacturer must
+	// justify their design. It is a description of the cleared-device
+	// population, NOT a tested injury threshold. Never target it.
+	FdaClearedDeviceBenchmarkMmHg = 431.8
+
+	// RatInjuryInflectionMmHg is where the only published pressure-ladder
+	// experiment saw bleeding and avulsion begin. RAT data, six animals per
+	// group. It must never be presented as a human threshold; it is recorded
+	// only to show how far the enforced figures sit below any observed injury.
+	RatInjuryInflectionMmHg = 300.0
 )
 
 // Valid sensor range, in mmHg. A reading outside this is a sensor fault, not a
 // pressure.
 const (
-	MinValidPressure = 0.0   // line 46
-	MaxValidPressure = 200.0 // line 49
+	MinValidPressure = 0.0
+	// 200.0 as copied from the C++, which is above what the front end can
+	// represent (about 78.8 mmHg) and so never actually bounds a reading.
+	// Left at the C++ value: it is a sensor-fault band, not a safety limit.
+	MaxValidPressure = 200.0
 )
 
 // Seal and detachment monitoring, in mmHg unless noted.

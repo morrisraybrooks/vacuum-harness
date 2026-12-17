@@ -4,6 +4,8 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/morris/vacuum-agents/config"
+	"github.com/morris/vacuum-agents/hardware/adc"
 	"net/http"
 	"os"
 	"sort"
@@ -114,5 +116,15 @@ func (s *Server) configStatus() map[string]any {
 	return map[string]any{
 		"path":    path,
 		"clamped": clamps,
+		"sensor":  s.sensorCapability(),
 	}
+}
+
+// sensorCapability reports what the pressure front end can measure against
+// what the config asks for.
+func (s *Server) sensorCapability() config.SensorCapability {
+	s.mu.RLock()
+	c := s.harnessCfg
+	s.mu.RUnlock()
+	return c.Capability(adc.DefaultCalibration())
 }

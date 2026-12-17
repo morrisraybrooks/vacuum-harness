@@ -3,25 +3,30 @@
 # Organised by the tabs and groups of the settings panel, so one group here
 # is one group on screen.
 #
-# Every pressure is mmHg.
+# Every pressure is mmHg, negative gauge pressure.
 #
-# Safety ceilings under safety.pressure_limits are clamped on load to the
-# floor in safety/limits. A value above the floor is NOT applied: it is
-# clamped, logged at ERROR, and reported by GET /api/v1/status. Your file
-# keeps what you asked for, so the settings page can show you it was refused.
+# THE PRESSURE SENSOR IS THE BINDING CONSTRAINT. The MCP3008 front end rails
+# at about 78.8 mmHg, so no limit above that can ever fire. The published
+# clinical working range for these devices is 100-225 mmHg, which this
+# hardware can neither reach nor measure. GET /api/v1/status reports the gap
+# under config.sensor.
+#
+# Safety ceilings are clamped on load to the floor in safety/limits. A value
+# above the floor is NOT applied: it is clamped, logged at ERROR, and reported
+# by the API. Your file keeps what you asked for, so the settings page can
+# show you it was refused.
 #
 # An unknown or misspelled key is an error, not a silent default.
 #
-# Fields marked "restart required" are read once at startup. Changing them
-# while the harness runs has no effect until it is restarted.
+# Fields marked "restart required" are read once at startup.
 #
 # warning_threshold_mmhg and anti_detachment_threshold_mmhg are stored and
 # clamped but not yet read by any check.
 
 safety:
     pressure_limits:
-        max_pressure_mmhg: 75
-        max_vacuum_mmhg: 75
+        max_pressure_mmhg: 70
+        max_vacuum_mmhg: 70
         warning_threshold_mmhg: 60
         anti_detachment_threshold_mmhg: 50
         min_pressure_mmhg: 0
@@ -50,8 +55,7 @@ milking:
         intensity: 0.5
 hardware:
     # The machine's own internals, not body contact. No tissue floor applies
-    # and nothing clamps this. Nothing feeds it yet either: there is no
-    # temperature sensor in hardware/ or in the C++.
+    # and nothing clamps this. Nothing feeds it yet either.
     thermal:
         max_internal_temperature_c: 80
 display:

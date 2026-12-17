@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/morris/vacuum-agents/config"
+	"github.com/morris/vacuum-agents/hardware/adc"
 )
 
 // SetSessionActive tells the guardian whether a session is running. While one
@@ -42,6 +43,20 @@ func (a *SafetyGuardianAgent) PendingCheckIntervalMs() int {
 // direction rule.
 func (a *SafetyGuardianAgent) ApplyConfig(c config.Config) error {
 	p := c.Safety.PressureLimits
+
+	// The effective ceiling can never exceed what the sensor can read: above
+	// the rail the reading stops rising and no limit above it can fire.
+	if sensor := config.SensorCeilingMmHg(adc.DefaultCalibration()); sensor > 0 {
+		if p.MaxPressureMmHg > sensor {
+			p.MaxPressureMmHg = sensor
+		}
+		if p.MaxVacuumMmHg > sensor {
+			p.MaxVacuumMmHg = sensor
+		}
+		if p.WarningThresholdMmHg > sensor {
+			p.WarningThresholdMmHg = sensor
+		}
+	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()

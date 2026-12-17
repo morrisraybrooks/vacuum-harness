@@ -108,10 +108,41 @@ be the foundation; kept as a UI layer on top of B.
 - `GameDirector` has no `SetGameConfig` by design.
 - Go 1.21, no cgo, must cross-build for Pi 4 (arm64).
 
+## 8a. The settings structure already exists
+
+**Corrected 2026-12-17 after reading `/home/morris/apps/src/gui/
+SettingsPanel.cpp` (1,097 lines).** The first draft of this document
+assumed the settings structure had to be invented. It did not.
+
+Tabs: Safety | Calibration | Arousal Thresholds | Milking Mode |
+Hardware | Display | Diagnostics
+
+Groups within them include: Pressure Limits, Safety Features, Sensor
+Settings, Anti-detachment Advanced Settings, Arousal Thresholds, Milking
+Zone Configuration, Milking Session Configuration, Intensity Control,
+PID Control (Advanced), GPIO Pin Configuration, SPI Configuration,
+Hardware Testing, Display Settings, Font Settings, Theme Settings.
+
+**`config/harness.yaml` must be organised to match these tabs and
+groups**, not to mirror the Go structs. The settings page is a port of
+this panel; a config file shaped differently from the page it serves
+would force a translation layer for no reason.
+
+Two consequences:
+
+- The mbar/mmHg problem in section 2 lands in the **Safety tab, Pressure
+  Limits group**. That is the screen where the clamp must be visible.
+- **Font Settings and Theme Settings already exist** as a designed
+  group. Morris has low vision; this is not a nice-to-have and should
+  not be dropped in the port.
+
+See `2026-12-17-ui-port-design.md`.
+
 ## 9. Left to the builder
 
 - YAML library choice.
-- File layout within `harness.yaml` (per-agent sections assumed).
+- File layout within `harness.yaml`, following the tab/group structure
+  in section 8a.
 - How the clamp is reported through `/api/v1/status`.
 - Default profile contents.
 

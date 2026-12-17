@@ -1,3 +1,4 @@
 *.log
 *.tmp
 .claude/worktrees/
+.superpowers/

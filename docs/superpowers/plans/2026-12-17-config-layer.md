@@ -41,6 +41,16 @@
 | Qt warning-threshold range | `apps/src/gui/SettingsPanel.cpp:109` | 30.0–100.0 mmHg |
 | Qt anti-detachment range | `apps/src/gui/SettingsPanel.cpp:115` | 20.0–80.0 mmHg |
 
+**Every SafetyGuardian sensor feed is nil.** The setter that installs all
+five (`safety/safetyguardian.go:296-305`: pressure, vacuum, temperature,
+intensity, motion violations) has **no caller anywhere in the repo**, and
+there is no temperature sensor in `hardware/` or in the C++ at all. So the
+checks at 430, 448, 462 and 548 return early every time and the whole
+SafetyGuardian checking layer never runs. This slice sets the ceilings those
+checks will use; it does **not** wire the sensors, and must not be read as
+making the layer live. Wiring it is its own slice, and the clamp tests here
+are what make that slice safe to do.
+
 **The Go default is the outlier.** The C++ defaults (75 / 60 mmHg) match `safety/limits` exactly. `SafetyGuardianConfig`'s 200 mbar is a placeholder that converts to 150 mmHg — nearly twice the e-stop trip.
 
 **The Qt panel's own range is also wrong by this plan's standard:** it permits 100 mmHg, above the 80 mmHg e-stop trip. Task 2 fixes the ceiling in Go; the UI port must narrow the spin range to match, and that is recorded in Review Focus.
@@ -57,9 +67,12 @@
   8a), and their field names and defaults are the builder's to read off
   `SettingsPanel.cpp`; nothing in this slice reads them, so this plan does not
   enumerate ~170 fields it would only be transcribing.
-- **`MaxTemperatureC`.** The 80 °C default is scalding and has no counterpart
-  in `safety/limits`, so there is no floor to clamp it to. Flagged in the spec,
-  left alone here, and worth its own decision.
+- **`MaxTemperatureC`.** Settled by Morris: it is the machine's own internal
+  temperature, so the machine does not overheat — electronics, not body
+  contact. It therefore needs no tissue floor and does not belong in the
+  Safety tab. Task 1 places it in the **Hardware** tab; nothing clamps it.
+  It is also inert today (see below), so this slice gives it a home and a
+  default and no enforcement.
 
 ## Review Focus
 

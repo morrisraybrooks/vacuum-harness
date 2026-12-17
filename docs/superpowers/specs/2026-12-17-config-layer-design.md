@@ -31,8 +31,12 @@ Two safety systems exist and they disagree.
 `safety/limits` is imported only by the e-stop. SafetyGuardian has never
 heard of it.
 
-Currently latent: `getPressureFunc` is nil, so no hardware feeds it. A
-settings page is exactly what would wake it up.
+Currently latent, and more completely than first written. The setter at
+`safety/safetyguardian.go:296-305` installs all five sensor feeds —
+pressure, vacuum, temperature, intensity, motion violations — and **nothing
+in the repo calls it**. Every feed is nil, so all four checks return early
+and the SafetyGuardian layer never runs at all. A settings page is exactly
+what would wake it up.
 
 ## 3. Goals
 
@@ -148,5 +152,12 @@ See `2026-12-17-ui-port-design.md`.
 
 ## 10. Open
 
+- **`MaxTemperatureC` — settled 2026-12-17.** Morris: it is the machine's own
+  internal temperature, so the machine does not overheat. Electronics, not
+  body contact. It moves to the **Hardware** tab, takes no tissue floor and
+  is not clamped. Note for whoever wires it: there is no temperature sensor
+  in `hardware/` or in the C++, so the 80 °C figure has nothing behind it
+  yet; on a Pi 4 the SoC itself throttles around 80-85 °C, which is worth
+  knowing if that is what ends up being read.
 - Mistral LLM: Morris uses it today. Where it attaches (likely
   `DialogueAgent`) is not settled and is out of scope here.

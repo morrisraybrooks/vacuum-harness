@@ -181,6 +181,9 @@ func (s *Server) routerLocked() *mux.Router {
 	router.HandleFunc("/api/v1/status", s.handleStatus).Methods("GET")
 	router.HandleFunc("/api/v1/info", s.handleInfo).Methods("GET")
 	router.HandleFunc("/api/v1/agents", s.handleAgents).Methods("GET", "OPTIONS")
+	// Session state.
+	router.HandleFunc("/api/v1/session", s.handleSession).Methods("GET")
+
 	router.HandleFunc("/api/v1", s.handleAPIDoc).Methods("GET")
 	router.HandleFunc("/api/v1/", s.handleAPIDoc).Methods("GET")
 

@@ -11,10 +11,14 @@ import (
 	"github.com/gorilla/mux"
 
 	"github.com/morris/vacuum-agents/game"
+	"github.com/morris/vacuum-agents/safety"
 )
 
-// gameDirectorID is the agent ID registered in cmd/server/main.go.
-const gameDirectorID = "game_director"
+// Agent IDs as registered in cmd/server/main.go.
+const (
+	gameDirectorID   = "game_director"
+	safetyGuardianID = "safety_guardian"
+)
 
 // errNoOrchestrator means the API has no orchestrator wired, so no agent can
 // be reached. Callers map it to 503.
@@ -181,7 +185,13 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeTransitionResult(w, gd, id, gd.StartGame(id))
+	err := gd.StartGame(id)
+	if err == nil {
+		// Only after the engine accepted the start, so a refused start does
+		// not lock the ceilings down.
+		s.setSessionActive(true)
+	}
+	writeTransitionResult(w, gd, id, err)
 }
 
 // handlePauseSession passes manual = true: a pause arriving over the API is
@@ -221,7 +231,43 @@ func (s *Server) handleEndSession(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	writeTransitionResult(w, gd, id, gd.EndGame(id, game.GameOutcome(req.Outcome)))
+	err := gd.EndGame(id, game.GameOutcome(req.Outcome))
+	if err == nil {
+		// Release the ceilings only on a clean end, or a failed end would
+		// leave them editable while the hardware is still running.
+		s.setSessionActive(false)
+	}
+	writeTransitionResult(w, gd, id, err)
+}
+
+// safetyGuardian returns the registered guardian, or nil if there is none.
+//
+// The guardian is told when a session starts and ends so its down-only
+// ceiling rule can engage. Without this the rule is dead code: sessionActive
+// would be permanently false in the shipped binary and a safety ceiling could
+// be raised mid-session, which is the one change that can injure someone.
+func (s *Server) safetyGuardian() *safety.SafetyGuardianAgent {
+	s.mu.RLock()
+	orch := s.orchestrator
+	s.mu.RUnlock()
+	if orch == nil {
+		return nil
+	}
+	a, ok := orch.GetAgent(safetyGuardianID)
+	if !ok {
+		return nil
+	}
+	g, _ := a.(*safety.SafetyGuardianAgent)
+	return g
+}
+
+// setSessionActive tells the guardian a session started or ended. A missing
+// guardian is not an error here: the control endpoints must keep working on a
+// harness assembled without one, and the guardian is not the e-stop.
+func (s *Server) setSessionActive(active bool) {
+	if g := s.safetyGuardian(); g != nil {
+		g.SetSessionActive(active)
+	}
 }
 
 // isKnownOutcome guards the permanent record: EndGame writes whatever string

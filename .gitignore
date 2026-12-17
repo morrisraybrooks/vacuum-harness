@@ -2,3 +2,6 @@
 *.tmp
 .claude/worktrees/
 .superpowers/
+
+# Build output
+bin/

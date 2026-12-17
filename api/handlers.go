@@ -33,6 +33,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"uptime":    time.Since(s.started()).String(),
 		"version":   "1.0.0",
 		"isRunning": s.IsRunning(),
+		"config":    s.configStatus(),
 	}
 
 	writeJSONResponse(w, http.StatusOK, status)
@@ -104,4 +105,14 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+// configStatus is the config object in GET /api/v1/status: which file was
+// loaded and every safety ceiling the floor refused.
+func (s *Server) configStatus() map[string]any {
+	path, clamps := s.configReport()
+	return map[string]any{
+		"path":    path,
+		"clamped": clamps,
+	}
 }

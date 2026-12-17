@@ -1,0 +1,68 @@
+# Harness configuration.
+#
+# Organised by the tabs and groups of the settings panel, so one group here
+# is one group on screen.
+#
+# Every pressure is mmHg.
+#
+# Safety ceilings under safety.pressure_limits are clamped on load to the
+# floor in safety/limits. A value above the floor is NOT applied: it is
+# clamped, logged at ERROR, and reported by GET /api/v1/status. Your file
+# keeps what you asked for, so the settings page can show you it was refused.
+#
+# An unknown or misspelled key is an error, not a silent default.
+#
+# Fields marked "restart required" are read once at startup. Changing them
+# while the harness runs has no effect until it is restarted.
+#
+# warning_threshold_mmhg and anti_detachment_threshold_mmhg are stored and
+# clamped but not yet read by any check.
+
+safety:
+    pressure_limits:
+        max_pressure_mmhg: 75
+        max_vacuum_mmhg: 75
+        warning_threshold_mmhg: 60
+        anti_detachment_threshold_mmhg: 50
+        min_pressure_mmhg: 0
+    safety_features:
+        emergency_stop_enabled: true
+        overpressure_protection: true
+        auto_shutdown_on_error: true
+        stop_on_critical: true
+        # restart required
+        check_interval_ms: 100
+calibration:
+    sensor_settings:
+        # restart required
+        sensor_timeout_ms: 1000
+        # restart required
+        monitoring_rate_hz: 20
+        zero_offset_mmhg: 0
+arousal:
+    thresholds:
+        plateau_level: 0.6
+        edge_level: 0.85
+        critical_level: 0.95
+milking:
+    session_configuration:
+        session_duration_ms: 600000
+        intensity: 0.5
+hardware:
+    # The machine's own internals, not body contact. No tissue floor applies
+    # and nothing clamps this. Nothing feeds it yet either: there is no
+    # temperature sensor in hardware/ or in the C++.
+    thermal:
+        max_internal_temperature_c: 80
+display:
+    # Not cosmetic. The operator has low vision.
+    font_settings:
+        normal_point_size: 14
+        large_point_size: 20
+        ui_scale: 1
+    theme_settings:
+        theme: light
+diagnostics:
+    logging:
+        level: info
+        to_file: false

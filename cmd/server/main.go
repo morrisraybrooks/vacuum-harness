@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/morris/vacuum-agents/api"
+	"github.com/morris/vacuum-agents/config"
 	"github.com/morris/vacuum-agents/core"
 	"github.com/morris/vacuum-agents/dialogue"
 	"github.com/morris/vacuum-agents/fluid"
@@ -36,6 +37,12 @@ type Server struct {
 
 	bindHost       string
 	allowedOrigins []string
+
+	configPath string
+
+	loadedConfigPath string
+	loadedConfig     config.Config
+	loadedClamps     []config.Clamp
 }
 
 // NewServer creates a new server
@@ -45,6 +52,9 @@ func NewServer(port int) *Server {
 		startTime: time.Now(),
 	}
 }
+
+// SetConfigPath sets the harness config file to load at boot.
+func (s *Server) SetConfigPath(path string) { s.configPath = path }
 
 // SetBindHost sets the interface the API binds. Empty keeps the loopback
 // default.
@@ -86,6 +96,7 @@ func (s *Server) Init() error {
 		s.apiServer.SetBindHost(s.bindHost)
 	}
 	s.apiServer.SetAllowedOrigins(s.allowedOrigins)
+	s.apiServer.SetConfig(s.loadedConfigPath, s.loadedConfig, s.loadedClamps)
 	s.apiServer.SetMessageBus(s.messageBus)
 	s.apiServer.SetOrchestrator(s.orchestrator)
 	log.Println("API server initialized")
@@ -98,6 +109,35 @@ func (s *Server) Init() error {
 func (s *Server) initAgents() error {
 	log.Println("Initializing agents...")
 
+	// Load the config before the agents, so the guardian's ceilings come from
+	// the file rather than from its compile-time defaults.
+	path := s.configPath
+	if path == "" {
+		path = "config/harness.yaml"
+	}
+	harnessCfg, clamps, err := config.Load(path)
+	if err != nil {
+		// A present but unreadable file is fatal: that is a typo the operator
+		// has to see, not something to paper over with defaults.
+		return fmt.Errorf("loading config: %w", err)
+	}
+	for _, c := range clamps {
+		log.Printf("ERROR: config %s: %s requested %.1f, clamped to %.1f by %s",
+			path, c.Field, c.Requested, c.Applied, c.Limit)
+	}
+	for _, e := range harnessCfg.Validate() {
+		log.Printf("ERROR: config %s: %v", path, e)
+	}
+	// The API server does not exist yet; Init creates it after initAgents.
+	s.loadedConfigPath = path
+	s.loadedConfig = harnessCfg
+	s.loadedClamps = clamps
+
+	guardian := safety.NewSafetyGuardianAgent()
+	if err := guardian.ApplyConfig(harnessCfg); err != nil {
+		return fmt.Errorf("applying config to the safety guardian: %w", err)
+	}
+
 	// Create agents
 	agents := []core.Agent{
 		dialogue.NewDialogueAgent(),
@@ -105,7 +145,7 @@ func (s *Server) initAgents() error {
 		game.NewGameDirector(),
 		game.NewArousalAnalyst(),
 		motion.NewMotionJudgeAgent(),
-		safety.NewSafetyGuardianAgent(),
+		guardian,
 		game.NewConsequenceDirector(),
 	}
 
@@ -232,6 +272,8 @@ func main() {
 	debug := flag.Bool("debug", false, "Enable debug mode")
 	bind := flag.String("bind", "127.0.0.1",
 		"Interface to bind. The default keeps the control API off the LAN; widen it deliberately.")
+	cfgPath := flag.String("config", "config/harness.yaml",
+		"Harness config file. Absent means defaults; present but unparseable is fatal.")
 	origins := flag.String("allowed-origins", "",
 		"Comma-separated browser origins allowed to change state, e.g. http://localhost:8090. "+
 			"The server's own origin is always allowed. Empty permits no other page to POST.")
@@ -240,6 +282,7 @@ func main() {
 	// Create and initialize server
 	server := NewServer(*port)
 	server.SetBindHost(*bind)
+	server.SetConfigPath(*cfgPath)
 	if *origins != "" {
 		list := strings.Split(*origins, ",")
 		for i := range list {

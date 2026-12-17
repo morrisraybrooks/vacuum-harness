@@ -42,7 +42,13 @@ what would wake it up.
 
 - One config file, loaded at boot, writable by a settings page.
 - `safety/limits` becomes the single source of truth for safety ceilings.
-- A limit above the e-stop trip is refused, not saved.
+- A limit that leaves the software layer no margin to act before the
+  e-stop is refused, not saved. **Amended 2026-12-17:** this first read
+  "above the e-stop trip" (80 mmHg). That was too loose. A software
+  ceiling of 79 against a hardware trip of 80 means the gentler layer
+  can never fire first, which is the whole point of having two. The
+  enforced ceiling is `MaxPressureStimulationMmHg` (75), which is also
+  the C++ shipped default.
 - mmHg everywhere internally.
 
 ## 4. Non-goals

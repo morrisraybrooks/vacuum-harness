@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/morris/vacuum-agents/config"
 	"github.com/morris/vacuum-agents/core"
 )
 
@@ -32,6 +33,10 @@ type Server struct {
 	isRunning bool
 
 	allowedOrigins []string
+
+	configPath   string
+	harnessCfg   config.Config
+	configClamps []config.Clamp
 
 	listener net.Listener
 	httpSrv  *http.Server
@@ -75,6 +80,30 @@ func (s *Server) SetOrchestrator(o *core.Orchestrator) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.orchestrator = o
+}
+
+// SetConfig stores the loaded config, the file it came from and the clamps
+// the floor had to make. The clamps are served by GET /api/v1/status: a
+// clamp nobody can see is the anti-goal this layer exists to prevent.
+func (s *Server) SetConfig(path string, c config.Config, clamps []config.Clamp) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.configPath = path
+	s.harnessCfg = c
+	s.configClamps = clamps
+}
+
+// configReport returns the file path and the clamps, for handleStatus.
+// The slice is never nil, so it serialises as [] and the settings page needs
+// no nil check.
+func (s *Server) configReport() (string, []config.Clamp) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	clamps := s.configClamps
+	if clamps == nil {
+		clamps = []config.Clamp{}
+	}
+	return s.configPath, clamps
 }
 
 // started returns the server's start time. Handlers must use this rather than

@@ -17,9 +17,9 @@ type MessageHandler func(*AgentMessage)
 
 // messageItem represents a message in the priority queue
 type messageItem struct {
-	message   *AgentMessage
-	priority  int // Lower value = higher priority
-	index     int  // The index of the item in the heap
+	message  *AgentMessage
+	priority int // Lower value = higher priority
+	index    int // The index of the item in the heap
 }
 
 // messageQueue implements heap.Interface
@@ -61,47 +61,47 @@ func (q *messageQueue) Pop() interface{} {
 // MessageBus provides publish/subscribe message passing between agents
 type MessageBus struct {
 	mu sync.RWMutex
-	
+
 	// Message queues for each agent
 	queues map[string]*messageQueue
-	
+
 	// Subscribers for each message type
 	subscribers map[MessageType][]string
-	
+
 	// Wildcard subscribers (receive all messages)
 	wildcardSubscribers []string
-	
+
 	// Global message handlers
 	globalHandlers []MessageHandler
-	
+
 	// Statistics
 	messagesSent     uint64
 	messagesReceived uint64
 	messagesDropped  uint64
-	
+
 	// Settings
 	maxQueueSize  int
 	processRate   time.Duration
 	stopChan      chan struct{}
 	processorDone chan struct{}
-	
+
 	// Agent registration
 	registeredAgents map[string]bool
 }
 
 // MessageBusConfig holds configuration for the message bus
 type MessageBusConfig struct {
-	MaxQueueSize  int           // Maximum messages per queue
-	ProcessRate   time.Duration // Time between processing cycles
-	BufferSize    int           // Size of message channel buffer
+	MaxQueueSize int           // Maximum messages per queue
+	ProcessRate  time.Duration // Time between processing cycles
+	BufferSize   int           // Size of message channel buffer
 }
 
 // DefaultMessageBusConfig returns a default configuration
 func DefaultMessageBusConfig() MessageBusConfig {
 	return MessageBusConfig{
-		MaxQueueSize:  1000,
-		ProcessRate:   10 * time.Millisecond, // 100Hz
-		BufferSize:    100,
+		MaxQueueSize: 1000,
+		ProcessRate:  10 * time.Millisecond, // 100Hz
+		BufferSize:   100,
 	}
 }
 
@@ -113,32 +113,32 @@ func NewMessageBus(config MessageBusConfig) *MessageBus {
 	if config.ProcessRate <= 0 {
 		config.ProcessRate = 10 * time.Millisecond
 	}
-	
+
 	bus := &MessageBus{
-		queues:           make(map[string]*messageQueue),
-		subscribers:      make(map[MessageType][]string),
+		queues:              make(map[string]*messageQueue),
+		subscribers:         make(map[MessageType][]string),
 		wildcardSubscribers: make([]string, 0),
-		globalHandlers:   make([]MessageHandler, 0),
-		maxQueueSize:     config.MaxQueueSize,
-		processRate:      config.ProcessRate,
-		stopChan:         make(chan struct{}),
-		processorDone:    make(chan struct{}),
-		registeredAgents: make(map[string]bool),
+		globalHandlers:      make([]MessageHandler, 0),
+		maxQueueSize:        config.MaxQueueSize,
+		processRate:         config.ProcessRate,
+		stopChan:            make(chan struct{}),
+		processorDone:       make(chan struct{}),
+		registeredAgents:    make(map[string]bool),
 	}
-	
+
 	// Start the message processor
 	go bus.processMessages()
-	
+
 	return bus
 }
 
 // processMessages continuously processes messages from the queues
 func (b *MessageBus) processMessages() {
 	defer close(b.processorDone)
-	
+
 	ticker := time.NewTicker(b.processRate)
 	defer ticker.Stop()
-	
+
 	for {
 		select {
 		case <-ticker.C:
@@ -153,7 +153,7 @@ func (b *MessageBus) processMessages() {
 func (b *MessageBus) processAll() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	for agentID, queue := range b.queues {
 		if queue.Len() > 0 {
 			b.processAgentQueue(agentID, queue)
@@ -167,10 +167,10 @@ func (b *MessageBus) processAgentQueue(agentID string, queue *messageQueue) {
 	for i := 0; i < b.maxQueueSize && queue.Len() > 0; i++ {
 		item := heap.Pop(queue).(*messageItem)
 		msg := item.message
-		
+
 		// Deliver the message
 		b.deliverMessage(msg)
-		
+
 		// Increment stats
 		b.messagesReceived++
 	}
@@ -191,9 +191,9 @@ func (b *MessageBus) deliverMessage(msg *AgentMessage) {
 		}
 		return
 	}
-	
+
 	// Broadcast to all subscribers
-	
+
 	// 1. Type-specific subscribers
 	if subscribers, ok := b.subscribers[msg.Type]; ok {
 		for _, agentID := range subscribers {
@@ -207,7 +207,7 @@ func (b *MessageBus) deliverMessage(msg *AgentMessage) {
 			}
 		}
 	}
-	
+
 	// 2. Wildcard subscribers
 	for _, agentID := range b.wildcardSubscribers {
 		if b.isAgentRegistered(agentID) {
@@ -228,9 +228,9 @@ func (b *MessageBus) deliverMessage(msg *AgentMessage) {
 func (b *MessageBus) Send(msg *AgentMessage) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.messagesSent++
-	
+
 	// If broadcast
 	if msg.Receiver == "" {
 		// Add to wildcard delivery
@@ -239,30 +239,30 @@ func (b *MessageBus) Send(msg *AgentMessage) error {
 		b.deliverMessage(msg)
 		return nil
 	}
-	
+
 	// If specific receiver
 	if !b.isAgentRegistered(msg.Receiver) {
 		b.messagesDropped++
 		return nil
 	}
-	
+
 	// Add to receiver's queue
 	queue, ok := b.queues[msg.Receiver]
 	if !ok {
 		queue = &messageQueue{}
 		b.queues[msg.Receiver] = queue
 	}
-	
+
 	// Convert priority to heap priority
 	heapPriority := int(msg.Priority)
-	
+
 	item := &messageItem{
 		message:  msg,
 		priority: heapPriority,
 	}
-	
+
 	heap.Push(queue, item)
-	
+
 	// If queue is getting too large, drop old messages
 	if queue.Len() > b.maxQueueSize {
 		// Remove oldest messages
@@ -271,7 +271,7 @@ func (b *MessageBus) Send(msg *AgentMessage) error {
 			b.messagesDropped++
 		}
 	}
-	
+
 	return nil
 }
 
@@ -305,7 +305,7 @@ func (b *MessageBus) SendToAgent(receiver string, msgType MessageType, payload i
 func (b *MessageBus) Subscribe(agentID string, msgType MessageType) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.registerAgent(agentID)
 	b.subscribers[msgType] = append(b.subscribers[msgType], agentID)
 }
@@ -314,23 +314,34 @@ func (b *MessageBus) Subscribe(agentID string, msgType MessageType) {
 func (b *MessageBus) Unsubscribe(agentID string, msgType MessageType) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
-	if subscribers, ok := b.subscribers[msgType]; ok {
-		newSubscribers := make([]string, 0, len(subscribers))
-		for _, id := range subscribers {
-			if id != agentID {
-				newSubscribers = append(newSubscribers, id)
-			}
-		}
-		b.subscribers[msgType] = newSubscribers
+
+	b.unsubscribe(agentID, msgType)
+}
+
+// unsubscribe removes one subscription. The caller must hold b.mu.
+//
+// sync.RWMutex is not reentrant, so anything already holding the lock calls
+// this rather than Unsubscribe. The same split already exists for
+// registerAgent and isAgentRegistered.
+func (b *MessageBus) unsubscribe(agentID string, msgType MessageType) {
+	subscribers, ok := b.subscribers[msgType]
+	if !ok {
+		return
 	}
+	newSubscribers := make([]string, 0, len(subscribers))
+	for _, id := range subscribers {
+		if id != agentID {
+			newSubscribers = append(newSubscribers, id)
+		}
+	}
+	b.subscribers[msgType] = newSubscribers
 }
 
 // SubscribeAll subscribes an agent to all message types (wildcard)
 func (b *MessageBus) SubscribeAll(agentID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.registerAgent(agentID)
 	b.wildcardSubscribers = append(b.wildcardSubscribers, agentID)
 }
@@ -339,13 +350,19 @@ func (b *MessageBus) SubscribeAll(agentID string) {
 func (b *MessageBus) UnsubscribeAll(agentID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
-	// Remove from all type-specific subscriptions
+
+	b.unsubscribeAll(agentID)
+}
+
+// unsubscribeAll removes every subscription for an agent. The caller must
+// hold b.mu.
+func (b *MessageBus) unsubscribeAll(agentID string) {
+	// Remove from all type-specific subscriptions.
 	for msgType := range b.subscribers {
-		b.Unsubscribe(agentID, msgType)
+		b.unsubscribe(agentID, msgType)
 	}
-	
-	// Remove from wildcard
+
+	// Remove from wildcard.
 	newWildcards := make([]string, 0, len(b.wildcardSubscribers))
 	for _, id := range b.wildcardSubscribers {
 		if id != agentID {
@@ -363,7 +380,7 @@ func (b *MessageBus) UnsubscribeAll(agentID string) {
 func (b *MessageBus) AddGlobalHandler(handler MessageHandler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.globalHandlers = append(b.globalHandlers, handler)
 }
 
@@ -371,7 +388,7 @@ func (b *MessageBus) AddGlobalHandler(handler MessageHandler) {
 func (b *MessageBus) RemoveGlobalHandler(handler MessageHandler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	newHandlers := make([]MessageHandler, 0, len(b.globalHandlers))
 	for _, h := range b.globalHandlers {
 		// Use reflection to compare function pointers
@@ -390,7 +407,7 @@ func (b *MessageBus) RemoveGlobalHandler(handler MessageHandler) {
 func (b *MessageBus) RegisterAgent(agentID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.registerAgent(agentID)
 }
 
@@ -398,10 +415,10 @@ func (b *MessageBus) RegisterAgent(agentID string) {
 func (b *MessageBus) UnregisterAgent(agentID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	delete(b.registeredAgents, agentID)
-	b.UnsubscribeAll(agentID)
-	
+	b.unsubscribeAll(agentID)
+
 	// Remove the agent's queue
 	if _, ok := b.queues[agentID]; ok {
 		delete(b.queues, agentID)
@@ -435,7 +452,7 @@ type MessageBusStats struct {
 func (b *MessageBus) GetStats() MessageBusStats {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	
+
 	stats := MessageBusStats{
 		MessagesSent:     b.messagesSent,
 		MessagesReceived: b.messagesReceived,
@@ -445,15 +462,15 @@ func (b *MessageBus) GetStats() MessageBusStats {
 		WildcardCount:    len(b.wildcardSubscribers),
 		RegisteredAgents: len(b.registeredAgents),
 	}
-	
+
 	for agentID, queue := range b.queues {
 		stats.QueueSizes[agentID] = queue.Len()
 	}
-	
+
 	for msgType, subs := range b.subscribers {
 		stats.Subscribers[msgType] = len(subs)
 	}
-	
+
 	return stats
 }
 
@@ -461,7 +478,7 @@ func (b *MessageBus) GetStats() MessageBusStats {
 func (b *MessageBus) ResetStats() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	
+
 	b.messagesSent = 0
 	b.messagesReceived = 0
 	b.messagesDropped = 0

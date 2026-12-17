@@ -833,8 +833,19 @@ func (d *GameDirector) StartGame(sessionID string) error {
 		return fmt.Errorf("game session not found: %s", sessionID)
 	}
 	
-	if session.State == GameStateRunning {
-		return fmt.Errorf("game already running")
+	if session.State == GameStateRunning || session.State == GameStateStarting {
+		return fmt.Errorf("game already started")
+	}
+
+	// The hardware can only serve one session. Refuse a second concurrent
+	// start rather than letting two sessions drive the engine at once.
+	for id, other := range d.activeSessions {
+		if id == sessionID {
+			continue
+		}
+		if other.State == GameStateRunning || other.State == GameStateStarting {
+			return fmt.Errorf("another session is already running: %s", id)
+		}
 	}
 	
 	if session.State == GameStateGameOver || session.State == GameStateVictory || session.State == GameStateDefeat {
@@ -1056,6 +1067,52 @@ func (d *GameDirector) GetGame(sessionID string) (*GameSession, bool) {
 }
 
 // GetCurrentGame returns the current active game
+// snapshotLocked returns a copy of a session safe to use without d.mu.
+// Rules is copied too, since it is the only slice a caller is likely to walk
+// while the engine mutates it. The caller must hold d.mu.
+func (d *GameDirector) snapshotLocked(s *GameSession) GameSession {
+	out := *s
+	if s.Rules != nil {
+		out.Rules = append([]GameRule(nil), s.Rules...)
+	}
+	return out
+}
+
+// GetCurrentGameSnapshot returns a copy of the current session. Callers that
+// hand a session to another goroutine (an HTTP encoder, say) must use this
+// rather than GetCurrentGame, which returns the live pointer.
+func (d *GameDirector) GetCurrentGameSnapshot() (GameSession, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.currentSession == nil {
+		return GameSession{}, false
+	}
+	return d.snapshotLocked(d.currentSession), true
+}
+
+// GetGameSnapshot returns a copy of one session.
+func (d *GameDirector) GetGameSnapshot(sessionID string) (GameSession, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if s, ok := d.activeSessions[sessionID]; ok {
+		return d.snapshotLocked(s), true
+	}
+	for i := range d.previousSessions {
+		if d.previousSessions[i].ID == sessionID {
+			return d.snapshotLocked(&d.previousSessions[i]), true
+		}
+	}
+	return GameSession{}, false
+}
+
+// IsSessionActive reports whether a session is in activeSessions.
+func (d *GameDirector) IsSessionActive(sessionID string) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	_, ok := d.activeSessions[sessionID]
+	return ok
+}
+
 func (d *GameDirector) GetCurrentGame() *GameSession {
 	d.mu.RLock()
 	defer d.mu.RUnlock()

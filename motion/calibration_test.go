@@ -9,6 +9,18 @@ import (
 	"github.com/morris/vacuum-agents/core"
 )
 
+// waitFor polls cond until it is true or d elapses.
+func waitFor(d time.Duration, cond func() bool) bool {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return cond()
+}
+
 // monitorGoroutines counts running monitor loops.
 func monitorGoroutines() int {
 	buf := make([]byte, 1<<20)
@@ -23,8 +35,10 @@ func TestMonitorGoroutineStopsWithTheAgent(t *testing.T) {
 	before := monitorGoroutines()
 
 	a := newRunningAgent(t, 10000)
-	if got := monitorGoroutines(); got <= before {
-		t.Fatalf("monitor never started (before=%d, now=%d)", before, got)
+	// `go a.monitor(...)` may not be scheduled the instant Start returns, so
+	// wait for it rather than sampling once.
+	if !waitFor(2*time.Second, func() bool { return monitorGoroutines() > before }) {
+		t.Fatalf("monitor never started (before=%d, now=%d)", before, monitorGoroutines())
 	}
 	if err := a.Stop(); err != nil {
 		t.Fatalf("Stop: %v", err)
@@ -77,8 +91,8 @@ func TestCalibrationGoroutineStopsWithTheAgent(t *testing.T) {
 	if err := a.StartCalibration(); err != nil {
 		t.Fatalf("StartCalibration: %v", err)
 	}
-	if got := calibrationGoroutines(); got <= before {
-		t.Fatalf("calibration goroutine never started (before=%d, now=%d)", before, got)
+	if !waitFor(2*time.Second, func() bool { return calibrationGoroutines() > before }) {
+		t.Fatalf("calibration goroutine never started (before=%d, now=%d)", before, calibrationGoroutines())
 	}
 
 	if err := a.Stop(); err != nil {

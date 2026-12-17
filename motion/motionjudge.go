@@ -2,7 +2,6 @@
 package motion
 
 import (
-
 	"fmt"
 	"log"
 	"math"
@@ -25,23 +24,23 @@ type MotionData struct {
 	AngularVelX   float64 `json:"angularVelX"`
 	AngularVelY   float64 `json:"angularVelY"`
 	AngularVelZ   float64 `json:"angularVelZ"`
-	OrientationX  float64 `json:"orientationX"`  // Roll
-	OrientationY  float64 `json:"orientationY"`  // Pitch
-	OrientationZ  float64 `json:"orientationZ"`  // Yaw
-	Confidence    float64 `json:"confidence"`    // 0.0 - 1.0
+	OrientationX  float64 `json:"orientationX"` // Roll
+	OrientationY  float64 `json:"orientationY"` // Pitch
+	OrientationZ  float64 `json:"orientationZ"` // Yaw
+	Confidence    float64 `json:"confidence"`   // 0.0 - 1.0
 	IsValid       bool    `json:"isValid"`
 }
 
 // MotionPattern represents a pattern to detect
 type MotionPattern struct {
-	Name              string    `json:"name"`
-	Description       string    `json:"description"`
-	MatchThreshold    float64   `json:"matchThreshold"`    // 0.0 - 1.0
-	MinDurationMs     int       `json:"minDurationMs"`     // milliseconds
-	MaxDurationMs     int       `json:"maxDurationMs"`     // milliseconds
-	Weight            float64   `json:"weight"`            // Pattern weight
-	Enabled           bool      `json:"enabled"`
-	IsViolation       bool      `json:"isViolation"`       // Whether this pattern is a violation
+	Name              string        `json:"name"`
+	Description       string        `json:"description"`
+	MatchThreshold    float64       `json:"matchThreshold"` // 0.0 - 1.0
+	MinDurationMs     int           `json:"minDurationMs"`  // milliseconds
+	MaxDurationMs     int           `json:"maxDurationMs"`  // milliseconds
+	Weight            float64       `json:"weight"`         // Pattern weight
+	Enabled           bool          `json:"enabled"`
+	IsViolation       bool          `json:"isViolation"`       // Whether this pattern is a violation
 	ViolationSeverity SeverityLevel `json:"violationSeverity"` // Severity if violation
 }
 
@@ -61,70 +60,70 @@ type MotionDetectionResult struct {
 	Pattern        MotionPattern `json:"pattern"`
 	StartTimeMs    int64         `json:"startTimeMs"`
 	EndTimeMs      int64         `json:"endTimeMs"`
-	Confidence     float64       `json:"confidence"`     // 0.0 - 1.0
-	MatchScore     float64       `json:"matchScore"`     // 0.0 - 1.0
+	Confidence     float64       `json:"confidence"` // 0.0 - 1.0
+	MatchScore     float64       `json:"matchScore"` // 0.0 - 1.0
 	PeakAccelX     float64       `json:"peakAccelX"`
 	PeakAccelY     float64       `json:"peakAccelY"`
 	PeakAccelZ     float64       `json:"peakAccelZ"`
 	PeakAngularVel float64       `json:"peakAngularVel"`
 	Severity       SeverityLevel `json:"severity"`
-	IsViolation     bool          `json:"isViolation"`
+	IsViolation    bool          `json:"isViolation"`
 }
 
 // MotionRule represents a rule for determining violations
 type MotionRule struct {
-	Name             string                 `json:"name"`
-	Description      string                 `json:"description"`
-	AllowedPatterns  []string               `json:"allowedPatterns"`
-	ForbiddenPatterns []string              `json:"forbiddenPatterns"`
-	MinConfidence     float64                `json:"minConfidence"`     // 0.0 - 1.0
-	MaxViolations    int                    `json:"maxViolations"`
-	ViolationResetMs int                    `json:"violationResetMs"` // milliseconds
-	ConsequenceAction string                `json:"consequenceAction"` // Action to take
-	ConsequenceSeverity SeverityLevel      `json:"consequenceSeverity"`
-	Enabled          bool                   `json:"enabled"`
+	Name                string        `json:"name"`
+	Description         string        `json:"description"`
+	AllowedPatterns     []string      `json:"allowedPatterns"`
+	ForbiddenPatterns   []string      `json:"forbiddenPatterns"`
+	MinConfidence       float64       `json:"minConfidence"` // 0.0 - 1.0
+	MaxViolations       int           `json:"maxViolations"`
+	ViolationResetMs    int           `json:"violationResetMs"`  // milliseconds
+	ConsequenceAction   string        `json:"consequenceAction"` // Action to take
+	ConsequenceSeverity SeverityLevel `json:"consequenceSeverity"`
+	Enabled             bool          `json:"enabled"`
 }
 
 // MotionState represents the current motion state
 type MotionState string
 
 const (
-	StateUnknown        MotionState = "unknown"
-	StateCalibrating    MotionState = "calibrating"
-	StateIdle           MotionState = "idle"
-	StateMoving         MotionState = "moving"
-	StateViolation      MotionState = "violation"
+	StateUnknown         MotionState = "unknown"
+	StateCalibrating     MotionState = "calibrating"
+	StateIdle            MotionState = "idle"
+	StateMoving          MotionState = "moving"
+	StateViolation       MotionState = "violation"
 	StatePatternDetected MotionState = "pattern_detected"
-	StateError          MotionState = "error"
+	StateError           MotionState = "error"
 )
 
 // CalibrationData holds sensor calibration data
 type CalibrationData struct {
-	GravityVectorX     float64 `json:"gravityVectorX"`
-	GravityVectorY     float64 `json:"gravityVectorY"`
-	GravityVectorZ     float64 `json:"gravityVectorZ"`
-	ZeroAccelerationX  float64 `json:"zeroAccelerationX"`
-	ZeroAccelerationY  float64 `json:"zeroAccelerationY"`
-	ZeroAccelerationZ  float64 `json:"zeroAccelerationZ"`
-	ZeroAngularVelX    float64 `json:"zeroAngularVelX"`
-	ZeroAngularVelY    float64 `json:"zeroAngularVelY"`
-	ZeroAngularVelZ    float64 `json:"zeroAngularVelZ"`
-	NoiseThreshold     float64 `json:"noiseThreshold"`
-	Sensitivity        float64 `json:"sensitivity"`
-	Calibrated         bool    `json:"calibrated"`
+	GravityVectorX    float64 `json:"gravityVectorX"`
+	GravityVectorY    float64 `json:"gravityVectorY"`
+	GravityVectorZ    float64 `json:"gravityVectorZ"`
+	ZeroAccelerationX float64 `json:"zeroAccelerationX"`
+	ZeroAccelerationY float64 `json:"zeroAccelerationY"`
+	ZeroAccelerationZ float64 `json:"zeroAccelerationZ"`
+	ZeroAngularVelX   float64 `json:"zeroAngularVelX"`
+	ZeroAngularVelY   float64 `json:"zeroAngularVelY"`
+	ZeroAngularVelZ   float64 `json:"zeroAngularVelZ"`
+	NoiseThreshold    float64 `json:"noiseThreshold"`
+	Sensitivity       float64 `json:"sensitivity"`
+	Calibrated        bool    `json:"calibrated"`
 }
 
 // MotionStats holds motion statistics
 type MotionStats struct {
-	TotalSamples          int     `json:"totalSamples"`
-	ViolationsDetected    int     `json:"violationsDetected"`
-	PatternsMatched       int     `json:"patternsMatched"`
-	AverageConfidence     float64 `json:"averageConfidence"`
-	MaxConfidence         float64 `json:"maxConfidence"`
-	MinConfidence         float64 `json:"minConfidence"`
-	PatternCounts         map[string]int `json:"patternCounts"`
-	FirstDetectionTimeMs  int64   `json:"firstDetectionTimeMs"`
-	LastDetectionTimeMs   int64   `json:"lastDetectionTimeMs"`
+	TotalSamples         int            `json:"totalSamples"`
+	ViolationsDetected   int            `json:"violationsDetected"`
+	PatternsMatched      int            `json:"patternsMatched"`
+	AverageConfidence    float64        `json:"averageConfidence"`
+	MaxConfidence        float64        `json:"maxConfidence"`
+	MinConfidence        float64        `json:"minConfidence"`
+	PatternCounts        map[string]int `json:"patternCounts"`
+	FirstDetectionTimeMs int64          `json:"firstDetectionTimeMs"`
+	LastDetectionTimeMs  int64          `json:"lastDetectionTimeMs"`
 }
 
 // =============================================================================
@@ -134,51 +133,51 @@ type MotionStats struct {
 // MotionConfig holds configuration for the MotionJudgeAgent
 type MotionConfig struct {
 	// Detection settings
-	SamplingRateHz   float64 `json:"samplingRateHz"`   // Sampling rate
-	WindowSizeMs     int     `json:"windowSizeMs"`     // Analysis window size
-	StepSizeMs       int     `json:"stepSizeMs"`       // Step size for sliding window
-	MinMatchScore    float64 `json:"minMatchScore"`    // Minimum match score
+	SamplingRateHz      float64 `json:"samplingRateHz"`      // Sampling rate
+	WindowSizeMs        int     `json:"windowSizeMs"`        // Analysis window size
+	StepSizeMs          int     `json:"stepSizeMs"`          // Step size for sliding window
+	MinMatchScore       float64 `json:"minMatchScore"`       // Minimum match score
 	ConfidenceThreshold float64 `json:"confidenceThreshold"` // Minimum confidence
-	
+
 	// Calibration
-	AutoCalibrate        bool   `json:"autoCalibrate"`
-	CalibrationDurationMs int    `json:"calibrationDurationMs"`
-	CalibrationThreshold float64 `json:"calibrationThreshold"`
-	
+	AutoCalibrate         bool    `json:"autoCalibrate"`
+	CalibrationDurationMs int     `json:"calibrationDurationMs"`
+	CalibrationThreshold  float64 `json:"calibrationThreshold"`
+
 	// Sensitivity
 	AccelerationSensitivity float64 `json:"accelerationSensitivity"`
 	AngularSensitivity      float64 `json:"angularSensitivity"`
 	OrientationSensitivity  float64 `json:"orientationSensitivity"`
-	
+
 	// Thresholds
 	MotionThreshold    float64 `json:"motionThreshold"`
 	VibrationThreshold float64 `json:"vibrationThreshold"`
 	ImpactThreshold    float64 `json:"impactThreshold"`
-	
+
 	// Filtering
 	EnableLowPassFilter  bool    `json:"enableLowPassFilter"`
 	LowPassCutoffHz      float64 `json:"lowPassCutoffHz"`
 	EnableHighPassFilter bool    `json:"enableHighPassFilter"`
 	HighPassCutoffHz     float64 `json:"highPassCutoffHz"`
-	
+
 	// Logging
-	LogAllDetections   bool `json:"logAllDetections"`
-	LogViolationsOnly  bool `json:"logViolationsOnly"`
+	LogAllDetections  bool `json:"logAllDetections"`
+	LogViolationsOnly bool `json:"logViolationsOnly"`
 }
 
 // DefaultMotionConfig returns a default configuration
 func DefaultMotionConfig() MotionConfig {
 	return MotionConfig{
-		SamplingRateHz:        100.0,
-		WindowSizeMs:          100,
-		StepSizeMs:            50,
-		MinMatchScore:         0.6,
-		ConfidenceThreshold:   0.7,
-		AutoCalibrate:         true,
-		CalibrationDurationMs: 5000,
-		CalibrationThreshold:  0.01,
+		SamplingRateHz:          100.0,
+		WindowSizeMs:            100,
+		StepSizeMs:              50,
+		MinMatchScore:           0.6,
+		ConfidenceThreshold:     0.7,
+		AutoCalibrate:           true,
+		CalibrationDurationMs:   5000,
+		CalibrationThreshold:    0.01,
 		AccelerationSensitivity: 1.0,
-		AngularSensitivity:       1.0,
+		AngularSensitivity:      1.0,
 		OrientationSensitivity:  1.0,
 		MotionThreshold:         0.5,
 		VibrationThreshold:      0.1,
@@ -199,44 +198,53 @@ func DefaultMotionConfig() MotionConfig {
 // MotionJudgeAgent detects motion patterns and identifies violations
 type MotionJudgeAgent struct {
 	*core.BaseAgent
-	
+
 	mu sync.RWMutex
-	
+
 	// Configuration
 	config MotionConfig
-	
+
 	// Hardware callbacks
 	getMotionDataFunc func() (MotionData, error)
-	
+
 	// Calibration
-	calibration CalibrationData
+	calibration        CalibrationData
 	calibrationSamples []MotionData
-	calibrating bool
-	
+	calibrating        bool
+	// calibrationCancel stops the pending calibration timer goroutine. It is
+	// created per calibration run and closed by cancelCalibrationLocked.
+	// Without it the timer goroutine outlives Stop(), then wakes and mutates
+	// a stopped agent and emits on a bus it is no longer registered with.
+	calibrationCancel chan struct{}
+	// monitorCancel stops the monitor loop. Without it monitor() ticks
+	// forever: it outlives Stop() and keeps polling the motion sensor on a
+	// stopped agent.
+	monitorCancel chan struct{}
+
 	// State
-	state       MotionState
+	state           MotionState
 	detectionActive bool
-	
+
 	// Data
 	dataWindow []MotionData
-	
+
 	// Patterns and Rules
 	patterns map[string]MotionPattern
 	rules    map[string]MotionRule
-	
+
 	// Detection results
 	recentDetections []MotionDetectionResult
-	lastDetection   MotionDetectionResult
-	
+	lastDetection    MotionDetectionResult
+
 	// Statistics
 	stats MotionStats
-	
+
 	// Violation tracking
 	violationCount      int
 	lastViolationTimeMs int64
-	
+
 	// Context
-	currentGameId   string
+	currentGameId    string
 	currentSessionId string
 }
 
@@ -248,27 +256,27 @@ func NewMotionJudgeAgent() *MotionJudgeAgent {
 			"Motion Judge",
 			"Detects motion patterns and identifies rule violations",
 		),
-		config:                 DefaultMotionConfig(),
-		detectionActive:         false,
-		calibrating:             false,
-		dataWindow:             make([]MotionData, 0),
-		patterns:               make(map[string]MotionPattern),
-		rules:                  make(map[string]MotionRule),
-		recentDetections:       make([]MotionDetectionResult, 0),
-		stats:                  MotionStats{PatternCounts: make(map[string]int)},
+		config:           DefaultMotionConfig(),
+		detectionActive:  false,
+		calibrating:      false,
+		dataWindow:       make([]MotionData, 0),
+		patterns:         make(map[string]MotionPattern),
+		rules:            make(map[string]MotionRule),
+		recentDetections: make([]MotionDetectionResult, 0),
+		stats:            MotionStats{PatternCounts: make(map[string]int)},
 	}
-	
+
 	// Set agent properties
 	config := agent.GetConfig()
 	config.Priority = core.AgentPriorityHigh
 	config.Enabled = true
 	config.AutoStart = true
 	agent.SetConfig(config)
-	
+
 	// Initialize patterns and rules
 	agent.initializePatterns()
 	agent.initializeRules()
-	
+
 	return agent
 }
 
@@ -281,10 +289,10 @@ func (a *MotionJudgeAgent) Initialize(config core.AgentConfig) error {
 	if err := a.BaseAgent.Initialize(config); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.state = StateUnknown
 	a.detectionActive = false
 	a.calibrating = false
@@ -292,10 +300,10 @@ func (a *MotionJudgeAgent) Initialize(config core.AgentConfig) error {
 	a.recentDetections = make([]MotionDetectionResult, 0)
 	a.stats = MotionStats{PatternCounts: make(map[string]int)}
 	a.violationCount = 0
-	
+
 	// Set up message handlers
 	a.setupMessageHandlers()
-	
+
 	a.LogInfo("MotionJudgeAgent initialized")
 	return nil
 }
@@ -305,10 +313,10 @@ func (a *MotionJudgeAgent) Start() error {
 	if err := a.BaseAgent.Start(); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Auto-calibrate if needed
 	if a.config.AutoCalibrate && !a.calibration.Calibrated {
 		if err := a.startCalibrationLocked(); err != nil {
@@ -316,14 +324,19 @@ func (a *MotionJudgeAgent) Start() error {
 			return err
 		}
 	}
-	
+
 	// Start detection
 	a.detectionActive = true
 	a.state = StateIdle
-	
-	// Start monitoring loop
-	go a.monitor()
-	
+
+	// Start monitoring loop. a.mu is already held by this function, so the
+	// locked helper is used directly — re-locking here would deadlock.
+	a.cancelMonitorLocked()
+	monitorCancel := make(chan struct{})
+	a.monitorCancel = monitorCancel
+
+	go a.monitor(monitorCancel)
+
 	a.LogInfo("MotionJudgeAgent started - motion detection active")
 	return nil
 }
@@ -332,11 +345,17 @@ func (a *MotionJudgeAgent) Start() error {
 func (a *MotionJudgeAgent) Stop() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
+	// Stop the calibration timer before anything else: it must not wake up
+	// after the agent has been unregistered from the bus.
+	a.cancelCalibrationLocked()
+	a.cancelMonitorLocked()
+	a.calibrating = false
+
 	a.detectionActive = false
 	a.state = StateUnknown
 	a.dataWindow = make([]MotionData, 0)
-	
+
 	return a.BaseAgent.Stop()
 }
 
@@ -348,7 +367,7 @@ func (a *MotionJudgeAgent) Stop() error {
 func (a *MotionJudgeAgent) SetConfig(config core.AgentConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.BaseAgent.SetConfig(config)
 }
 
@@ -356,7 +375,7 @@ func (a *MotionJudgeAgent) SetConfig(config core.AgentConfig) {
 func (a *MotionJudgeAgent) SetMotionConfig(config MotionConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.config = config
 	a.LogInfo("Motion configuration updated")
 }
@@ -369,7 +388,7 @@ func (a *MotionJudgeAgent) SetMotionConfig(config MotionConfig) {
 func (a *MotionJudgeAgent) SetMotionDataCallback(callback func() (MotionData, error)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.getMotionDataFunc = callback
 	a.LogInfo("Motion data callback set")
 }
@@ -378,21 +397,21 @@ func (a *MotionJudgeAgent) SetMotionDataCallback(callback func() (MotionData, er
 func (a *MotionJudgeAgent) ProcessMotionData(data MotionData) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if !a.detectionActive {
 		return
 	}
-	
+
 	// Process the data
 	a.processSensorData(data)
-	
+
 	// Detect patterns
 	if len(a.dataWindow) >= a.getWindowSize() {
 		results := a.detectPatterns()
 		for _, result := range results {
 			a.onPatternDetected(result)
 		}
-		
+
 		// Check for violations
 		violations := a.checkViolations()
 		for _, violation := range violations {
@@ -409,24 +428,24 @@ func (a *MotionJudgeAgent) ProcessMotionData(data MotionData) {
 func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	var results []MotionDetectionResult
-	
+
 	if len(a.dataWindow) == 0 {
 		return results
 	}
-	
+
 	// Extract features from the window
 	features := a.extractFeatures(a.dataWindow)
-	
+
 	// Match features against all patterns
 	matchScores := a.matchPatterns(features)
-	
+
 	// Filter matches by threshold
 	for patternName, score := range matchScores {
 		if score >= a.config.MinMatchScore {
 			pattern := a.patterns[patternName]
-			
+
 			result := MotionDetectionResult{
 				PatternName: pattern.Name,
 				Pattern:     pattern,
@@ -437,20 +456,20 @@ func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 				IsViolation: pattern.IsViolation,
 				Severity:    pattern.ViolationSeverity,
 			}
-			
+
 			// Find peak values
 			for _, data := range a.dataWindow {
 				accel := math.Sqrt(data.AccelerationX*data.AccelerationX + data.AccelerationY*data.AccelerationY + data.AccelerationZ*data.AccelerationZ)
 				if accel > result.PeakAccelX {
 					result.PeakAccelX = accel
 				}
-				
+
 				angular := math.Sqrt(data.AngularVelX*data.AngularVelX + data.AngularVelY*data.AngularVelY + data.AngularVelZ*data.AngularVelZ)
 				if angular > result.PeakAngularVel {
 					result.PeakAngularVel = angular
 				}
 			}
-			
+
 			// Update statistics
 			a.stats.PatternsMatched++
 			a.stats.PatternCounts[patternName]++
@@ -461,16 +480,16 @@ func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 			if a.stats.MinConfidence == 0 || result.Confidence < a.stats.MinConfidence {
 				a.stats.MinConfidence = result.Confidence
 			}
-			
+
 			if a.stats.FirstDetectionTimeMs == 0 {
 				a.stats.FirstDetectionTimeMs = result.StartTimeMs
 			}
 			a.stats.LastDetectionTimeMs = result.EndTimeMs
-			
+
 			results = append(results, result)
 		}
 	}
-	
+
 	// Keep recent detections
 	if len(results) > 0 {
 		a.lastDetection = results[0]
@@ -479,7 +498,7 @@ func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 			a.recentDetections = a.recentDetections[1:]
 		}
 	}
-	
+
 	return results
 }
 
@@ -487,18 +506,18 @@ func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Detect all patterns first
 	detectedPatterns := a.detectPatterns()
-	
+
 	var violations []MotionDetectionResult
-	
+
 	// Check rules against detected patterns
 	for _, rule := range a.rules {
 		if !rule.Enabled {
 			continue
 		}
-		
+
 		// Check forbidden patterns
 		for _, pattern := range detectedPatterns {
 			for _, forbidden := range rule.ForbiddenPatterns {
@@ -513,7 +532,7 @@ func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 			}
 		}
 	}
-	
+
 	// Also check simple threshold violations
 	if len(a.dataWindow) > 0 {
 		peakData := a.dataWindow[0]
@@ -523,7 +542,7 @@ func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 				peakData = data
 			}
 		}
-		
+
 		// Check impact threshold
 		accel := math.Sqrt(peakData.AccelerationX*peakData.AccelerationX + peakData.AccelerationY*peakData.AccelerationY + peakData.AccelerationZ*peakData.AccelerationZ)
 		if accel > a.config.ImpactThreshold {
@@ -542,7 +561,7 @@ func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 			violations = append(violations, violation)
 		}
 	}
-	
+
 	return violations
 }
 
@@ -565,39 +584,62 @@ func (a *MotionJudgeAgent) startCalibrationLocked() error {
 	if a.state == StateCalibrating {
 		return fmt.Errorf("already calibrating")
 	}
-	
+
+	// Cancel any timer left over from a previous run, or they stack up.
+	a.cancelCalibrationLocked()
+
 	a.calibration = CalibrationData{}
 	a.calibrationSamples = make([]MotionData, 0)
 	a.calibrating = true
 	a.state = StateCalibrating
-	
+
 	a.LogInfo("Calibration started")
-	
-	// Start calibration timer
+
+	// Start calibration timer. The cancel channel is captured by value so a
+	// later run cannot close this goroutine's channel twice.
+	cancel := make(chan struct{})
+	a.calibrationCancel = cancel
+	duration := time.Duration(a.config.CalibrationDurationMs) * time.Millisecond
+
 	go func() {
-		timer := time.NewTimer(time.Duration(a.config.CalibrationDurationMs) * time.Millisecond)
+		timer := time.NewTimer(duration)
 		defer timer.Stop()
-		
-		<-timer.C
-		
-		// Calibration complete
-		if err := a.StopCalibration(); err != nil {
-			a.LogError(fmt.Sprintf("Calibration failed: %v", err))
+
+		select {
+		case <-timer.C:
+			if err := a.StopCalibration(); err != nil {
+				a.LogError(fmt.Sprintf("Calibration failed: %v", err))
+			}
+		case <-cancel:
+			// The agent stopped, or calibration was ended another way.
 		}
 	}()
-	
+
 	return nil
+}
+
+// cancelCalibrationLocked stops the pending calibration timer goroutine, if
+// any. The caller MUST already hold a.mu.
+func (a *MotionJudgeAgent) cancelCalibrationLocked() {
+	if a.calibrationCancel != nil {
+		close(a.calibrationCancel)
+		a.calibrationCancel = nil
+	}
 }
 
 // StopCalibration stops the calibration and computes calibration data
 func (a *MotionJudgeAgent) StopCalibration() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if !a.calibrating {
 		return fmt.Errorf("not calibrating")
 	}
-	
+
+	// Whether this came from the timer or from a caller, no timer should
+	// remain pending afterwards.
+	a.cancelCalibrationLocked()
+
 	// Calculate calibration data
 	if len(a.calibrationSamples) > 0 {
 		// Calculate average gravity vector
@@ -610,18 +652,18 @@ func (a *MotionJudgeAgent) StopCalibration() error {
 		a.calibration.GravityVectorX = sumX / float64(len(a.calibrationSamples))
 		a.calibration.GravityVectorY = sumY / float64(len(a.calibrationSamples))
 		a.calibration.GravityVectorZ = sumZ / float64(len(a.calibrationSamples))
-		
+
 		// Set zero offsets
 		a.calibration.ZeroAccelerationX = a.calibration.GravityVectorX
 		a.calibration.ZeroAccelerationY = a.calibration.GravityVectorY
 		a.calibration.ZeroAccelerationZ = a.calibration.GravityVectorZ
-		
+
 		// Calculate noise threshold
 		var maxNoise float64
 		for _, sample := range a.calibrationSamples {
 			noise := math.Sqrt(
-				math.Pow(sample.AccelerationX-a.calibration.GravityVectorX, 2)+
-					math.Pow(sample.AccelerationY-a.calibration.GravityVectorY, 2)+
+				math.Pow(sample.AccelerationX-a.calibration.GravityVectorX, 2) +
+					math.Pow(sample.AccelerationY-a.calibration.GravityVectorY, 2) +
 					math.Pow(sample.AccelerationZ-a.calibration.GravityVectorZ, 2),
 			)
 			if noise > maxNoise {
@@ -629,26 +671,26 @@ func (a *MotionJudgeAgent) StopCalibration() error {
 			}
 		}
 		a.calibration.NoiseThreshold = maxNoise * 1.5
-		
+
 		a.calibration.Calibrated = true
-		
+
 		// Reset calibration state
 		a.calibrationSamples = make([]MotionData, 0)
 		a.calibrating = false
-		
+
 		// Update state
 		if a.detectionActive {
 			a.state = StateIdle
 		} else {
 			a.state = StateUnknown
 		}
-		
+
 		a.LogInfo("Calibration completed")
-		
+
 		// Emit calibration complete event
 		a.emitCalibrationComplete()
 	}
-	
+
 	return nil
 }
 
@@ -656,7 +698,7 @@ func (a *MotionJudgeAgent) StopCalibration() error {
 func (a *MotionJudgeAgent) IsCalibrated() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.calibration.Calibrated
 }
 
@@ -677,7 +719,7 @@ func (a *MotionJudgeAgent) initializePatterns() {
 		IsViolation:       true,
 		ViolationSeverity: SeverityMedium,
 	}
-	
+
 	// Pelvic rotation pattern
 	a.patterns["pelvic_rotation"] = MotionPattern{
 		Name:              "pelvic_rotation",
@@ -690,7 +732,7 @@ func (a *MotionJudgeAgent) initializePatterns() {
 		IsViolation:       true,
 		ViolationSeverity: SeverityMedium,
 	}
-	
+
 	// Rapid shaking pattern
 	a.patterns["shaking"] = MotionPattern{
 		Name:              "shaking",
@@ -703,7 +745,7 @@ func (a *MotionJudgeAgent) initializePatterns() {
 		IsViolation:       true,
 		ViolationSeverity: SeverityHigh,
 	}
-	
+
 	// Impact pattern
 	a.patterns["impact"] = MotionPattern{
 		Name:              "impact",
@@ -716,37 +758,37 @@ func (a *MotionJudgeAgent) initializePatterns() {
 		IsViolation:       true,
 		ViolationSeverity: SeverityCritical,
 	}
-	
+
 	a.LogInfo(fmt.Sprintf("Initialized %d motion patterns", len(a.patterns)))
 }
 
 func (a *MotionJudgeAgent) initializeRules() {
 	// Strict rule: no movement during denial
 	a.rules["strict_no_movement"] = MotionRule{
-		Name:             "strict_no_movement",
-		Description:      "No movement allowed during denial phase",
-		ForbiddenPatterns: []string{"hip_thrust", "pelvic_rotation", "shaking", "impact"},
-		MinConfidence:    0.5,
-		MaxViolations:   3,
-		ViolationResetMs: 10000,
-		ConsequenceAction: "tens_shock",
+		Name:                "strict_no_movement",
+		Description:         "No movement allowed during denial phase",
+		ForbiddenPatterns:   []string{"hip_thrust", "pelvic_rotation", "shaking", "impact"},
+		MinConfidence:       0.5,
+		MaxViolations:       3,
+		ViolationResetMs:    10000,
+		ConsequenceAction:   "tens_shock",
 		ConsequenceSeverity: SeverityHigh,
-		Enabled:         true,
+		Enabled:             true,
 	}
-	
+
 	// Lenient rule: only major movements are violations
 	a.rules["lenient_movement"] = MotionRule{
-		Name:             "lenient_movement",
-		Description:      "Only major movements count as violations",
-		ForbiddenPatterns: []string{"impact"},
-		MinConfidence:    0.7,
-		MaxViolations:   5,
-		ViolationResetMs: 15000,
-		ConsequenceAction: "intensity_increase",
+		Name:                "lenient_movement",
+		Description:         "Only major movements count as violations",
+		ForbiddenPatterns:   []string{"impact"},
+		MinConfidence:       0.7,
+		MaxViolations:       5,
+		ViolationResetMs:    15000,
+		ConsequenceAction:   "intensity_increase",
 		ConsequenceSeverity: SeverityMedium,
-		Enabled:         true,
+		Enabled:             true,
 	}
-	
+
 	a.LogInfo(fmt.Sprintf("Initialized %d motion rules", len(a.rules)))
 }
 
@@ -754,7 +796,7 @@ func (a *MotionJudgeAgent) initializeRules() {
 func (a *MotionJudgeAgent) AddPattern(pattern MotionPattern) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.patterns[pattern.Name] = pattern
 	a.LogInfo(fmt.Sprintf("Pattern added: %s", pattern.Name))
 }
@@ -763,7 +805,7 @@ func (a *MotionJudgeAgent) AddPattern(pattern MotionPattern) {
 func (a *MotionJudgeAgent) RemovePattern(name string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	delete(a.patterns, name)
 	a.LogInfo(fmt.Sprintf("Pattern removed: %s", name))
 }
@@ -772,7 +814,7 @@ func (a *MotionJudgeAgent) RemovePattern(name string) {
 func (a *MotionJudgeAgent) AddRule(rule MotionRule) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.rules[rule.Name] = rule
 	a.LogInfo(fmt.Sprintf("Rule added: %s", rule.Name))
 }
@@ -781,7 +823,7 @@ func (a *MotionJudgeAgent) AddRule(rule MotionRule) {
 func (a *MotionJudgeAgent) RemoveRule(name string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	delete(a.rules, name)
 	a.LogInfo(fmt.Sprintf("Rule removed: %s", name))
 }
@@ -794,7 +836,7 @@ func (a *MotionJudgeAgent) RemoveRule(name string) {
 func (a *MotionJudgeAgent) GetState() core.AgentState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	// Convert MotionState to AgentState
 	switch a.state {
 	case StateIdle:
@@ -814,7 +856,7 @@ func (a *MotionJudgeAgent) GetState() core.AgentState {
 func (a *MotionJudgeAgent) GetLastDetection() MotionDetectionResult {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.lastDetection
 }
 
@@ -822,7 +864,7 @@ func (a *MotionJudgeAgent) GetLastDetection() MotionDetectionResult {
 func (a *MotionJudgeAgent) GetViolationCount() int {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.violationCount
 }
 
@@ -830,7 +872,7 @@ func (a *MotionJudgeAgent) GetViolationCount() int {
 func (a *MotionJudgeAgent) ResetViolationCount() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.violationCount = 0
 	a.lastViolationTimeMs = 0
 	a.LogInfo("Violation count reset")
@@ -840,7 +882,7 @@ func (a *MotionJudgeAgent) ResetViolationCount() {
 func (a *MotionJudgeAgent) GetStats() MotionStats {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.stats
 }
 
@@ -852,15 +894,28 @@ func (a *MotionJudgeAgent) getWindowSize() int {
 	return int(a.config.SamplingRateHz * (float64(a.config.WindowSizeMs) / 1000.0))
 }
 
-func (a *MotionJudgeAgent) monitor() {
-	ticker := time.NewTicker(time.Duration(a.config.StepSizeMs) * time.Millisecond)
+func (a *MotionJudgeAgent) monitor(cancel <-chan struct{}) {
+	a.mu.RLock()
+	stepMs := a.config.StepSizeMs
+	a.mu.RUnlock()
+
+	ticker := time.NewTicker(time.Duration(stepMs) * time.Millisecond)
 	defer ticker.Stop()
-	
+
 	for {
 		select {
+		case <-cancel:
+			return
 		case <-ticker.C:
-			if a.detectionActive && a.getMotionDataFunc != nil {
-				data, err := a.getMotionDataFunc()
+			// detectionActive and getMotionDataFunc are written by Stop and
+			// SetConfig on other goroutines; read them under the lock.
+			a.mu.RLock()
+			active := a.detectionActive
+			getData := a.getMotionDataFunc
+			a.mu.RUnlock()
+
+			if active && getData != nil {
+				data, err := getData()
 				if err == nil {
 					a.ProcessMotionData(data)
 				}
@@ -869,31 +924,40 @@ func (a *MotionJudgeAgent) monitor() {
 	}
 }
 
+// cancelMonitorLocked stops the monitor loop, if any. The caller MUST already
+// hold a.mu.
+func (a *MotionJudgeAgent) cancelMonitorLocked() {
+	if a.monitorCancel != nil {
+		close(a.monitorCancel)
+		a.monitorCancel = nil
+	}
+}
+
 func (a *MotionJudgeAgent) processSensorData(data MotionData) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Filter and normalize data
 	processed := a.filterData(data)
 	processed = a.normalizeData(processed)
-	
+
 	// Add to window
 	a.dataWindow = append(a.dataWindow, processed)
-	
+
 	// Limit window size
 	windowSize := a.getWindowSize()
 	if len(a.dataWindow) > windowSize {
 		a.dataWindow = a.dataWindow[len(a.dataWindow)-windowSize:]
 	}
-	
+
 	// Update statistics
 	a.stats.TotalSamples++
-	
+
 	// If calibrating, collect samples
 	if a.calibrating {
 		a.calibrationSamples = append(a.calibrationSamples, data)
 	}
-	
+
 	// Update state
 	a.updateState()
 }
@@ -903,7 +967,7 @@ func (a *MotionJudgeAgent) filterData(data MotionData) MotionData {
 	if a.config.EnableLowPassFilter && len(a.dataWindow) > 0 {
 		last := a.dataWindow[len(a.dataWindow)-1]
 		alpha := 0.1 // Smoothing factor
-		
+
 		filtered := data
 		filtered.AccelerationX = last.AccelerationX*(1-alpha) + data.AccelerationX*alpha
 		filtered.AccelerationY = last.AccelerationY*(1-alpha) + data.AccelerationY*alpha
@@ -911,16 +975,16 @@ func (a *MotionJudgeAgent) filterData(data MotionData) MotionData {
 		filtered.AngularVelX = last.AngularVelX*(1-alpha) + data.AngularVelX*alpha
 		filtered.AngularVelY = last.AngularVelY*(1-alpha) + data.AngularVelY*alpha
 		filtered.AngularVelZ = last.AngularVelZ*(1-alpha) + data.AngularVelZ*alpha
-		
+
 		return filtered
 	}
-	
+
 	return data
 }
 
 func (a *MotionJudgeAgent) normalizeData(data MotionData) MotionData {
 	normalized := data
-	
+
 	// Subtract calibration offsets
 	normalized.AccelerationX -= a.calibration.ZeroAccelerationX
 	normalized.AccelerationY -= a.calibration.ZeroAccelerationY
@@ -928,7 +992,7 @@ func (a *MotionJudgeAgent) normalizeData(data MotionData) MotionData {
 	normalized.AngularVelX -= a.calibration.ZeroAngularVelX
 	normalized.AngularVelY -= a.calibration.ZeroAngularVelY
 	normalized.AngularVelZ -= a.calibration.ZeroAngularVelZ
-	
+
 	// Apply sensitivity multipliers
 	normalized.AccelerationX *= a.config.AccelerationSensitivity
 	normalized.AccelerationY *= a.config.AccelerationSensitivity
@@ -936,7 +1000,7 @@ func (a *MotionJudgeAgent) normalizeData(data MotionData) MotionData {
 	normalized.AngularVelX *= a.config.AngularSensitivity
 	normalized.AngularVelY *= a.config.AngularSensitivity
 	normalized.AngularVelZ *= a.config.AngularSensitivity
-	
+
 	return normalized
 }
 
@@ -944,14 +1008,14 @@ func (a *MotionJudgeAgent) extractFeatures(window []MotionData) []float64 {
 	if len(window) == 0 {
 		return []float64{}
 	}
-	
+
 	// Calculate basic statistical features
 	var meanAccelX, meanAccelY, meanAccelZ float64
 	var meanVelX, meanVelY, meanVelZ float64
 	var minAccelX, maxAccelX float64 = math.MaxFloat64, -math.MaxFloat64
 	var minAccelY, maxAccelY float64 = math.MaxFloat64, -math.MaxFloat64
 	var minAccelZ, maxAccelZ float64 = math.MaxFloat64, -math.MaxFloat64
-	
+
 	// Calculate means
 	for _, data := range window {
 		meanAccelX += data.AccelerationX
@@ -960,7 +1024,7 @@ func (a *MotionJudgeAgent) extractFeatures(window []MotionData) []float64 {
 		meanVelX += data.AngularVelX
 		meanVelY += data.AngularVelY
 		meanVelZ += data.AngularVelZ
-		
+
 		if data.AccelerationX < minAccelX {
 			minAccelX = data.AccelerationX
 		}
@@ -980,18 +1044,18 @@ func (a *MotionJudgeAgent) extractFeatures(window []MotionData) []float64 {
 			maxAccelZ = data.AccelerationZ
 		}
 	}
-	
+
 	meanAccelX /= float64(len(window))
 	meanAccelY /= float64(len(window))
 	meanAccelZ /= float64(len(window))
 	meanVelX /= float64(len(window))
 	meanVelY /= float64(len(window))
 	meanVelZ /= float64(len(window))
-	
+
 	// Calculate standard deviations
 	var stdAccelX, stdAccelY, stdAccelZ float64
 	var stdVelX, stdVelY, stdVelZ float64
-	
+
 	for _, data := range window {
 		stdAccelX += math.Pow(data.AccelerationX-meanAccelX, 2)
 		stdAccelY += math.Pow(data.AccelerationY-meanAccelY, 2)
@@ -1000,14 +1064,14 @@ func (a *MotionJudgeAgent) extractFeatures(window []MotionData) []float64 {
 		stdVelY += math.Pow(data.AngularVelY-meanVelY, 2)
 		stdVelZ += math.Pow(data.AngularVelZ-meanVelZ, 2)
 	}
-	
+
 	stdAccelX = math.Sqrt(stdAccelX / float64(len(window)))
 	stdAccelY = math.Sqrt(stdAccelY / float64(len(window)))
 	stdAccelZ = math.Sqrt(stdAccelZ / float64(len(window)))
 	stdVelX = math.Sqrt(stdVelX / float64(len(window)))
 	stdVelY = math.Sqrt(stdVelY / float64(len(window)))
 	stdVelZ = math.Sqrt(stdVelZ / float64(len(window)))
-	
+
 	// Feature vector
 	features := []float64{
 		meanAccelX, meanAccelY, meanAccelZ,
@@ -1018,18 +1082,18 @@ func (a *MotionJudgeAgent) extractFeatures(window []MotionData) []float64 {
 		minAccelY, maxAccelY,
 		minAccelZ, maxAccelZ,
 	}
-	
+
 	return features
 }
 
 func (a *MotionJudgeAgent) matchPatterns(features []float64) map[string]float64 {
 	matchScores := make(map[string]float64)
-	
+
 	for name, pattern := range a.patterns {
 		if !pattern.Enabled {
 			continue
 		}
-		
+
 		// Simple similarity matching
 		// In a real implementation, use a proper ML model
 		featureMagnitude := 0.0
@@ -1037,14 +1101,14 @@ func (a *MotionJudgeAgent) matchPatterns(features []float64) map[string]float64 
 			featureMagnitude += math.Abs(f)
 		}
 		featureMagnitude /= float64(len(features))
-		
+
 		// Simple heuristic
 		score := featureMagnitude * pattern.Weight
 		score = math.Min(1.0, math.Max(0.0, score))
-		
+
 		matchScores[name] = score
 	}
-	
+
 	return matchScores
 }
 
@@ -1058,17 +1122,17 @@ func (a *MotionJudgeAgent) updateState() {
 	if a.state == StateCalibrating {
 		return
 	}
-	
+
 	if !a.detectionActive {
 		a.state = StateUnknown
 		return
 	}
-	
+
 	if len(a.dataWindow) == 0 {
 		a.state = StateIdle
 		return
 	}
-	
+
 	// Calculate average motion magnitude
 	totalMotion := 0.0
 	for _, data := range a.dataWindow {
@@ -1077,7 +1141,7 @@ func (a *MotionJudgeAgent) updateState() {
 		totalMotion += accel + angular
 	}
 	avgMotion := totalMotion / float64(len(a.dataWindow))
-	
+
 	if avgMotion > a.config.MotionThreshold*2 {
 		a.state = StateMoving
 	} else if avgMotion > a.config.MotionThreshold {
@@ -1099,14 +1163,14 @@ func (a *MotionJudgeAgent) setupMessageHandlers() {
 			a.LogError(fmt.Sprintf("Failed to parse motion data: %v", err))
 			return
 		}
-		
+
 		a.ProcessMotionData(data)
 	})
-	
+
 	// Handle game events
 	a.OnMessage(core.MessageGameStarted, func(msg *core.AgentMessage) {
 		var data struct {
-			GameID   string `json:"gameId"`
+			GameID    string `json:"gameId"`
 			SessionID string `json:"sessionId"`
 		}
 		if err := msg.GetPayload(&data); err == nil {
@@ -1115,19 +1179,19 @@ func (a *MotionJudgeAgent) setupMessageHandlers() {
 			a.ResetViolationCount()
 		}
 	})
-	
+
 	a.OnMessage(core.MessageGameEnded, func(msg *core.AgentMessage) {
 		a.ResetViolationCount()
 	})
-	
+
 	a.OnMessage(core.MessageGamePaused, func(msg *core.AgentMessage) {
 		// Continue detection but don't report violations
 	})
-	
+
 	a.OnMessage(core.MessageGameResumed, func(msg *core.AgentMessage) {
 		// Resume normal operation
 	})
-	
+
 	// Handle ping
 	a.OnMessage(core.MessagePing, func(msg *core.AgentMessage) {
 		pong := core.NewAgentMessage(core.MessagePong, a.GetID())
@@ -1138,22 +1202,22 @@ func (a *MotionJudgeAgent) setupMessageHandlers() {
 func (a *MotionJudgeAgent) onPatternDetected(result MotionDetectionResult) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Log detection
 	if a.config.LogAllDetections || (a.config.LogViolationsOnly && result.IsViolation) {
 		a.LogInfo(fmt.Sprintf("Pattern detected: %s (confidence: %.2f)", result.PatternName, result.Confidence))
 	}
-	
+
 	// Store detection
 	a.lastDetection = result
 	a.recentDetections = append(a.recentDetections, result)
 	if len(a.recentDetections) > 10 {
 		a.recentDetections = a.recentDetections[1:]
 	}
-	
+
 	// Emit pattern detected event
 	a.emitPatternDetected(result)
-	
+
 	// If it's a violation, handle it
 	if result.IsViolation {
 		a.onViolationDetected(result)
@@ -1163,24 +1227,24 @@ func (a *MotionJudgeAgent) onPatternDetected(result MotionDetectionResult) {
 func (a *MotionJudgeAgent) onViolationDetected(result MotionDetectionResult) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.violationCount++
 	a.lastViolationTimeMs = result.EndTimeMs
 	a.stats.ViolationsDetected++
-	
+
 	// Determine severity
 	severity := a.determineSeverity(result)
-	
+
 	// Update state
 	a.state = StateViolation
-	
+
 	// Log violation
 	a.LogWarning(fmt.Sprintf("Motion violation: %s (severity: %s, count: %d)",
 		result.PatternName, severity, a.violationCount))
-	
+
 	// Emit violation event
 	a.emitViolationDetected(result, severity)
-	
+
 	// Send to ConsequenceDirector
 	a.sendToConsequenceDirector(result, severity)
 }
@@ -1190,10 +1254,10 @@ func (a *MotionJudgeAgent) determineSeverity(result MotionDetectionResult) Sever
 	if result.Severity != "" {
 		return result.Severity
 	}
-	
+
 	// Determine based on confidence and match score
 	avgScore := (result.Confidence + result.MatchScore) / 2.0
-	
+
 	if avgScore >= 0.8 {
 		return SeverityCritical
 	} else if avgScore >= 0.6 {
@@ -1201,7 +1265,7 @@ func (a *MotionJudgeAgent) determineSeverity(result MotionDetectionResult) Sever
 	} else if avgScore >= 0.4 {
 		return SeverityMedium
 	}
-	
+
 	return SeverityLow
 }
 
@@ -1213,10 +1277,10 @@ func (a *MotionJudgeAgent) emitPatternDetected(result MotionDetectionResult) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("motion_pattern_detected", a.GetID()).
 		WithPayload(result)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1224,21 +1288,21 @@ func (a *MotionJudgeAgent) emitViolationDetected(result MotionDetectionResult, s
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
-		"pattern":   result.PatternName,
-		"confidence": result.Confidence,
-		"severity":  severity,
-		"count":     a.violationCount,
+		"pattern":     result.PatternName,
+		"confidence":  result.Confidence,
+		"severity":    severity,
+		"count":       a.violationCount,
 		"timestampMs": result.EndTimeMs,
-		"peakAccelX": result.PeakAccelX,
-		"peakAccelY": result.PeakAccelY,
-		"peakAccelZ": result.PeakAccelZ,
+		"peakAccelX":  result.PeakAccelX,
+		"peakAccelY":  result.PeakAccelY,
+		"peakAccelZ":  result.PeakAccelZ,
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageMotionViolation, a.GetID()).
 		WithPayload(payload)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1246,10 +1310,10 @@ func (a *MotionJudgeAgent) emitCalibrationComplete() {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageCalibrationComplete, a.GetID()).
 		WithPayload(a.calibration)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1257,28 +1321,28 @@ func (a *MotionJudgeAgent) sendToConsequenceDirector(result MotionDetectionResul
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
-		"event":            "motion_violation",
-		"pattern":          result.PatternName,
-		"confidence":       result.Confidence,
-		"matchScore":       result.MatchScore,
-		"severity":         string(severity),
-		"isViolation":      result.IsViolation,
-		"violationCount":   a.violationCount,
-		"timestampMs":      result.EndTimeMs,
+		"event":             "motion_violation",
+		"pattern":           result.PatternName,
+		"confidence":        result.Confidence,
+		"matchScore":        result.MatchScore,
+		"severity":          string(severity),
+		"isViolation":       result.IsViolation,
+		"violationCount":    a.violationCount,
+		"timestampMs":       result.EndTimeMs,
 		"peakAccelerationX": result.PeakAccelX,
 		"peakAccelerationY": result.PeakAccelY,
 		"peakAccelerationZ": result.PeakAccelZ,
-		"gameId":           a.currentGameId,
-		"sessionId":        a.currentSessionId,
+		"gameId":            a.currentGameId,
+		"sessionId":         a.currentSessionId,
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageConsequenceRequest, a.GetID()).
 		WithReceiver("consequence_director").
 		WithPriority(core.PriorityHigh).
 		WithPayload(payload)
-	
+
 	a.GetMessageBus().Send(msg)
 }
 

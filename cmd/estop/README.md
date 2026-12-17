@@ -86,12 +86,21 @@ makes the comparison live.
 
 ## Hardware checkout — NOT YET RUN
 
-Blocked on two things:
+**The solenoids vent when they lose power** (confirmed by the owner,
+2026-12-17). So process death, a kernel stall, a released GPIO line and a power
+cut all end the same way: the chambers vent. This binary does not have to
+survive to keep the machine safe, which is the right place for that guarantee
+to live. No hardware interlock is needed.
 
-1. **The solenoid failsafe wiring is unknown.** When a solenoid loses power, or
-   this process dies and libgpiod releases the lines, does each chamber vent or
-   hold vacuum? Until that is answered there is no defined pass criterion for
-   "kill the process".
+Blocked on:
+
+1. **Drive polarity is unverified.** If the valves vent when de-energised, the
+   vent valves are open when unpowered — yet this code drives SOL2/SOL3/SOL5
+   High to open them, copying the C++ exactly. That is correct only if High
+   energises the solenoid. If the driver stage is active-low, every level in
+   the vent sequence is backwards and the emergency stop would **seal the
+   chambers at pressure**. Nothing in the C++ tree, its docs, or the PCB notes
+   records which it is. Measure before trusting this.
 2. **The C++ e-stop must be disabled in the same deploy.**
 
 When unblocked, measure and record here:
@@ -100,8 +109,11 @@ When unblocked, measure and record here:
 - [ ] Latch holds; a second press changes nothing.
 - [ ] Reset refused while held; accepted once released.
 - [ ] Pressure past the trip with the button untouched: it trips.
-- [ ] `kill -9`: record what the solenoids actually do. **This is the
-      measurement that answers whether a hardware interlock is required.**
+- [ ] **Polarity, first and before anything else:** `kill -9` the process and
+      watch the valves — they should vent. Then drive one vent line High and
+      watch again. If venting happens when the line is Low rather than High,
+      the sequence in `hardware/actuator/actuator.go` is inverted and must be
+      fixed before this binary is trusted with anything.
 - [ ] Button-press to pins-settled latency. Budget is 25 ms. Record the number.
 - [ ] SPI: confirm real MCP3008 readings track a reference gauge. The ioctl
       numbers and struct layout are unit-tested but have never driven real

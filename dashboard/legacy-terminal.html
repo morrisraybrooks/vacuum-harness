@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VACUUM HARNESS — AGENT DASHBOARD</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap');
+
+  :root{
+    --bg:#080c0a; --panel:#0d1410; --panel2:#111b15;
+    --border:#1a2e1f; --phosphor:#39ff6a; --amber:#ffb300;
+    --text:#9fe3b1; --muted:#4e7a5c; --danger:#ff4444;
+    --scan:rgba(0,0,0,.18);
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:'Share Tech Mono',monospace;
+    font-size:22px; line-height:1.5; min-height:100vh; padding-bottom:60px;
+  }
+  body::before{content:'';position:fixed;inset:0;z-index:1000;pointer-events:none;
+    background:repeating-linear-gradient(to bottom,transparent 0 2px,var(--scan) 2px 4px)}
+
+  header{border-bottom:2px solid var(--border);padding:28px 32px 22px;
+    background:linear-gradient(180deg,#0d1812,transparent)}
+  h1{font-family:'Orbitron',sans-serif;font-size:46px;font-weight:900;
+    color:var(--phosphor);text-shadow:0 0 18px rgba(57,255,106,.5);letter-spacing:2px}
+  .sub{font-size:22px;color:var(--muted);margin-top:8px}
+
+  .bar{display:flex;flex-wrap:wrap;gap:18px;padding:26px 32px}
+  .stat{flex:1 1 240px;background:var(--panel);border:2px solid var(--border);
+    border-radius:12px;padding:20px 24px}
+  .stat .k{font-size:19px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .stat .v{font-size:40px;font-weight:700;color:var(--phosphor);
+    text-shadow:0 0 14px rgba(57,255,106,.35);margin-top:6px;word-break:break-word}
+  .stat.warn .v{color:var(--amber);text-shadow:0 0 14px rgba(255,179,0,.35)}
+  .stat.bad  .v{color:var(--danger);text-shadow:0 0 14px rgba(255,68,68,.4)}
+
+  h2{font-family:'Orbitron',sans-serif;font-size:30px;color:var(--amber);
+    padding:18px 32px 10px;letter-spacing:1px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
+    gap:20px;padding:8px 32px}
+  .agent{background:var(--panel);border:2px solid var(--border);border-left:10px solid var(--muted);
+    border-radius:12px;padding:22px 26px}
+  .agent.run{border-left-color:var(--phosphor);box-shadow:0 0 22px rgba(57,255,106,.10)}
+  .agent.stop{border-left-color:var(--danger)}
+  .agent .nm{font-family:'Orbitron',sans-serif;font-size:27px;font-weight:700;color:#d6ffe3}
+  .agent .id{font-size:18px;color:var(--muted);margin-top:4px}
+  .agent .ds{font-size:20px;margin-top:14px;color:var(--text)}
+  .pill{display:inline-block;margin-top:16px;padding:7px 18px;border-radius:999px;
+    font-size:20px;font-weight:700;letter-spacing:1px;
+    background:rgba(57,255,106,.12);color:var(--phosphor);border:2px solid var(--phosphor)}
+  .pill.stop{background:rgba(255,68,68,.12);color:var(--danger);border-color:var(--danger)}
+
+  footer{padding:26px 32px;color:var(--muted);font-size:19px}
+  .dot{display:inline-block;width:14px;height:14px;border-radius:50%;
+    background:var(--phosphor);box-shadow:0 0 12px var(--phosphor);margin-right:10px;
+    animation:p 2s infinite}
+  .dot.bad{background:var(--danger);box-shadow:0 0 12px var(--danger)}
+  @keyframes p{0%,100%{opacity:1}50%{opacity:.25}}
+  .err{margin:20px 32px;padding:20px 24px;border:2px solid var(--danger);
+    border-radius:12px;color:var(--danger);font-size:22px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>VACUUM HARNESS</h1>
+  <div class="sub"><span class="dot" id="dot"></span><span id="conn">connecting…</span></div>
+</header>
+
+<div class="err" id="err"></div>
+
+<div class="bar">
+  <div class="stat"><div class="k">Health</div><div class="v" id="health">—</div></div>
+  <div class="stat"><div class="k">Agents Running</div><div class="v" id="running">—</div></div>
+  <div class="stat"><div class="k">Uptime</div><div class="v" id="uptime">—</div></div>
+  <div class="stat"><div class="k">Environment</div><div class="v" id="env">—</div></div>
+  <div class="stat"><div class="k">Version</div><div class="v" id="ver">—</div></div>
+</div>
+
+<h2>AGENTS</h2>
+<div class="grid" id="grid"></div>
+
+<footer>Polling <span id="api"></span> every 2s · last update <span id="ts">—</span></footer>
+
+<script>
+// The Go harness API always lives on :8080. This page is usually served from a
+// different port (or file://), so only reuse location.origin when we ARE on 8080.
+const API = (location.protocol.startsWith('http') && location.port === '8080')
+  ? location.origin
+  : 'http://' + (location.hostname || '127.0.0.1') + ':8080';
+document.getElementById('api').textContent = API + '/api/v1';
+
+const $ = id => document.getElementById(id);
+
+async function get(p){
+  const r = await fetch(API + '/api/v1' + p, {cache:'no-store'});
+  if(!r.ok) throw new Error(p + ' → HTTP ' + r.status);
+  return r.json();
+}
+
+function uptimeShort(u){
+  if(!u) return '—';
+  const m = u.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/);
+  if(!m) return u;
+  const h = +(m[1]||0), mi = +(m[2]||0), s = Math.floor(+(m[3]||0));
+  if(h) return h+'h '+mi+'m';
+  if(mi) return mi+'m '+s+'s';
+  return s+'s';
+}
+
+function ok(on){
+  $('dot').className = 'dot' + (on ? '' : ' bad');
+  $('conn').textContent = on ? 'connected — live' : 'disconnected';
+  $('err').style.display = on ? 'none' : 'block';
+}
+
+async function tick(){
+  try{
+    const [h, info, ag] = await Promise.all([get('/health'), get('/info'), get('/agents')]);
+
+    $('health').textContent = (h.status||'—').toUpperCase();
+    $('health').parentElement.className = 'stat' + (h.status === 'healthy' ? '' : ' bad');
+    $('uptime').textContent = uptimeShort(h.uptime);
+    $('env').textContent = (info.environment||'—').toUpperCase();
+    $('ver').textContent = info.version || '—';
+
+    const list = ag.agents || [];
+    const run = list.filter(a => (a.state||'').toUpperCase() === 'RUNNING').length;
+    $('running').textContent = run + ' / ' + list.length;
+    $('running').parentElement.className = 'stat' + (run === list.length && list.length ? '' : ' warn');
+
+    $('grid').innerHTML = list.map(a => {
+      const r = (a.state||'').toUpperCase() === 'RUNNING';
+      return `<div class="agent ${r?'run':'stop'}">
+        <div class="nm">${esc(a.name)}</div>
+        <div class="id">${esc(a.id)} · priority ${esc(a.priority)}</div>
+        <div class="ds">${esc(a.description)}</div>
+        <div class="pill ${r?'':'stop'}">${esc(a.state)}</div>
+      </div>`;
+    }).join('') || '<div class="ds">No agents reported.</div>';
+
+    $('ts').textContent = new Date().toLocaleTimeString();
+    ok(true);
+  }catch(e){
+    ok(false);
+    $('err').textContent = 'Cannot reach the harness API at ' + API + ' — ' + e.message
+      + '. Is the server running on port 8080?';
+  }
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

@@ -147,16 +147,21 @@ function setBusy(b){
 }
 function showErr(m){ $('#err').textContent = m||''; }
 
-function renderStatus(plan, watch, game, progress){
+function renderStatus(plan, watch, game, progress, planning){
   const box = $('#status');
   box.style.display='block';
   let html='';
+  if(planning){
+    html += '<div class="plan" style="border-color:#b06cff;color:#e3ccff">'+
+      '📝 <b>Planning</b> — the machine is setting up the session with you. '+
+      'Tell it what you want, then say <b>start</b> when you\'re ready.</div>';
+  }
   if(game && game.key && game.key!=='free'){
     html += '<div class="gamebanner">🎮 <b>'+esc(game.title)+'</b> — '+esc(game.objective||'')+
       '<br><span style="font-size:15px;color:#8affc0">Win: '+esc(game.win||'')+
       ' · Lose: '+esc(game.lose||'')+'</span></div>';
   }
-  if(progress && game && game.key && game.key!=='free'){
+  if(!planning && progress && game && game.key && game.key!=='free'){
     let sb='';
     if(progress.target_edges>0){ sb = '🎯 Edges '+progress.edges+' / '+progress.target_edges; }
     else if(progress.target_sec>0){ sb = '⏱ '+progress.elapsed_sec+' / '+progress.target_sec+'s'; }
@@ -203,7 +208,7 @@ $('#start').onclick = async () => {
     const label = (j.game && j.game.key!=='free' ? '🎮 '+j.game.title : '🎯 '+goal);
     addTurn({role:'user', text:label});
     addTurn(j.turn);
-    renderStatus(j.plan, j.watch, j.game, j.progress);
+    renderStatus(j.plan, j.watch, j.game, j.progress, j.planning);
     $('#games').style.display='none';
     $('#goalbar').style.display='none';
     $('#sendbar').style.display='flex';
@@ -219,7 +224,7 @@ $('#send').onclick = async () => {
   try {
     const j = await post('/api/chat/send',{session_id:sid, text});
     addTurn(j.turn);
-    renderStatus(j.plan, j.watch, j.game, j.progress);
+    renderStatus(j.plan, j.watch, j.game, j.progress, j.planning);
     if(j.done){ endUI(); }
   } catch(e){ showErr(e.message); }
   setBusy(false); if(!$('#msg').disabled) $('#msg').focus();

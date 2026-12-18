@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -53,6 +54,10 @@ type Session struct {
 	lastWatch      Watch
 	turnsSincePlan int
 
+	// planning is true during the opening planning stage, when the Planner
+	// talks WITH the user to agree the arc before the Operator runs anything.
+	planning bool
+
 	// Game scoreboard.
 	startedAt time.Time
 	edges     int
@@ -87,8 +92,17 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 		planner:    NewPlanner(client),
 		monitor:    NewMonitor(client),
 		needReplan: true, // force a plan on the first turn
+		planning:   true, // open in the interactive planning stage
 		startedAt:  time.Now(),
 	}
+}
+
+// Planning reports whether the session is still in the interactive planning
+// stage (the Planner negotiating the arc with the user).
+func (s *Session) Planning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.planning
 }
 
 // Progress returns the live game scoreboard.
@@ -158,7 +172,61 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	copy(history, s.history)
 	needReplan := s.needReplan
 	prevPlan := s.plan
+	planning := s.planning
 	s.mu.Unlock()
+
+	// launchLine carries the Planner's final line into the Operator's opening
+	// turn when the planning stage just ended this call.
+	var launchLine string
+
+	// PLANNING STAGE: the Planner talks WITH the user to agree the arc before
+	// anything runs. It stays in this stage until the user says to begin (or
+	// stops). No hardware acts here.
+	if planning {
+		pt, err := s.planner.Converse(ctx, s.Goal, s.Game, s.persona, history, userText)
+		if err != nil {
+			if errors.Is(err, errStopped) {
+				turn := Turn{Role: "machine", Text: pt.Say, At: time.Now()}
+				s.mu.Lock()
+				s.history = append(s.history, turn)
+				s.done = true
+				s.mu.Unlock()
+				return turn, nil
+			}
+			return Turn{}, fmt.Errorf("planner: %w", err)
+		}
+		// Clamp the proposed plan to a game ceiling.
+		if s.Game.IntensityCeiling > 0 && pt.Plan.TargetIntensity > s.Game.IntensityCeiling {
+			pt.Plan.TargetIntensity = s.Game.IntensityCeiling
+		}
+		s.mu.Lock()
+		if pt.Plan.Phase != "" {
+			s.plan = pt.Plan
+		}
+		if pt.Ready {
+			// Plan agreed: leave the planning stage, lock the plan, and let
+			// the Operator take the first run turn below.
+			s.planning = false
+			s.needReplan = false
+			s.turnsSincePlan = 0
+			s.startedAt = time.Now()
+		}
+		s.mu.Unlock()
+
+		if !pt.Ready {
+			// Still planning: return the Planner's line and wait for the user.
+			intro := Turn{Role: "machine", Text: strings.TrimSpace(pt.Say), At: time.Now()}
+			s.mu.Lock()
+			s.history = append(s.history, intro)
+			s.mu.Unlock()
+			return intro, nil
+		}
+		// Ready: carry the Planner's launch line into the Operator's opening
+		// turn below, and run that turn now in the same call.
+		launchLine = strings.TrimSpace(pt.Say)
+		needReplan = false
+		userText = ""
+	}
 
 	// PLANNER agent: set or refresh the arc when needed.
 	if needReplan {
@@ -178,6 +246,9 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	}
 
 	var sayParts []string
+	if launchLine != "" {
+		sayParts = append(sayParts, launchLine)
+	}
 	var allResults []Result
 	var events []string
 	ended := false

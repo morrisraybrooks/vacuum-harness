@@ -84,6 +84,78 @@ Move the session forward sensibly from where it is. Raise target_intensity gradu
 	return plan, nil
 }
 
+// PlanTalk is the Planner's conversational output during the planning phase:
+// what it says to the user, the plan it is proposing, and whether the user has
+// agreed to begin.
+type PlanTalk struct {
+	Say   string `json:"say"`
+	Plan  Plan   `json:"plan"`
+	Ready bool   `json:"ready"`
+}
+
+// Converse runs the Planner as the voice of the planning phase. It talks WITH
+// the user in character — proposing an arc, asking what they want, refining —
+// and sets Ready true once the user agrees to begin. No hardware acts yet.
+func (p *Planner) Converse(ctx context.Context, goal string, game Game, persona string, history []Turn, userText string) (PlanTalk, error) {
+	if isStop(userText) {
+		return PlanTalk{Say: "Alright — we'll stop here.", Ready: false}, errStopped
+	}
+
+	gameLine := ""
+	ceiling := 1.0
+	if game.Objective != "" && game.Key != "free" {
+		ceiling = game.IntensityCeiling
+		gameLine = fmt.Sprintf("\nThis is the game %q. Objective: %s Rules: %s. Never propose intensity above %.2f. Win: %s Lose: %s",
+			game.Title, game.Objective, strings.Join(game.Rules, "; "), game.IntensityCeiling, game.Win, game.Lose)
+	}
+
+	sys := fmt.Sprintf(`%s
+
+You are in the PLANNING STAGE. You are the voice right now — talk WITH the user, in character, to agree on how this session will go before anything starts. Nothing physical happens yet.
+
+The user's goal: %s%s
+
+Your job this stage:
+- Propose an arc in your own voice and ask the user what they want: how intense, how fast, how long, what they are in the mood for, any limits or safeword.
+- React to their answers and refine. Keep it short and hot — this is foreplay, not a form.
+- When the user clearly signals they are ready to begin (e.g. "go", "start", "I'm ready", "do it", "yes"), set "ready": true and give a final launching line.
+- Keep every proposed intensity at or below %.2f.
+
+Reply with ONE JSON object and nothing else:
+{"say":"<what you say to the user, in character>","plan":{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator"},"ready":<true|false>}
+
+No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLine, ceiling, ceiling)
+
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
+	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "Conversation so far:\n" + transcript(history, 10)})
+	if strings.TrimSpace(userText) != "" {
+		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "The user just said: " + userText})
+	}
+
+	raw, err := p.llm.Complete(ctx, llm.Request{Messages: msgs})
+	if err != nil {
+		return PlanTalk{}, err
+	}
+	var pt PlanTalk
+	if obj := extractJSONObject(raw); obj != "" {
+		_ = json.Unmarshal([]byte(obj), &pt)
+	}
+	if strings.TrimSpace(pt.Say) == "" {
+		// Salvage: show whatever the model said rather than going silent.
+		pt.Say = strings.TrimSpace(raw)
+	}
+	if pt.Plan.TargetIntensity > ceiling {
+		pt.Plan.TargetIntensity = ceiling
+	}
+	if pt.Plan.TargetIntensity < 0 {
+		pt.Plan.TargetIntensity = 0
+	}
+	return pt, nil
+}
+
+// errStopped signals the user asked to stop during planning.
+var errStopped = fmt.Errorf("stopped by user")
+
 // Monitor is the oversight agent. It reviews the latest turn and decides how
 // the session should proceed. It is where a real sensor feed will plug in.
 type Monitor struct{ llm *llm.Client }

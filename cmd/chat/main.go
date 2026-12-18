@@ -126,6 +126,7 @@ func handleNew(mgr *harness.Manager) http.HandlerFunc {
 			"watch":      s.LastWatch(),
 			"game":       s.Game,
 			"progress":   s.Progress(),
+			"planning":   s.Planning(),
 			"done":       s.Done(),
 		})
 	}
@@ -159,6 +160,7 @@ func handleSend(mgr *harness.Manager) http.HandlerFunc {
 			"watch":    s.LastWatch(),
 			"game":     s.Game,
 			"progress": s.Progress(),
+			"planning": s.Planning(),
 			"done":     s.Done(),
 		})
 	}

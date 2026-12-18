@@ -5,3 +5,12 @@
 
 # Build output
 bin/
+
+# Secrets / local env (never commit API keys)
+.env
+.env.*
+*.env
+secrets.yaml
+
+# stray dev binary
+/chat

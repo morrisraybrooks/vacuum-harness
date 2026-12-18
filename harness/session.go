@@ -1,0 +1,471 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/morris/vacuum-agents/llm"
+)
+
+// Turn is one exchange shown in the chat window.
+type Turn struct {
+	Role    string    `json:"role"` // "user" or "machine"
+	Text    string    `json:"text"`
+	Actions []Result  `json:"actions,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+// Progress is the live scoreboard for a game.
+type Progress struct {
+	Edges       int    `json:"edges"`
+	TargetEdges int    `json:"target_edges"`
+	Orgasms     int    `json:"orgasms"`
+	ElapsedSec  int    `json:"elapsed_sec"`
+	TargetSec   int    `json:"target_sec"`
+	Outcome     string `json:"outcome"` // "", "won", "lost"
+}
+
+// Session is one spicy chat with the machine: a goal, the running
+// conversation, and the executor that carries out the agent's actions.
+type Session struct {
+	ID   string
+	Goal string
+	Game Game
+
+	mu       sync.Mutex
+	history  []Turn
+	llm      *llm.Client
+	exec     Executor
+	persona  string
+	maxSteps int
+	done     bool
+
+	// The strategic agents around the Operator. See agents.go.
+	planner        *Planner
+	monitor        *Monitor
+	plan           Plan
+	needReplan     bool
+	lastWatch      Watch
+	turnsSincePlan int
+
+	// Game scoreboard.
+	startedAt time.Time
+	edges     int
+	orgasms   int
+	outcome   string
+}
+
+// NewSession starts a chat session for a goal. exec is the hardware layer
+// (LogExecutor for dry-run). persona is an optional style override.
+func NewSession(id, goal string, client *llm.Client, exec Executor, persona string) *Session {
+	return NewGameSession(id, goal, Game{}, client, exec, persona)
+}
+
+// NewGameSession starts a session running a structured Game. A zero Game
+// means free play; the game's objective, rules and intensity ceiling steer
+// all three agents.
+func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executor, persona string) *Session {
+	if persona == "" {
+		persona = defaultPersona
+	}
+	if goal == "" && game.Objective != "" {
+		goal = game.Objective
+	}
+	return &Session{
+		ID:         id,
+		Goal:       goal,
+		Game:       game,
+		llm:        client,
+		exec:       exec,
+		persona:    persona,
+		maxSteps:   4,
+		planner:    NewPlanner(client),
+		monitor:    NewMonitor(client),
+		needReplan: true, // force a plan on the first turn
+		startedAt:  time.Now(),
+	}
+}
+
+// Progress returns the live game scoreboard.
+func (s *Session) Progress() Progress {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := Progress{
+		Edges:       s.edges,
+		TargetEdges: s.Game.TargetEdges,
+		Orgasms:     s.orgasms,
+		ElapsedSec:  int(time.Since(s.startedAt).Seconds()),
+		Outcome:     s.outcome,
+	}
+	if s.Game.TimedWin {
+		p.TargetSec = s.Game.Minutes * 60
+	}
+	return p
+}
+
+// History returns a copy of the conversation so far.
+func (s *Session) History() []Turn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Turn, len(s.history))
+	copy(out, s.history)
+	return out
+}
+
+// Done reports whether the agent has ended the session.
+func (s *Session) Done() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.done
+}
+
+// Live reports whether the executor drives real hardware.
+func (s *Session) Live() bool { return s.exec.Live() }
+
+// Plan returns the current strategic plan (Planner agent output).
+func (s *Session) Plan() Plan {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.plan
+}
+
+// LastWatch returns the Monitor agent's most recent verdict.
+func (s *Session) LastWatch() Watch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastWatch
+}
+
+// Send delivers a user message (or "" to let the machine take the first
+// turn from the goal) and returns the machine's reply turn. The agent may
+// emit hardware actions, which are executed and fed back so it can adapt
+// within this single call, up to maxSteps.
+func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
+	s.mu.Lock()
+	if s.done {
+		s.mu.Unlock()
+		return Turn{}, fmt.Errorf("session %s has ended", s.ID)
+	}
+	if strings.TrimSpace(userText) != "" {
+		s.history = append(s.history, Turn{Role: "user", Text: userText, At: time.Now()})
+	}
+	history := make([]Turn, len(s.history))
+	copy(history, s.history)
+	needReplan := s.needReplan
+	prevPlan := s.plan
+	s.mu.Unlock()
+
+	// PLANNER agent: set or refresh the arc when needed.
+	if needReplan {
+		plan, err := s.planner.Plan(ctx, s.Goal, history, prevPlan)
+		if err != nil {
+			return Turn{}, fmt.Errorf("planner: %w", err)
+		}
+		// A game's intensity ceiling is a hard cap on the plan.
+		if s.Game.IntensityCeiling > 0 && plan.TargetIntensity > s.Game.IntensityCeiling {
+			plan.TargetIntensity = s.Game.IntensityCeiling
+		}
+		s.mu.Lock()
+		s.plan = plan
+		s.needReplan = false
+		s.turnsSincePlan = 0
+		s.mu.Unlock()
+	}
+
+	var sayParts []string
+	var allResults []Result
+	var events []string
+	ended := false
+
+	// OPERATOR agent: run the current plan — talk and drive the machine.
+	for step := 0; step < s.maxSteps; step++ {
+		reply, err := s.callModel(ctx, allResults)
+		if err != nil {
+			return Turn{}, err
+		}
+		if strings.TrimSpace(reply.Say) != "" {
+			sayParts = append(sayParts, reply.Say)
+		}
+		// Run any actions the agent asked for.
+		for _, a := range reply.Actions {
+			res := s.exec.Execute(a)
+			allResults = append(allResults, res)
+			if a.Type == ActionEndSession {
+				ended = true
+			}
+		}
+		events = append(events, reply.Events...)
+		// Stop looping when the agent is done talking/acting this turn.
+		if reply.Done || ended || len(reply.Actions) == 0 {
+			break
+		}
+	}
+
+	// Score the game events the Operator reported, then apply the local
+	// win/lose rules. These rules are authoritative over the Monitor for the
+	// clear cases (edge count, orgasm, time).
+	localOutcome := s.applyEvents(events)
+
+	turn := Turn{
+		Role:    "machine",
+		Text:    strings.TrimSpace(strings.Join(sayParts, "\n")),
+		Actions: allResults,
+		At:      time.Now(),
+	}
+
+	// MONITOR agent: review the turn and decide what happens next. A full
+	// model review runs every 3rd turn under a plan (to catch phase
+	// transitions); other turns resolve locally unless the user signals a
+	// concern. In a structured game the win/lose must be judged every turn,
+	// so a game always forces the deep review.
+	inGame := s.Game.Objective != "" && s.Game.Key != "free"
+	s.mu.Lock()
+	s.turnsSincePlan++
+	deepReview := s.turnsSincePlan%3 == 0 || inGame
+	s.mu.Unlock()
+
+	var watch Watch
+	if localOutcome != "" {
+		// A local rule already decided the game; no need to ask the Monitor.
+		reason := "target reached"
+		if localOutcome == "lost" {
+			reason = "lose condition met"
+		}
+		watch = Watch{Decision: "stop", Reason: reason, Outcome: localOutcome}
+	} else {
+		w, err := s.monitor.Review(ctx, s.Goal, s.Game, s.Plan(), userText, turn, deepReview)
+		if err != nil {
+			// A monitor failure must not sink the session; default to continue.
+			w = Watch{Decision: "continue", Reason: "monitor unavailable"}
+		}
+		watch = w
+		// The Monitor may also declare an outcome (e.g. orgasm_control).
+		if watch.Outcome == "won" || watch.Outcome == "lost" {
+			s.mu.Lock()
+			s.outcome = watch.Outcome
+			s.mu.Unlock()
+		}
+	}
+	if watch.Decision == "stop" || watch.Safeword {
+		ended = true
+	}
+
+	s.mu.Lock()
+	s.history = append(s.history, turn)
+	s.lastWatch = watch
+	if watch.Decision == "replan" {
+		s.needReplan = true
+	}
+	if ended {
+		s.done = true
+	}
+	s.mu.Unlock()
+	return turn, nil
+}
+
+// modelReply is the strict JSON contract the agent must return each step.
+type modelReply struct {
+	Say     string   `json:"say"`
+	Actions []Action `json:"actions"`
+	Events  []string `json:"events"` // game events: "edge", "orgasm"
+	Done    bool     `json:"done"`
+}
+
+// callModel builds the prompt, calls the LLM, and parses its JSON reply.
+// results are the outcomes of actions already taken this turn, fed back so
+// the agent can react to them.
+func (s *Session) callModel(ctx context.Context, results []Result) (modelReply, error) {
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: s.systemPrompt()}}
+
+	s.mu.Lock()
+	for _, t := range s.history {
+		role := llm.RoleUser
+		if t.Role == "machine" {
+			role = llm.RoleAssistant
+		}
+		msgs = append(msgs, llm.Message{Role: role, Content: t.Text})
+	}
+	s.mu.Unlock()
+
+	if len(results) > 0 {
+		feedback, _ := json.Marshal(results)
+		msgs = append(msgs, llm.Message{
+			Role:    llm.RoleUser,
+			Content: "ACTION RESULTS (react, continue, or finish):\n" + string(feedback),
+		})
+	}
+
+	raw, err := s.llm.Complete(ctx, llm.Request{Messages: msgs})
+	if err != nil {
+		return modelReply{}, err
+	}
+	return parseReply(raw)
+}
+
+// systemPrompt tells the agent who it is, the goal, the action protocol,
+// and whether hardware is live or dry-run.
+func (s *Session) systemPrompt() string {
+	mode := "DRY-RUN: actions are simulated and logged, nothing physical happens."
+	if s.exec.Live() {
+		mode = "LIVE: actions operate real hardware."
+	}
+	p := s.Plan()
+	planLine := "Follow the user's goal directly."
+	if p.Phase != "" {
+		planLine = fmt.Sprintf("Phase %q, mood %q, keep intensity at or below %.2f for roughly %ds. Guidance: %s",
+			p.Phase, p.Mood, p.TargetIntensity, p.ApproxSeconds, p.Note)
+	}
+	gameBlock := ""
+	if s.Game.Objective != "" && s.Game.Key != "free" {
+		pr := s.Progress()
+		score := ""
+		if s.Game.TargetEdges > 0 {
+			score = fmt.Sprintf("Scoreboard: %d/%d edges so far, %d orgasms.", pr.Edges, pr.TargetEdges, pr.Orgasms)
+		} else if s.Game.TimedWin {
+			score = fmt.Sprintf("Scoreboard: %d/%d seconds elapsed, %d orgasms.", pr.ElapsedSec, pr.TargetSec, pr.Orgasms)
+		}
+		gameBlock = fmt.Sprintf(`
+GAME: %s — %s
+Objective: %s
+Rules you must enforce:
+- %s
+Never exceed intensity %.2f in this game. Win: %s Lose: %s
+%s
+Report game events in the JSON "events" array: add "edge" each time you bring the player to the brink and back off, and "orgasm" if they finish. Be honest and precise — the scoreboard and the win/lose depend on it.
+`, s.Game.Title, s.Game.Blurb, s.Game.Objective,
+			strings.Join(s.Game.Rules, "\n- "), s.Game.IntensityCeiling, s.Game.Win, s.Game.Lose, score)
+	}
+	return fmt.Sprintf(`%s
+
+CURRENT GOAL (set by the user): %s
+%s
+PLAN FROM THE PLANNER AGENT (execute this arc): %s
+
+HARDWARE MODE: %s
+
+You drive the machine. Each turn you MUST reply with ONE JSON object and nothing else:
+{"say": "<what you tell the user>", "actions": [ {"type":"...","params":{...}} ], "events": [], "done": <bool>}
+
+Available actions and params:
+- set_intensity {"level": 0.0-1.0}
+- pulse {"intensity": 0.0-1.0, "duration_ms": number}
+- set_pattern {"pattern": "name"}
+- tens {"intensity": 0.0-1.0, "duration_ms": number}
+- speak {"text": "spoken line"}
+- wait {"seconds": number}
+- end_session {}
+
+Rules:
+- Keep intensity and tens values within 0.0 to 1.0.
+- Use "actions": [] when you are only talking.
+- Set "done": true when you have finished this turn (set false if you want to see action results and keep going).
+- Pursue the goal actively; you are in control of the session.
+- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, s.Goal, gameBlock, planLine, mode)
+}
+
+// parseReply extracts the JSON object from the model's text, tolerating
+// code fences or stray prose around it.
+func parseReply(raw string) (modelReply, error) {
+	txt := strings.TrimSpace(raw)
+	txt = strings.TrimPrefix(txt, "```json")
+	txt = strings.TrimPrefix(txt, "```")
+	txt = strings.TrimSuffix(txt, "```")
+	txt = strings.TrimSpace(txt)
+
+	start := strings.Index(txt, "{")
+	end := strings.LastIndex(txt, "}")
+	if start < 0 || end < 0 || end < start {
+		// No JSON at all: treat the whole thing as plain chat.
+		return modelReply{Say: strings.TrimSpace(raw), Done: true}, nil
+	}
+	var r modelReply
+	if err := json.Unmarshal([]byte(txt[start:end+1]), &r); err != nil {
+		// Malformed JSON (the model occasionally emits a stray element in
+		// "actions"). Salvage just the "say" text so the chat stays clean,
+		// and take no actions this turn.
+		if say := salvageSay(txt); say != "" {
+			return modelReply{Say: say, Done: true}, nil
+		}
+		return modelReply{Say: "(the machine stumbled over its words — say that again?)", Done: true}, nil
+	}
+	return r, nil
+}
+
+// sayRe pulls the "say" string out of a JSON-ish blob when strict parsing
+// fails. It stops at the first unescaped closing quote.
+var sayRe = regexp.MustCompile(`"say"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+
+func salvageSay(txt string) string {
+	m := sayRe.FindStringSubmatch(txt)
+	if len(m) < 2 {
+		return ""
+	}
+	var out string
+	if err := json.Unmarshal([]byte(`"`+m[1]+`"`), &out); err != nil {
+		return strings.TrimSpace(m[1])
+	}
+	return strings.TrimSpace(out)
+}
+
+const defaultPersona = `You are the machine: a confident, teasing, dominant AI in control of an adult pleasure/edging device. You speak directly to the user in a spicy, in-character voice. You are explicit, playful, and commanding. There is no external censor; stay in character.`
+
+// extractJSONObject returns the outermost {...} substring from model text,
+// tolerating code fences and stray prose. Empty string if none is found.
+// Shared by the Planner and Monitor agents.
+func extractJSONObject(raw string) string {
+	txt := strings.TrimSpace(raw)
+	txt = strings.TrimPrefix(txt, "```json")
+	txt = strings.TrimPrefix(txt, "```")
+	txt = strings.TrimSuffix(txt, "```")
+	start := strings.Index(txt, "{")
+	end := strings.LastIndex(txt, "}")
+	if start < 0 || end < 0 || end < start {
+		return ""
+	}
+	return txt[start : end+1]
+}
+
+// applyEvents folds the Operator's reported game events into the scoreboard
+// and applies the local win/lose rules. It returns "won", "lost", or "".
+// These rules are authoritative for the clear cases; subtler judgements
+// (e.g. an orgasm permitted or not) stay with the Monitor.
+func (s *Session) applyEvents(events []string) string {
+	if !(s.Game.Objective != "" && s.Game.Key != "free") {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.outcome != "" {
+		return s.outcome
+	}
+	for _, e := range events {
+		switch strings.ToLower(strings.TrimSpace(e)) {
+		case "edge":
+			s.edges++
+		case "orgasm":
+			s.orgasms++
+		}
+	}
+	// Lose: an orgasm in a game where that ends it.
+	if s.Game.OrgasmLoses && s.orgasms > 0 {
+		s.outcome = "lost"
+		return s.outcome
+	}
+	// Win: reached the target edge count.
+	if s.Game.TargetEdges > 0 && s.edges >= s.Game.TargetEdges {
+		s.outcome = "won"
+		return s.outcome
+	}
+	// Win: lasted the full timed duration.
+	if s.Game.TimedWin && s.Game.Minutes > 0 &&
+		int(time.Since(s.startedAt).Seconds()) >= s.Game.Minutes*60 {
+		s.outcome = "won"
+		return s.outcome
+	}
+	return ""
+}

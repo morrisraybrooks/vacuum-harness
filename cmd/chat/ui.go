@@ -110,7 +110,7 @@ async function loadGames(){
       const el = document.createElement('div');
       el.className = 'game'; el.dataset.key = g.key;
       let cap = (g.key==='free') ? 'open play' :
-        ('cap '+(g.intensity_ceiling).toFixed(2)+(g.minutes? ' · ~'+g.minutes+' min':''));
+        ('cap '+((g && g.intensity_ceiling) || 0).toFixed(2)+(g.minutes? ' · ~'+g.minutes+' min':''));
       el.innerHTML = '<div class="gt">'+esc(g.title)+'</div>'+
         '<div class="gb">'+esc(g.blurb)+'</div><div class="gc">'+esc(cap)+'</div>';
       el.onclick = () => {
@@ -172,7 +172,7 @@ function renderStatus(plan, watch, game, progress, planning){
   if(watch && watch.outcome==='lost'){ html += '<div class="outcome lost">💥 YOU LOST</div>'; }
   if(plan && plan.phase){
     html += '<div class="plan">🧭 <b>Planner</b> — phase <b>'+esc(plan.phase)+
-      '</b>, intensity ≤ <b>'+(plan.target_intensity??0).toFixed(2)+
+      '</b>, intensity ≤ <b>'+((plan && plan.target_intensity) || 0).toFixed(2)+
       '</b>, ~'+(plan.approx_seconds||0)+'s · '+esc(plan.mood||'')+
       (plan.note? ' — '+esc(plan.note):'')+'</div>';
   }

@@ -169,3 +169,34 @@ func TestPulseLeavesDutyZeroedWhenAVentIntervened(t *testing.T) {
 		t.Fatalf("duty = %v after a vent intervened, want 0 actively driven", p.Duty())
 	}
 }
+
+// TestCloseVentsBeforeReleasing pins what Close's doc comment promises. It
+// released the actuator lines first, handing back the enable pin while it
+// could still be High with duty standing.
+func TestCloseVentsBeforeReleasing(t *testing.T) {
+	c, p := gpio.NewFakeChip(), gpio.NewFakePWM()
+	m, err := machine.OpenWith(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetIntensity(0.8); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if c.State(actuator.PinPumpEnable) != gpio.Low {
+		t.Error("enable still High after Close — the pump was left energized")
+	}
+	if p.Duty() != 0 {
+		t.Errorf("duty = %v after Close, want 0", p.Duty())
+	}
+	if !p.Closed() {
+		t.Error("PWM channel not closed by Close")
+	}
+	// The actuator's lines must actually be released, or a second machine on
+	// the same chip could never be opened.
+	if _, err := actuator.New(c); err != nil {
+		t.Errorf("lines not released by Close: a second actuator.New failed: %v", err)
+	}
+}

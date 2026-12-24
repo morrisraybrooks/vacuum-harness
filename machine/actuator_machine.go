@@ -26,14 +26,21 @@ import (
 // Compile-time check that ActuatorMachine satisfies the seam.
 var _ harness.Machine = (*ActuatorMachine)(nil)
 
+// pulseRestoreHook is a test seam fired between Pulse's vent-generation check
+// and its restore write. It is nil in production and exists because that gap
+// has no other observable edge.
+var pulseRestoreHook func()
+
 // ActuatorMachine drives the real controller over GPIO and hardware PWM.
 type ActuatorMachine struct {
 	chip gpio.Chip
 	act  *actuator.Actuator
 	pump gpio.PWMLine
 
-	// mu guards ventGen only. It is never held across a sleep or a hardware
-	// write, so SafeState can always proceed while a Pulse is sleeping.
+	// mu guards ventGen. It is never held across the sleep in Pulse, so
+	// SafeState can always proceed while a pulse is sleeping; it IS held
+	// across Pulse's generation check and restore write, which must be one
+	// atomic step (see Pulse).
 	mu sync.Mutex
 	// ventGen counts vents. Pulse samples it before sleeping and again
 	// afterwards: if it moved, a vent happened and the pre-pulse duty must
@@ -50,6 +57,20 @@ func Open(chipPath string) (*ActuatorMachine, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Prove the GPIO lines are ours BEFORE touching the PWM channel. sysfs
+	// enforces no exclusivity, so opening the channel first would reconfigure
+	// a channel cmd/estop owns — and only then discover, at the enable pin,
+	// that estop is running and we may not have it.
+	act, err := actuator.New(chip)
+	if err != nil {
+		_ = chip.Close()
+		return nil, err
+	}
+	if err := act.Close(); err != nil {
+		_ = chip.Close()
+		return nil, err
+	}
+
 	pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
 	if err != nil {
 		_ = chip.Close()
@@ -102,13 +123,28 @@ func (m *ActuatorMachine) Pulse(intensity float64, d time.Duration) error {
 		return err
 	}
 	time.Sleep(d)
-	if m.ventGeneration() != gen {
+
+	// The generation check and the restore must be ONE atomic step. Reading
+	// the generation, releasing the lock, and only then writing would leave a
+	// gap in which a vent completes unseen — and the restore would re-raise
+	// enable on a machine that has just been vented, with nothing to vent it
+	// again afterwards.
+	//
+	// Holding m.mu here cannot block a vent for long: SafeState takes m.mu
+	// only to bump the counter, so it waits at most one duty write
+	// (microseconds), never the sleep above. Either SafeState bumps first and
+	// this sees the change, or this restores first and the vent lands after.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ventGen != gen {
 		// A vent happened. It wins — and skipping the restore is not enough:
-		// if the vent landed between the generation sample above and this
-		// pulse's own duty write, the vent's zero was overwritten by that
-		// write, so the pulse must actively drive duty back to 0 rather than
-		// leave its own amplitude standing on a vented machine.
+		// if the vent landed before this pulse's own duty write, the vent's
+		// zero was overwritten by that write, so drive duty back to 0 rather
+		// than leave this pulse's amplitude standing on a vented machine.
 		return m.act.SetPumpDuty(0)
+	}
+	if pulseRestoreHook != nil {
+		pulseRestoreHook()
 	}
 	return m.act.SetPumpDuty(prev)
 }
@@ -142,6 +178,12 @@ func (m *ActuatorMachine) ventGeneration() uint64 {
 }
 
 // Close vents, then releases the PWM channel and the GPIO lines.
+//
+// The vent comes first and is not optional: releasing the actuator lines
+// hands back the enable pin, and handing it back while it is High with a
+// duty standing would leave the pump running with no owner. The PWM channel
+// is closed before the GPIO lines for the same reason — sysfs state outlives
+// the process, GPIO claims do not.
 func (m *ActuatorMachine) Close() error {
 	var first error
 	keep := func(err error) {
@@ -150,10 +192,13 @@ func (m *ActuatorMachine) Close() error {
 		}
 	}
 	if m.act != nil {
-		keep(m.act.Close())
+		keep(m.SafeState())
 	}
 	if m.pump != nil {
 		keep(m.pump.Close())
+	}
+	if m.act != nil {
+		keep(m.act.Close())
 	}
 	if m.chip != nil {
 		keep(m.chip.Close())

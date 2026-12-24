@@ -81,6 +81,19 @@ func OpenSysfsPWMAt(root string, chip, channel int, period time.Duration) (*Sysf
 
 	p := &SysfsPWM{dir: dir, chipD: chipD, period: period}
 
+	// Quiet the channel before reconfiguring it. Close never unexports, and
+	// neither does a crash, so "already exported, still enabled, duty
+	// standing" is the normal state on any run after the first. The kernel
+	// rejects a polarity write while the channel is enabled, and a period
+	// smaller than the standing duty — so without this, the live path would
+	// come up once and then fail on every later boot, falling back to dry-run
+	// with no obvious cause.
+	//
+	// Errors are ignored: on a freshly exported channel these attributes may
+	// not accept a write yet, and that case is fine.
+	_ = p.write("enable", "0")
+	_ = p.write("duty_cycle", "0")
+
 	// Period must be written before duty_cycle: the kernel rejects a duty
 	// cycle larger than the current period, and a fresh channel's period is 0.
 	if err := p.write("period", strconv.FormatInt(period.Nanoseconds(), 10)); err != nil {

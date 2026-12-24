@@ -64,7 +64,7 @@ Failure modes the spec implies that no task's happy path exercises. Each has a t
   - `func (s *Server) Addr() string` — the bound address, valid after `Start`
   - `func (s *Server) IsRunning() bool`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestStopClosesTheListener(t *testing.T) {
@@ -111,32 +111,32 @@ func TestIsRunningIsRaceFree(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `go test ./api/ -run "TestStopClosesTheListener|TestDefaultBindIsLoopback|TestIsRunningIsRaceFree" -v`
 Expected: FAIL — `Stop` takes no `context.Context` argument, and `Addr`, `IsRunning`, `SetBindHost` are undefined.
 
-- [ ] **Step 3: Implement the lifecycle in `api/server.go`**
+- [x] **Step 3: Implement the lifecycle in `api/server.go`**
 
 Port `0` must produce a real bound port, so create the listener with `net.Listen` and keep it on the struct, then serve it with `(*http.Server).Serve`. `Addr()` returns `listener.Addr().String()`. `Stop` calls `(*http.Server).Shutdown(ctx)`. Guard every field access with the mutex, and do not hold it across `Shutdown`.
 
 Move the five read handlers' route registrations into a `routes()` method on `Server` so Task 3 and Task 4 can add to one place.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `go test ./api/ -race -count=1 -v`
 Expected: PASS, no data races.
 
-- [ ] **Step 5: Update the caller**
+- [x] **Step 5: Update the caller**
 
 `cmd/server/main.go` calls `s.apiServer.Stop()`. Give it a context with a 5 second timeout. The server must be stopped **before** `orchestrator.StopAll()`, so no request can touch an agent mid-shutdown.
 
-- [ ] **Step 6: Verify the binary still starts and stops**
+- [x] **Step 6: Verify the binary still starts and stops**
 
 Run: `make build && ./bin/vacuum-agents & sleep 3; kill -TERM %1; sleep 2; ss -ltnp | grep 8080 || echo "port released"`
 Expected: `port released`, and the log shows agents stopping.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add api/server.go api/handlers.go api/server_test.go cmd/server/main.go
@@ -159,7 +159,7 @@ git commit -m "fix(api): server that can be shut down and binds loopback by defa
 
 Safe methods (`GET`, `HEAD`, `OPTIONS`) keep working from any origin so the existing dashboard page is unaffected. State-changing methods require an `Origin` header present in the allowed list; a request with no `Origin` header is treated as same-origin and allowed, which is what a kiosk browser and `curl` both send.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestPostFromDisallowedOriginIsRejected(t *testing.T) {
@@ -196,21 +196,21 @@ func TestPostWithNoOriginHeaderIsAllowed(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `go test ./api/ -run "Origin" -v`
 Expected: FAIL — `SetAllowedOrigins` undefined.
 
-- [ ] **Step 3: Implement `api/middleware.go`**
+- [x] **Step 3: Implement `api/middleware.go`**
 
 `Access-Control-Allow-Methods` becomes `GET, POST, OPTIONS`. Echo back the request's own `Origin` when it is allowed rather than `*`, since `*` and credentials cannot be combined and echoing is what a preflight needs.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `go test ./api/ -race -count=1 -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/middleware.go api/middleware_test.go api/server.go
@@ -233,7 +233,7 @@ git commit -m "feat(api): reject state-changing requests from disallowed origins
 
 `handleSession` returns the current session from `GameDirector.GetCurrentGame()`. When there is none it returns `200` with `{"active": false}` — a UI polling for state should not have to treat "nothing running" as an error.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestSessionReportsNoActiveGame(t *testing.T) {
@@ -261,19 +261,19 @@ func TestSessionWithoutOrchestratorIsServiceUnavailable(t *testing.T) {
 
 Write `newTestServerWithGameDirector(t *testing.T) *Server` in `api/control_test.go`: build a `core.Orchestrator`, register `game.NewGameDirector()`, initialize and start it, call `s.SetOrchestrator`, and `t.Cleanup` a `StopAll`.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `go test ./api/ -run "TestSession" -v`
 Expected: FAIL — route `/api/v1/session` returns 404.
 
-- [ ] **Step 3: Implement `gameDirector()` and `handleSession` in `api/control.go`**
+- [x] **Step 3: Implement `gameDirector()` and `handleSession` in `api/control.go`**
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `go test ./api/ -race -count=1 -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/control.go api/control_test.go api/server.go
@@ -315,7 +315,7 @@ Status codes: unknown session `404`; malformed or empty body `400`; a transition
 
 These correspond to the PAUSE / HOLD / END buttons in the controller face. **No endpoint here touches the e-stop.** `end` ends a session; it is not an emergency stop.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestStartUnknownSessionIs404(t *testing.T) {
@@ -384,26 +384,26 @@ func TestNoControlRouteTouchesTheEmergencyStop(t *testing.T) {
 
 Write `createSession(t, s, body) string` and `postSession(t, s, id, action, body) *httptest.ResponseRecorder` as helpers in `api/control_test.go`.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `go test ./api/ -run "TestStart|TestCreate|TestNoControl" -v`
 Expected: FAIL — the routes return 404.
 
-- [ ] **Step 3: Implement the five handlers in `api/control.go`**
+- [x] **Step 3: Implement the five handlers in `api/control.go`**
 
 Map `GameDirector`'s returned errors to the status codes above; the plan fixes the codes, not the string matching. Decode bodies with `json.NewDecoder(r.Body).Decode(&v)` and treat `io.EOF` as the empty-body `400`.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `go test ./api/ -race -count=1 -v`
 Expected: PASS.
 
-- [ ] **Step 5: Verify the whole suite and the Pi build**
+- [x] **Step 5: Verify the whole suite and the Pi build**
 
 Run: `go test ./... -race -count=1 && go vet ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /tmp/va-arm64 ./cmd/server/`
 Expected: all packages ok, vet clean, arm64 binary built.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add api/control.go api/control_test.go api/server.go

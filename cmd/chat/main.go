@@ -1,0 +1,344 @@
+// Command chat serves the spicy AI chat window for the vacuum machine.
+// The user sets a goal; the LLM agent plans and operates the machine turn
+// by turn. Hardware runs in dry-run by default (CHAT_LIVE unset); set
+// CHAT_LIVE=1 only once a real executor is wired.
+//
+// Run: set MISTRAL_API_KEY, then `go run ./cmd/chat` and open the printed URL.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/morris/vacuum-agents/harness"
+	"github.com/morris/vacuum-agents/llm"
+	"github.com/morris/vacuum-agents/machine"
+)
+
+func main() {
+	// Ctrl-C and systemd's SIGTERM both cancel ctx, which unwinds run()
+	// through serveWithCleanup's deferred vent. Without this, the signal
+	// kills the process outright and nothing vents.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run builds the server and serves until ctx is done or serving fails.
+// Every exit path returns through here, so the deferred vent-and-release in
+// serveWithCleanup always fires.
+func run(ctx context.Context) error {
+	addr := os.Getenv("CHAT_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8099"
+	}
+
+	// Initialize settings store
+	settingsFile := os.Getenv("CHAT_SETTINGS")
+	if settingsFile == "" {
+		settingsFile = os.ExpandEnv("$HOME/.vacuum-harness-settings.json")
+	}
+	store := NewSettingsStore(settingsFile)
+
+	// Create LLM client from settings
+	client, err := llmClientFromSettings(store.Get())
+	if err != nil {
+		return fmt.Errorf("llm init: %w", err)
+	}
+
+	newExec, mode, cleanup := selectExecutor()
+	defer cleanup()
+	mgr := harness.NewManager(client, newExec, "")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", handleIndex)
+	mux.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
+		handleSettingsPage(w, r, store)
+	})
+	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			handleGetSettings(w, r, store)
+		} else if r.Method == http.MethodPost {
+			handleSaveSettings(w, r, store, mgr)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+	mux.HandleFunc("/api/chat/new", handleNew(mgr))
+	mux.HandleFunc("/api/chat/send", handleSend(mgr))
+	mux.HandleFunc("/api/games", handleGames)
+
+	log.Printf("vacuum chat (%s) listening on http://%s", mode, addr)
+	log.Printf("Settings file: %s", settingsFile)
+	return serveWithCleanup(ctx, &http.Server{Addr: addr, Handler: mux}, cleanup)
+}
+
+// shutdownGrace bounds the graceful drain: in-flight turns get this long to
+// finish before the server is closed out from under them. A var, not a
+// const, so a test can shorten it.
+var shutdownGrace = 5 * time.Second
+
+// serve runs srv until ctx is done or listening fails.
+//
+// On cancellation it drains the server gracefully and returns nil: a
+// requested shutdown is not a failure. http.ErrServerClosed is likewise not
+// an error. Anything else — a port already in use, most often — comes back
+// to the caller.
+func serve(ctx context.Context, srv *http.Server) error {
+	// Buffered so the serving goroutine can always finish, even once this
+	// function has returned down the ctx.Done() path.
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+
+	select {
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		defer cancel()
+		if err := srv.Shutdown(sctx); err != nil {
+			// Say plainly that the stop was dirty. Still not an error to the
+			// caller -- the vent has to happen either way, and refusing to
+			// return would delay it -- but an operator reading the log must
+			// not have to decode "context deadline exceeded" to learn that
+			// requests were cut off.
+			log.Printf("chat: drain did not finish within %s (%v); in-flight requests were cut off", shutdownGrace, err)
+		}
+		return nil
+	}
+}
+
+// serveWithCleanup is serve with cleanup guaranteed to run before it
+// returns, on every path serve can take.
+//
+// This is the whole fix: a deferred call in a function that RETURNS does
+// run, where the old defer above log.Fatal(ListenAndServe(...)) never did,
+// because log.Fatal exits via os.Exit and os.Exit skips defers.
+//
+// `defer` is the whole of the once-per-call guarantee — serve has one
+// return per call, so cleanup runs exactly once here. It is deliberately
+// NOT wrapped in a sync.Once local to this function: a local Once has no
+// second caller to contend with, so it would read as a concurrency
+// safeguard while guaranteeing nothing. Not-venting-twice is the machine's
+// invariant, and it is enforced where the machine is, by ventOnce.
+func serveWithCleanup(ctx context.Context, srv *http.Server, cleanup func()) error {
+	defer cleanup()
+	return serve(ctx, srv)
+}
+
+// llmClientFromSettings creates an LLM client from settings.
+func llmClientFromSettings(s Settings) (*llm.Client, error) {
+	// Use defaults for empty values
+	if s.BaseURL == "" {
+		s.BaseURL = "https://api.mistral.ai/v1"
+	}
+	if s.Model == "" {
+		s.Model = "mistral-small-latest"
+	}
+
+	cfg := llm.Config{
+		BaseURL:     s.BaseURL,
+		Model:       s.Model,
+		APIKey:      s.MistralAPIKey,   // Direct key takes precedence
+		APIKeyEnv:   "MISTRAL_API_KEY", // Fallback to env var
+		Temperature: s.Temperature,
+		MaxTokens:   s.MaxTokens,
+		SafePrompt:  s.SafePrompt,
+	}
+	return llm.New(cfg)
+}
+
+// selectExecutor decides dry-run vs live hardware from HARDWARE_LIVE. Live is
+// chosen ONLY when HARDWARE_LIVE is truthy AND a GPIO chip opens; otherwise it
+// falls back loudly to dry-run so a dev machine can never pretend to be live.
+// It returns a per-session executor factory, a mode label, and a cleanup.
+func selectExecutor() (func() harness.Executor, string, func()) {
+	dry := func() harness.Executor { return harness.NewLogExecutor(500) }
+	noCleanup := func() {}
+
+	if !truthy(os.Getenv("HARDWARE_LIVE")) {
+		return dry, "DRY-RUN hardware", noCleanup
+	}
+
+	chipPath := os.Getenv("GPIO_CHIP")
+	if chipPath == "" {
+		chipPath = "/dev/gpiochip0"
+	}
+	m, err := machine.Open(chipPath)
+	if err != nil {
+		log.Printf("HARDWARE_LIVE set but GPIO %q unavailable (%v); falling back to DRY-RUN", chipPath, err)
+		return dry, "DRY-RUN hardware (live requested, no GPIO)", noCleanup
+	}
+
+	log.Printf("HARDWARE_LIVE: driving real actuator on %s", chipPath)
+	// One machine owns the GPIO lines; every session shares it (single-user
+	// device). Vent and release on shutdown.
+	exec := harness.NewHardwareExecutor(m)
+	cleanup := ventOnce(m)
+	return func() harness.Executor { return exec }, "LIVE hardware", cleanup
+}
+
+// venter is the shutdown face of the machine: vent, then release. Narrow so
+// a test can watch what happens when either half fails.
+type venter interface {
+	SafeState() error
+	Close() error
+}
+
+// ventAndRelease drives the machine safe and hands the lines back, logging
+// either failure instead of discarding it.
+//
+// A failed vent is the one thing an operator must see in the log: the pump
+// may still be running. Close is attempted even when the vent fails —
+// ActuatorMachine.Close vents again on its way out, so it is a second chance
+// at safe, not a reason to give up on one.
+// ventOnce returns a cleanup func that vents and releases m exactly once,
+// however often and from however many goroutines it is called.
+//
+// The guarantee belongs here rather than at a call site because it is about
+// the hardware, not about control flow: releasing the same GPIO lines twice,
+// or venting while a release is in flight, races the device. Holding it next
+// to the machine means a second caller added later cannot reintroduce the
+// race by forgetting to guard its own path.
+func ventOnce(m venter) func() {
+	var once sync.Once
+	return func() { once.Do(func() { ventAndRelease(m) }) }
+}
+
+func ventAndRelease(m venter) {
+	if err := m.SafeState(); err != nil {
+		log.Printf("chat: VENT FAILED on shutdown: %v -- check the machine", err)
+	}
+	if err := m.Close(); err != nil {
+		log.Printf("chat: releasing hardware: %v", err)
+	}
+}
+
+func truthy(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func writeJSON(w http.ResponseWriter, code int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func handleNew(mgr *harness.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Goal string `json:"goal"`
+			Game string `json:"game"`
+		}
+		// A body that does not parse is refused outright. Folding this into
+		// the "goal or game required" check let a truncated body that had
+		// already set one field fall through to CreateGame, starting a
+		// hardware session from a partial parse.
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
+		// A game or a goal (or both) is required; a game alone is enough.
+		if body.Goal == "" && body.Game == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal or game required"})
+			return
+		}
+		s := mgr.CreateGame(body.Goal, body.Game)
+		// Let the machine take the opening turn from the goal/game.
+		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+		defer cancel()
+		turn, err := s.Send(ctx, "")
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"session_id": s.ID,
+			"live":       s.Live(),
+			"turn":       turn,
+			"plan":       s.Plan(),
+			"watch":      s.LastWatch(),
+			"game":       s.Game,
+			"progress":   s.Progress(),
+			"planning":   s.Planning(),
+			"done":       s.Done(),
+		})
+	}
+}
+
+func handleSend(mgr *harness.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			SessionID string `json:"session_id"`
+			Text      string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SessionID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id and text required"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+		defer cancel()
+		turn, err := mgr.Send(ctx, body.SessionID, body.Text)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		// Send succeeded, so the session existed a moment ago; it can still
+		// be gone by now. Report that rather than dereferencing nil.
+		s, ok := mgr.Get(body.SessionID)
+		if !ok {
+			writeJSON(w, http.StatusGone, map[string]string{"error": "session is no longer available"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"turn":     turn,
+			"plan":     s.Plan(),
+			"watch":    s.LastWatch(),
+			"game":     s.Game,
+			"progress": s.Progress(),
+			"planning": s.Planning(),
+			"done":     s.Done(),
+		})
+	}
+}
+
+// handleGames lists the catalog for the picker.
+func handleGames(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]interface{}{"games": harness.Games})
+}
+
+func handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(indexHTML))
+}

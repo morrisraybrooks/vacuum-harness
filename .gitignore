@@ -5,3 +5,23 @@
 
 # Build output
 bin/
+
+# Secrets / local env (never commit API keys)
+.env
+.env.*
+*.env
+secrets.yaml
+
+# stray dev binary
+/chat
+
+# Node tooling pulled in for browser testing only
+node_modules/
+package.json
+package-lock.json
+
+# Local chat settings (holds the Mistral API key)
+.vacuum-harness-settings.json
+
+# Cross-compiled Pi binaries
+dist/

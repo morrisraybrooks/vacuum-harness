@@ -1,0 +1,331 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/morris/vacuum-agents/llm"
+)
+
+// This file holds the two strategic agents that sit around the Operator
+// (the chat agent in session.go). Together the three form the harness:
+//
+//   Planner  -> sets the arc for the next stretch of the session
+//   Operator -> runs that arc: talks to the user and drives the machine
+//   Monitor  -> reviews each turn and decides whether to continue, adapt,
+//               re-plan, or stop
+//
+// Each agent is one LLM role with its own prompt. They run synchronously,
+// once per user turn, in that order.
+
+// Plan is the Planner's output: the strategic intent the Operator executes.
+type Plan struct {
+	Phase           string  `json:"phase"`            // e.g. warmup, tease, build, edge, cooldown
+	TargetIntensity float64 `json:"target_intensity"` // 0..1 ceiling for this phase
+	ApproxSeconds   int     `json:"approx_seconds"`   // rough length of the phase
+	Mood            string  `json:"mood"`             // how the Operator should sound
+	Note            string  `json:"note"`             // one line of guidance
+
+	// LimitIntensity is a hard ceiling the USER set during planning ("never
+	// above 0.4"). Zero means they set none. It binds in code, not only in
+	// the model's goodwill: see Session.cap. It is never raised by a
+	// later turn — only the user lowering it, or a new session, changes it.
+	LimitIntensity float64 `json:"limit_intensity"`
+}
+
+// Watch is the Monitor's verdict on the turn that just happened.
+type Watch struct {
+	Decision string `json:"decision"` // continue | adapt | replan | stop
+	Reason   string `json:"reason"`
+	Safeword bool   `json:"safeword"` // user asked to stop / used a safeword
+	Outcome  string `json:"outcome"`  // "", "won", or "lost" when a game resolves
+}
+
+// Planner is the strategic agent. It reads the goal and the story so far and
+// decides the arc for the next stretch.
+type Planner struct{ llm *llm.Client }
+
+// NewPlanner builds a Planner over an LLM client.
+func NewPlanner(c *llm.Client) *Planner { return &Planner{llm: c} }
+
+// Plan produces the next Plan. prev may be the zero Plan at session start.
+func (p *Planner) Plan(ctx context.Context, goal string, history []Turn, prev Plan) (Plan, error) {
+	sys := fmt.Sprintf(`You are the PLANNER agent for an adult pleasure machine.
+You do NOT talk to the user. You set the arc for the next stretch of the session.
+
+User's goal: %s
+
+Reply with ONE JSON object and nothing else:
+{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0-1.0}
+
+Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.`, goal)
+
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
+	if prev.Phase != "" {
+		b, _ := json.Marshal(prev)
+		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "Previous plan:\n" + string(b)})
+	}
+	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "Recent conversation:\n" + transcript(history, 8)})
+
+	raw, err := p.llm.Complete(ctx, llm.Request{Messages: msgs})
+	if err != nil {
+		return Plan{}, err
+	}
+	var plan Plan
+	if obj := extractJSONObject(raw); obj != "" {
+		_ = json.Unmarshal([]byte(obj), &plan)
+	}
+	if plan.Phase == "" {
+		// Safe default so the session can still run if the model misfires.
+		plan = Plan{Phase: "tease", TargetIntensity: 0.3, ApproxSeconds: 120, Mood: "slow and teasing", Note: "ease in"}
+	}
+	if plan.TargetIntensity < 0 {
+		plan.TargetIntensity = 0
+	}
+	if plan.TargetIntensity > 1 {
+		plan.TargetIntensity = 1
+	}
+	return plan, nil
+}
+
+// PlanTalk is the Planner's conversational output during the planning phase:
+// what it says to the user, the plan it is proposing, and whether the user has
+// agreed to begin.
+type PlanTalk struct {
+	Say   string `json:"say"`
+	Plan  Plan   `json:"plan"`
+	Ready bool   `json:"ready"`
+}
+
+// Converse runs the Planner as the voice of the planning phase. It talks WITH
+// the user in character — proposing an arc, asking what they want, refining —
+// and sets Ready true once the user agrees to begin. No hardware acts yet.
+func (p *Planner) Converse(ctx context.Context, goal string, game Game, persona string, history []Turn, userText string) (PlanTalk, error) {
+	if isStop(userText) {
+		return PlanTalk{Say: "Alright — we'll stop here.", Ready: false}, errStopped
+	}
+
+	gameLine := ""
+	ceiling := 1.0
+	if game.Objective != "" && game.Key != "free" {
+		ceiling = game.IntensityCeiling
+		gameLine = fmt.Sprintf("\nThis is the game %q. Objective: %s Rules: %s. Never propose intensity above %.2f. Win: %s Lose: %s",
+			game.Title, game.Objective, strings.Join(game.Rules, "; "), game.IntensityCeiling, game.Win, game.Lose)
+	}
+
+	sys := fmt.Sprintf(`%s
+
+You are in the PLANNING STAGE. You are the voice right now — talk WITH the user, in character, to agree on how this session will go before anything starts. Nothing physical happens yet.
+
+The user's goal: %s%s
+
+Your job this stage:
+- Propose an arc in your own voice and ask the user what they want: how intense, how fast, how long, what they are in the mood for, any limits or safeword.
+- React to their answers and refine. Keep it short and hot — this is foreplay, not a form.
+- If the user states the numbers outright (e.g. "0.8 for ten minutes"), take them as given, confirm them back in one line and set "ready": true — do not interrogate.
+- When the user clearly signals they are ready to begin (e.g. "go", "start", "I'm ready", "do it", "yes", "let's go"), set "ready": true and give a final launching line.
+- Keep every proposed intensity at or below %.2f.
+- Keep it to one or two sentences a turn. This is foreplay, not a form.
+
+Reply with ONE JSON object and nothing else:
+{"say":"<what you say to the user, in character>","plan":{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0-1.0},"ready":<true|false>}
+
+If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
+
+No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLine, ceiling, ceiling)
+
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
+	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "Conversation so far:\n" + transcript(history, 10)})
+	if strings.TrimSpace(userText) != "" {
+		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "The user just said: " + userText})
+	}
+
+	raw, err := p.llm.Complete(ctx, llm.Request{Messages: msgs})
+	if err != nil {
+		return PlanTalk{}, err
+	}
+	var pt PlanTalk
+	if obj := extractJSONObject(raw); obj != "" {
+		_ = json.Unmarshal([]byte(obj), &pt)
+	}
+	if strings.TrimSpace(pt.Say) == "" {
+		// Salvage: show whatever the model said rather than going silent.
+		pt.Say = strings.TrimSpace(raw)
+	}
+	if pt.Plan.TargetIntensity > ceiling {
+		pt.Plan.TargetIntensity = ceiling
+	}
+	if pt.Plan.TargetIntensity < 0 {
+		pt.Plan.TargetIntensity = 0
+	}
+	return pt, nil
+}
+
+// errStopped signals the user asked to stop during planning.
+var errStopped = fmt.Errorf("stopped by user")
+
+// Monitor is the oversight agent. It reviews the latest turn and decides how
+// the session should proceed. It is where a real sensor feed will plug in.
+type Monitor struct{ llm *llm.Client }
+
+// NewMonitor builds a Monitor over an LLM client.
+func NewMonitor(c *llm.Client) *Monitor { return &Monitor{llm: c} }
+
+// Review judges the turn just taken under the current plan. deepReview asks
+// for a full model judgement (used periodically to catch phase transitions);
+// otherwise the model is consulted only when the user's words carry a concern
+// signal, and calm turns resolve to "continue" locally with no LLM call.
+func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan, lastUser string, turn Turn, deepReview bool, duty Progress) (Watch, error) {
+	// Fast local check: an explicit stop always wins, no model needed.
+	if isStop(lastUser) {
+		return Watch{Decision: "stop", Reason: "user asked to stop", Safeword: true}, nil
+	}
+
+	// Cheap path: a calm turn with no concern words and no scheduled deep
+	// review needs no model call. In a game the win/lose must be judged, so a
+	// deep review is forced more often (see the caller) and this path is only
+	// taken on plainly calm, mid-game turns.
+	if !deepReview && !hasConcern(lastUser) {
+		return Watch{Decision: "continue", Reason: "calm turn, plan holding"}, nil
+	}
+
+	gameLine := ""
+	if game.Objective != "" && game.Key != "free" {
+		gameLine = fmt.Sprintf("\nGame: %s. Win: %s Lose: %s\nIf this turn met the win condition set outcome \"won\"; if it met the lose condition set outcome \"lost\"; in either case decision must be \"stop\".",
+			game.Title, game.Win, game.Lose)
+	}
+
+	planJSON, _ := json.Marshal(plan)
+	actions, _ := json.Marshal(turn.Actions)
+	sys := `You are the MONITOR agent for an adult pleasure machine.
+You do NOT talk to the user. You watch each turn and decide what happens next.
+
+Reply with ONE JSON object and nothing else:
+{"decision":"continue|adapt|replan|stop","reason":"short","safeword":false,"outcome":""}
+
+- continue: the current plan is working, keep going.
+- adapt: the operator should adjust tone/intensity but the plan still holds.
+- replan: this phase is done or off-track; the planner should set a new arc.
+- stop: the user wants to stop, is distressed, a safeword was used, or a game's win/lose condition was met.
+- outcome: "" normally; "won" or "lost" only when a game resolves.
+
+Pump duty is reported to you each turn. Continuous draw is the figure that
+loads tissue — a long session with rests is not the same as an unbroken run.
+No limit is enforced in code. If the continuous run has grown long for the
+intensity it is running at, say so in your reason and choose "adapt" so the
+operator eases off, or "replan" to work a rest into the arc.`
+
+	user := fmt.Sprintf("Goal: %s\nCurrent plan: %s\nUser just said: %q\nOperator reply: %q\nActions taken: %s%s\n"+
+		"Pump duty: %ds continuous, %ds total this session, peak level %.2f.",
+		goal, string(planJSON), lastUser, turn.Text, string(actions), gameLine,
+		duty.DutyContinuousSec, duty.DutyTotalSec, duty.DutyPeak)
+
+	raw, err := m.llm.Complete(ctx, llm.Request{Messages: []llm.Message{
+		{Role: llm.RoleSystem, Content: sys},
+		{Role: llm.RoleUser, Content: user},
+	}})
+	if err != nil {
+		return Watch{}, err
+	}
+	var w Watch
+	if obj := extractJSONObject(raw); obj != "" {
+		_ = json.Unmarshal([]byte(obj), &w)
+	}
+	switch w.Decision {
+	case "continue", "adapt", "replan", "stop":
+	default:
+		w.Decision = "continue"
+	}
+	return w, nil
+}
+
+// transcript renders the last n turns as plain text for a prompt.
+func transcript(history []Turn, n int) string {
+	if n > 0 && len(history) > n {
+		history = history[len(history)-n:]
+	}
+	var b strings.Builder
+	for _, t := range history {
+		who := "user"
+		if t.Role == "machine" {
+			who = "machine"
+		}
+		b.WriteString(who + ": " + t.Text + "\n")
+	}
+	if b.Len() == 0 {
+		return "(nothing yet)"
+	}
+	return b.String()
+}
+
+// isStop catches explicit safewords/stop requests without an LLM call.
+func isStop(s string) bool {
+	// Normalize first. The old exact-match form missed "stop!", which is the
+	// single most likely thing a person in distress types: any punctuation,
+	// or any other word in the sentence, defeated it.
+	words := safewordFields(s)
+	if len(words) == 0 {
+		return false
+	}
+	joined := " " + strings.Join(words, " ") + " "
+
+	// "don't stop" is the one phrase that uses the word and means its
+	// opposite. Checked before the word scan, so encouragement cannot halt a
+	// session — halting on it would teach the user to avoid the very word
+	// that stops the machine.
+	for _, neg := range []string{" dont stop ", " do not stop ", " never stop ", " dont ever stop "} {
+		if strings.Contains(joined, neg) {
+			return false
+		}
+	}
+
+	// Any whole word. Matching on words, not substrings, so "stopper" does
+	// not trip it. Erring toward stopping: a session halted by mistake costs
+	// a restart, a safeword that goes unheard costs much more.
+	for _, w := range words {
+		if w == "red" || w == "stop" || w == "safeword" || w == "halt" {
+			return true
+		}
+	}
+	return false
+}
+
+// safewordFields lowercases, replaces every non-letter with a space, and
+// splits. Apostrophes are dropped rather than spaced so "don't" becomes
+// "dont" as one word.
+func safewordFields(s string) []string {
+	s = strings.ToLower(s)
+	s = strings.NewReplacer("'", "", "\u2019", "").Replace(s)
+	f := func(r rune) rune {
+		if r >= 'a' && r <= 'z' {
+			return r
+		}
+		return ' '
+	}
+	return strings.Fields(strings.Map(f, s))
+}
+
+// hasConcern flags user text that warrants a full Monitor review: hesitation,
+// discomfort, a request to change pace, or a question. Calm or encouraging
+// turns return false and skip the model call.
+func hasConcern(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return false
+	}
+	if strings.Contains(s, "?") {
+		return true
+	}
+	for _, w := range []string{
+		"slow", "slower", "too much", "too fast", "too hard", "less",
+		"wait", "pause", "hold on", "hurts", "hurt", "ow", "ouch",
+		"no ", "not ", "don't like", "uncomfortable", "enough", "careful", "easy",
+	} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}

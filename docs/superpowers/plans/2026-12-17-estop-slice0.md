@@ -51,7 +51,7 @@ Five conditions the spec implies that no obvious happy-path test covers. Each ha
 **Interfaces:**
 - Produces: exported `const` values in package `limits`, all `float64` unless noted: `MaxPressureStimulationMmHg`, `MaxPressureTherapeuticMmHg`, `WarningThresholdMmHg`, `EmergencyStopPressureMmHg`, `TissueDamageRiskMmHg`, `MinValidPressure`, `MaxValidPressure`, `DefaultDetachmentThresholdMmHg`, `DefaultHysteresisMmHg`, `MinSealPressureMmHg`, `CriticalSealThresholdMmHg`; and `int` values `MaxResealAttempts`, `ResealAttemptDurationMs`, `ResealCooldownMs`, `CriticalPhaseResponseDelayMs`, `CriticalPhaseMonitoringRateHz`, `MonitoringIntervalMs`, `DefaultMonitoringRateHz`, `AntiDetachmentMonitoringRateHz`, `SensorTimeoutMs`, `AntiDetachmentResponseDelayMs`, `MaxConsecutiveErrors`, `PressureHistorySize`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `TestLimitsMatchCppSource` asserts each constant against the literal from `SafetyConstants.h`:
 
@@ -69,21 +69,21 @@ func TestLimitsMatchCppSource(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./safety/limits/ -run TestLimitsMatchCppSource -v`
 Expected: FAIL — package does not compile, `limits` undefined.
 
-- [ ] **Step 3: Implement the constants in `safety/limits/limits.go`**
+- [x] **Step 3: Implement the constants in `safety/limits/limits.go`**
 
 Values copied verbatim from `/home/morris/apps/src/safety/SafetyConstants.h`. Each constant carries the C++ line it came from as a comment.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./safety/limits/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add safety/limits/
@@ -107,7 +107,7 @@ git commit -m "feat(safety): pin safety limits to C++ SafetyConstants.h"
   - `func NewFakeChip() *FakeChip`, with `(*FakeChip) State(offset int) Level`, `(*FakeChip) SetInputActive(offset int, active bool)`, `(*FakeChip) SetReadError(offset int, err error)`, `(*FakeChip) Writes() []Write` where `type Write struct { Offset int; Level Level }` recording every `Set` in order.
   - `func OpenChip(path string, consumer string) (Chip, error)` — the go-gpiocdev implementation.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestFakeChipRecordsWriteOrder(t *testing.T)   // Set calls appear in Writes() in order
@@ -118,30 +118,30 @@ func TestFakeChipDoubleRequestFails(t *testing.T)  // requesting offset 17 twice
 
 The double-request test encodes the libgpiod rule that a line has exactly one owner.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./hardware/gpio/ -v`
 Expected: FAIL — `gpio` undefined.
 
-- [ ] **Step 3: Implement the interfaces and `FakeChip` in `hardware/gpio/gpio.go` and `hardware/gpio/fake.go`**
+- [x] **Step 3: Implement the interfaces and `FakeChip` in `hardware/gpio/gpio.go` and `hardware/gpio/fake.go`**
 
 `FakeChip` is safe for concurrent use; the monitors in later tasks read it from their own goroutines.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./hardware/gpio/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Implement `OpenChip` in `hardware/gpio/gpiocdev.go`**
+- [x] **Step 5: Implement `OpenChip` in `hardware/gpio/gpiocdev.go`**
 
 Wraps `go-gpiocdev`. `RequestInputActiveLowPullUp` uses `gpiocdev.AsInput`, `gpiocdev.AsActiveLow`, `gpiocdev.WithPullUp`. Build-tagged `linux`; no test, it is covered by the hardware checkout in Task 10.
 
-- [ ] **Step 6: Add the dependency and verify the build**
+- [x] **Step 6: Add the dependency and verify the build**
 
 Run: `go get github.com/warthog618/go-gpiocdev && go build ./... && GOOS=linux GOARCH=arm64 go build ./...`
 Expected: both succeed.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add hardware/gpio/ go.mod go.sum
@@ -163,7 +163,7 @@ git commit -m "feat(hardware): GPIO line abstraction with fake and gpiocdev back
   - `func SensorVolts(channel int, raw uint16) float64`
   - `func PressureFromRaw(channel int, raw uint16, slope, offset float64) float64` — returns `-1.0` when `IsPressureChannel(channel) && raw >= RailRaw`, otherwise `max(0, SensorVolts*slope+offset)`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestSensorVoltsUndoesDividerOnPressureChannels(t *testing.T)
@@ -178,21 +178,21 @@ func TestPressureFromRawNonPressureChannelIgnoresRail(t *testing.T)
 // channel 3, raw 1023 -> not -1.0
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./hardware/adc/ -v`
 Expected: FAIL — `adc` undefined.
 
-- [ ] **Step 3: Implement the conversion functions in `hardware/adc/convert.go`**
+- [x] **Step 3: Implement the conversion functions in `hardware/adc/convert.go`**
 
 Ported from `MCP3008::sensorVolts` and `MCP3008::pressureFromRaw`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./hardware/adc/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hardware/adc/
@@ -215,7 +215,7 @@ git commit -m "feat(adc): MCP3008 voltage and pressure conversion"
   - `func OpenSPI(device string, speedHz int) (Reader, error)` — `/dev/spidev0.0` at 1000000 Hz by default
   - `const OuterSealChannel = 0`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestFakeReaderReadPressureUsesConversion(t *testing.T)
@@ -226,28 +226,28 @@ func TestReadPressureRejectsInvalidChannel(t *testing.T)
 // channel -1 and channel 8 return an error
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./hardware/adc/ -run TestFakeReader -v`
 Expected: FAIL — `FakeReader` undefined.
 
-- [ ] **Step 3: Implement `Reader`, `FakeReader` in `hardware/adc/reader.go` and `hardware/adc/fake.go`**
+- [x] **Step 3: Implement `Reader`, `FakeReader` in `hardware/adc/reader.go` and `hardware/adc/fake.go`**
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./hardware/adc/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Implement `OpenSPI` in `hardware/adc/spidev.go`**
+- [x] **Step 5: Implement `OpenSPI` in `hardware/adc/spidev.go`**
 
 MCP3008 single-ended protocol, exactly as `MCP3008::spiTransfer`: transmit three bytes `0x01`, `0x80 | (channel << 4)`, `0x00`; the 10-bit result is the low 2 bits of received byte 1 joined with byte 2. Uses `SPI_IOC_MESSAGE` via `golang.org/x/sys/unix`. Build-tagged `linux`; covered by the hardware checkout in Task 10.
 
-- [ ] **Step 6: Run the build**
+- [x] **Step 6: Run the build**
 
 Run: `go build ./... && GOOS=linux GOARCH=arm64 go build ./...`
 Expected: both succeed.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add hardware/adc/ go.mod go.sum
@@ -270,7 +270,7 @@ git commit -m "feat(adc): MCP3008 reader with fake and spidev backend"
   - `func (*Actuator) Close() error`
   - Pin constants exported as `PinSol1 = 17` … `PinUrethralFault = 4`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 The sequence is ported from `HardwareManager::enterFullVentState` and `ActuatorControl::emergencyStop`. Order is part of the contract — electrical before pneumatic, vents open before vacuum valves close.
 
@@ -292,21 +292,21 @@ func TestEnterFullVentStateReportsWriteErrorButCompletesSequence(t *testing.T)
 
 That last one matters: a single failing line must not abandon the rest of the vent.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./hardware/actuator/ -v`
 Expected: FAIL — `actuator` undefined.
 
-- [ ] **Step 3: Implement `New`, `EnterFullVentState`, `Close` in `hardware/actuator/actuator.go`**
+- [x] **Step 3: Implement `New`, `EnterFullVentState`, `Close` in `hardware/actuator/actuator.go`**
 
 `EnterFullVentState` drives, in order: TENS off, urethral off, pulser off, pump off, vents open (SOL2, SOL3, SOL5), vacuum closed (SOL1, SOL4). It accumulates errors with `errors.Join` and always attempts every write.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./hardware/actuator/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hardware/actuator/
@@ -333,7 +333,7 @@ git commit -m "feat(actuator): spec 5.5 full-vent safe state"
   - `func (*Latch) Reset(check func() error) error` — refuses with the check's error if `check` returns non-nil; clears the latch otherwise
   - `func (*Latch) OnTrigger(fn func(Reason, string))` — for logging
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestTriggerEntersSafeStateAndLatches(t *testing.T)
@@ -352,21 +352,21 @@ func TestResetWhenNotLatchedIsAnError(t *testing.T)
 
 The "latches even when venting failed" case is deliberate: a failed vent is more reason to stay latched, not less.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./estop/ -v`
 Expected: FAIL — `estop` undefined.
 
-- [ ] **Step 3: Implement `Latch` in `estop/latch.go`**
+- [x] **Step 3: Implement `Latch` in `estop/latch.go`**
 
 Guarded by a `sync.Mutex`. `EnterFullVentState` is called while holding it, so the idempotence and concurrency guarantees hold.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./estop/ -race -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add estop/latch.go estop/latch_test.go
@@ -390,7 +390,7 @@ git commit -m "feat(estop): latch state machine with guarded reset"
 
 Poll interval: `limits.MonitoringIntervalMs` is 100 ms, but the button polls faster. Use 20 ms, matching the C++ timer.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestButtonPressTriggersOnRisingEdge(t *testing.T)
@@ -406,21 +406,21 @@ func TestButtonWatcherStopsOnContextCancel(t *testing.T)
 
 A read error must not be recorded as "not pressed", or the next real press looks like no edge at all.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./estop/ -run TestButton -v`
 Expected: FAIL — `NewButtonWatcher` undefined.
 
-- [ ] **Step 3: Implement `ButtonWatcher` in `estop/button.go`**
+- [x] **Step 3: Implement `ButtonWatcher` in `estop/button.go`**
 
 On a read error, leave `lastState` untouched and increment the error count; reset the count on any successful read.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./estop/ -race -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add estop/button.go estop/button_test.go
@@ -444,7 +444,7 @@ git commit -m "feat(estop): GPIO 21 button watcher with edge detection"
 
 Rate: `limits.CriticalPhaseMonitoringRateHz` = 200 Hz.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestPressureAboveLimitTriggers(t *testing.T)
@@ -464,21 +464,21 @@ func TestMonitorStopsOnContextCancel(t *testing.T)
 
 The rail-pinned case is the one that would otherwise pass review and kill someone's trust in the device: `-1.0 < 80.0` is "safe" to a naive comparison.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./estop/ -run TestPressure -v`
 Expected: FAIL — `NewPressureMonitor` undefined.
 
-- [ ] **Step 3: Implement `PressureMonitor` in `estop/pressure.go`**
+- [x] **Step 3: Implement `PressureMonitor` in `estop/pressure.go`**
 
 Treat a negative reading (rail-pinned) and a reading above `MaxValidPressure` as faults that trip, not as pressures to compare.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./estop/ -race -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add estop/pressure.go estop/pressure_test.go
@@ -502,7 +502,7 @@ git commit -m "feat(estop): 80 mmHg pressure trip with fault detection"
 
 Ported from `EmergencyStop::validateResetConditions`, with the "additional safety checks" the C++ left as a comment actually implemented.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestResetConditionsRefuseWhileButtonHeld(t *testing.T)     // [Review Focus 5]
@@ -514,19 +514,19 @@ func TestResetServerRepliesRefusedWithReason(t *testing.T)
 func TestResetServerSocketModeIs0600(t *testing.T)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./estop/ -run TestReset -v`
 Expected: FAIL — `ResetConditions` undefined.
 
-- [ ] **Step 3: Implement `ResetConditions` and `ResetServer` in `estop/reset.go`**
+- [x] **Step 3: Implement `ResetConditions` and `ResetServer` in `estop/reset.go`**
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./estop/ -race -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add estop/reset.go estop/reset_test.go
@@ -546,7 +546,7 @@ git commit -m "feat(estop): reset conditions and local socket reset channel"
 - Consumes: everything above.
 - Produces: an `estop` binary. Flags: `--chip` (default `/dev/gpiochip0`), `--spi` (default `/dev/spidev0.0`), `--socket` (default `/run/estop.sock`), `--simulate` (fakes, for running off-hardware).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestSimulateModeStartsAndStops(t *testing.T)
@@ -555,30 +555,30 @@ func TestSimulateModeTriggersOnFakeButton(t *testing.T)
 // drive the fake button active; the actuator reaches full-vent levels
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./cmd/estop/ -v`
 Expected: FAIL — no such package.
 
-- [ ] **Step 3: Implement `main.go`**
+- [x] **Step 3: Implement `main.go`**
 
 Wires chip, ADC, actuator, latch, button watcher, pressure monitor and reset server; runs the two monitors in an `errgroup`; on SIGTERM enters the full-vent state before exiting. Logs every trigger with reason and timestamp.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `go test ./cmd/estop/ -race -v`
 Expected: PASS
 
-- [ ] **Step 5: Run the whole suite and cross-compile**
+- [x] **Step 5: Run the whole suite and cross-compile**
 
 Run: `go test ./... -race && GOOS=linux GOARCH=arm64 go build -o /tmp/estop-arm64 ./cmd/estop && file /tmp/estop-arm64`
 Expected: all tests PASS; `file` reports ARM aarch64.
 
-- [ ] **Step 6: Write `estop.service` and the Makefile targets**
+- [x] **Step 6: Write `estop.service` and the Makefile targets**
 
 systemd unit: `Restart=always`, `RestartSec=1`, `OOMScoreAdjust=-1000`, `Nice=-20`, `After=multi-user.target`. The OOM and nice settings are the software half of the "cannot be starved" requirement; the hardware half is still open (see spec §10a).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add cmd/estop/ Makefile

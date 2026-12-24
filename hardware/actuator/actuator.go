@@ -22,6 +22,7 @@ package actuator
 import (
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -46,7 +47,11 @@ const (
 	PinSol5 = 24 // clitoral cylinder vent valve
 
 	PinPumpEnable = 25 // L293D enable
-	PinPumpPWM    = 18 // hardware PWM, pump speed
+	// PinPumpPWM is the pump amplitude pin. It is NOT claimed as a GPIO line:
+	// it belongs to the PWM peripheral (the Pi's PWM0) and is driven through a
+	// gpio.PWMLine instead. libgpiod requests are exclusive, so claiming it
+	// here would stop the PWM channel from being opened at all.
+	PinPumpPWM = 18 // hardware PWM, pump speed — owned by the PWM peripheral
 	// PinPulserPWM is software PWM on the UART RX pin: the serial console must
 	// stay disabled on this machine.
 	PinPulserPWM = 15
@@ -60,10 +65,21 @@ const (
 	PinUrethralPWM    = 13 // urethral amplitude, hardware PWM channel 1
 )
 
+// PumpPWMChip and PumpPWMChannel address PinPumpPWM's hardware PWM channel:
+// pin 18 is PWM0 channel 0 on pwmchip0 with dtoverlay=pwm.
+//
+// They live here, beside the pin constants, rather than in package machine,
+// so that cmd/estop can open the channel without importing the agent
+// harness. The emergency stop depends on no part of it, by design.
+const (
+	PumpPWMChip    = 0
+	PumpPWMChannel = 0
+)
+
 // outputPins is every line this package drives, in a fixed order.
 var outputPins = []int{
 	PinSol1, PinSol2, PinSol3, PinSol4, PinSol5,
-	PinPumpEnable, PinPumpPWM, PinPulserPWM,
+	PinPumpEnable, PinPulserPWM,
 	PinTENSEnable, PinTENSPhase, PinTENSPWM,
 	PinUrethralEnable, PinUrethralPhase, PinUrethralPWM,
 }
@@ -80,6 +96,11 @@ type Actuator struct {
 	mu     sync.Mutex
 	lines  map[int]gpio.OutputLine
 	closed bool
+	// pump is the amplitude channel for PinPumpPWM, nil when none was
+	// supplied. Nil is a working actuator with no pump amplitude: the vent
+	// still cuts the pump through PinPumpEnable, which is what guarantees it.
+	pump gpio.PWMLine
+	duty float64
 }
 
 // New claims every output line on chip, each driven Low.
@@ -87,8 +108,15 @@ type Actuator struct {
 // It fails if any line is already claimed: one owner per GPIO line is the
 // system's first safety rule, and a second Actuator is exactly the condition
 // that rule forbids. On failure every line claimed so far is released.
-func New(chip gpio.Chip) (*Actuator, error) {
-	a := &Actuator{lines: make(map[int]gpio.OutputLine, len(outputPins))}
+func New(chip gpio.Chip) (*Actuator, error) { return NewWithPump(chip, nil) }
+
+// NewWithPump is New plus the pump amplitude channel.
+//
+// pump may be nil, in which case SetPumpDuty errors and the vent cuts the
+// pump through PinPumpEnable alone. cmd/estop relies on that: a missing PWM
+// channel must never stop the emergency stop from running.
+func NewWithPump(chip gpio.Chip, pump gpio.PWMLine) (*Actuator, error) {
+	a := &Actuator{lines: make(map[int]gpio.OutputLine, len(outputPins)), pump: pump}
 	for _, pin := range outputPins {
 		l, err := chip.RequestOutput(pin, gpio.Low)
 		if err != nil {
@@ -98,6 +126,71 @@ func New(chip gpio.Chip) (*Actuator, error) {
 		a.lines[pin] = l
 	}
 	return a, nil
+}
+
+// SetPumpDuty sets pump amplitude and carries the L293D enable pin with it.
+//
+// The ordering is asymmetric on purpose — energize last, de-energize first:
+//
+//   - Raising (fraction > 0): duty is written FIRST, then enable goes High. A
+//     failed duty write therefore leaves enable Low and the pump off, rather
+//     than enabling the driver onto whatever duty the channel was left at.
+//   - Dropping (fraction == 0): enable goes Low FIRST, then duty is zeroed.
+//     Enable-low is the authoritative cut, so it goes first and its error is
+//     the one that counts.
+//
+// This is the only method in this package permitted to drive PinPumpEnable
+// High. Nothing else may.
+func (a *Actuator) SetPumpDuty(fraction float64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return errors.New("actuator: closed")
+	}
+	if a.pump == nil {
+		return errors.New("actuator: no pump PWM channel; pump amplitude unavailable")
+	}
+	fraction = gpio.ClampDuty(fraction)
+
+	enable, ok := a.lines[PinPumpEnable]
+	if !ok {
+		return fmt.Errorf("actuator: pin %d not claimed", PinPumpEnable)
+	}
+
+	if fraction == 0 {
+		// De-energize first: enable-low is the guarantee.
+		var errs []error
+		if err := enable.Set(gpio.Low); err != nil {
+			errs = append(errs, err)
+		}
+		if err := a.pump.SetDuty(0); err != nil {
+			errs = append(errs, err)
+		}
+		a.duty = 0
+		return errors.Join(errs...)
+	}
+
+	// Energize last: duty before enable, so a failed write cannot run the pump.
+	if err := a.pump.SetDuty(fraction); err != nil {
+		return fmt.Errorf("actuator: set pump duty: %w", err)
+	}
+	if err := enable.Set(gpio.High); err != nil {
+		// Best effort: do not leave a duty standing behind a failed enable.
+		// Record the zero too, so PumpDuty() does not keep reporting an
+		// amplitude that is no longer applied.
+		_ = a.pump.SetDuty(0)
+		a.duty = 0
+		return fmt.Errorf("actuator: raise pump enable: %w", err)
+	}
+	a.duty = fraction
+	return nil
+}
+
+// PumpDuty reports the last duty SetPumpDuty successfully applied.
+func (a *Actuator) PumpDuty() float64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.duty
 }
 
 // EnterFullVentState drives the machine to the spec 5.5 safe state:
@@ -149,9 +242,22 @@ func (a *Actuator) ventOnce() error {
 	set(PinUrethralPhase, gpio.Low)
 
 	// 2. Pulser off, then pump off (ActuatorControl::emergencyStop).
+	//
+	// PinPumpEnable going Low is the authoritative cut: it is a GPIO line this
+	// actuator owns exclusively, and with it low the L293D outputs are off
+	// whatever duty the PWM peripheral is producing. Its error is in errs and
+	// so can fail the vent.
 	set(PinPulserPWM, gpio.Low)
 	set(PinPumpEnable, gpio.Low)
-	set(PinPumpPWM, gpio.Low)
+	// Zeroing duty is belt-and-braces reinforcement AFTER that cut, and its
+	// failure is deliberately NOT in errs: an unreachable sysfs file must not
+	// report a failed vent when the enable line went low correctly.
+	if a.pump != nil {
+		if err := a.pump.SetDuty(0); err != nil {
+			log.Printf("actuator: vent could not zero pump duty (enable is already low, pump is off): %v", err)
+		}
+	}
+	a.duty = 0
 
 	// 3. Open every vent before closing any feed.
 	set(PinSol2, gpio.High) // outer chamber vent

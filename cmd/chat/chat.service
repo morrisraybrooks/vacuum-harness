@@ -1,0 +1,73 @@
+# The AI chat harness for the vacuum controller.
+#
+# Install:
+#   sudo cp chat /usr/local/bin/vacuum-chat
+#   sudo cp chat.service /etc/systemd/system/vacuum-chat.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now vacuum-chat
+#
+# This unit is NOT installed by anything in this repo. Installing it is a
+# deliberate act, and it needs estop installed first.
+
+[Unit]
+Description=Vacuum controller chat harness
+After=multi-user.target
+# The emergency stop claims every GPIO line exclusively. With it running this
+# process cannot drive hardware at all and falls back to dry-run, which is the
+# safe direction but probably not what you wanted — see HARDWARE_LIVE below.
+After=estop.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vacuum-chat
+
+# THE POINT OF THIS UNIT.
+#
+# cmd/chat vents on every exit path it can reach: a returned error, SIGINT and
+# SIGTERM all unwind through its deferred vent. What it cannot reach is
+# SIGKILL, a panic that takes the process out, or the OOM killer — no
+# in-process handler runs for those.
+#
+# That used to be survivable. It is not any more. The kernel releases GPIO
+# lines when a process dies, but an exported sysfs PWM channel KEEPS PRODUCING
+# ITS DUTY CYCLE with nobody owning it: a killed chat process can leave the
+# pump running. ExecStopPost runs on every stop, clean or not, including after
+# SIGKILL, which is the only place that case can be caught.
+#
+# -vent-once claims the lines, drives the spec 5.5 safe state, zeroes the pump
+# duty and exits. It zeroes the duty even when it cannot claim the lines,
+# because sysfs is not exclusive and the duty is the half that outlives the
+# process.
+ExecStopPost=/usr/local/bin/estop -vent-once
+
+# systemd's own kill path, in the right order: ask first, and only force the
+# issue after the process has had time to vent itself.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+Restart=on-failure
+RestartSec=5
+
+# Set this to drive real hardware. Unset, or with no GPIO chip and no PWM
+# channel, the process logs loudly and runs dry — it never reports itself live
+# when it is not.
+#Environment=HARDWARE_LIVE=1
+#Environment=GPIO_CHIP=/dev/gpiochip0
+Environment=CHAT_ADDR=127.0.0.1:8099
+
+# Hardware access, matching estop.service.
+SupplementaryGroups=gpio spi
+DeviceAllow=/dev/gpiochip0 rw
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The settings file holds the API key. Nothing else under the user's home is
+# reachable.
+ReadWritePaths=/var/lib/vacuum-chat
+Environment=CHAT_SETTINGS=/var/lib/vacuum-chat/settings.json
+StateDirectory=vacuum-chat
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

@@ -44,6 +44,8 @@ type config struct {
 	socket   string
 	channels []int
 	simulate bool
+	// ventOnce drives the safe state once and exits, for ExecStopPost=.
+	ventOnce bool
 
 	// onReady is called once everything is wired, for tests.
 	onReady func(*system)
@@ -54,6 +56,7 @@ type system struct {
 	chip     gpio.Chip
 	reader   adc.Reader
 	act      *actuator.Actuator
+	pump     gpio.PWMLine
 	latch    *estop.Latch
 	button   gpio.InputLine
 	watcher  *estop.ButtonWatcher
@@ -71,6 +74,8 @@ func main() {
 	flag.StringVar(&channelList, "channels", "0,1,2",
 		"pressure channels to watch (outer seal, tank, clitoral cylinder)")
 	flag.BoolVar(&cfg.simulate, "simulate", false, "run against fakes, with no hardware")
+	flag.BoolVar(&cfg.ventOnce, "vent-once", false,
+		"drive the machine to the safe state once and exit, then stop; for ExecStopPost=")
 	flag.Parse()
 
 	for _, f := range strings.Split(channelList, ",") {
@@ -83,6 +88,14 @@ func main() {
 			log.Fatalf("estop: bad -channels value %q: %v", f, err)
 		}
 		cfg.channels = append(cfg.channels, n)
+	}
+
+	// -vent-once is a one-shot: no watchers, no socket, no signal handling.
+	if cfg.ventOnce {
+		if err := ventNow(cfg); err != nil {
+			log.Fatalf("estop: %v", err)
+		}
+		return
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -123,7 +136,26 @@ func build(cfg config) (*system, error) {
 		s.reader = r
 	}
 
-	act, err := actuator.New(s.chip)
+	// The pump amplitude pin is a PWM channel, not a GPIO line, so it is not
+	// covered by this command's exclusive line claims. Claim it too, so
+	// "owns every output line on the controller" stays true and a latch trip
+	// zeroes pump duty as well as dropping enable.
+	//
+	// If the channel is unavailable, estop STILL STARTS with no pump channel:
+	// enable-low is the authoritative cut and must never depend on sysfs. A
+	// missing PWM channel may not stop the emergency stop from running.
+	if cfg.simulate {
+		s.pump = gpio.NewFakePWM()
+	} else {
+		pump, err := openPumpPWM()
+		if err != nil {
+			log.Printf("estop: pump PWM channel unavailable (%v); continuing with enable-low only, which is the authoritative cut", err)
+		} else {
+			s.pump = pump
+		}
+	}
+
+	act, err := actuator.NewWithPump(s.chip, s.pump)
 	if err != nil {
 		s.Close()
 		return nil, err
@@ -159,6 +191,9 @@ func (s *system) Close() error {
 	}
 	if s.act != nil {
 		errs = append(errs, s.act.Close())
+	}
+	if s.pump != nil {
+		errs = append(errs, s.pump.Close())
 	}
 	if s.reader != nil {
 		errs = append(errs, s.reader.Close())

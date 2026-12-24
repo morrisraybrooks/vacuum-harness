@@ -102,7 +102,7 @@ are what make that slice safe to do.
   - `func (c Config) Save(path string) error`
   - `type Clamp struct { Field string \`json:"field"\`; Requested float64 \`json:"requested"\`; Applied float64 \`json:"applied"\`; Limit string \`json:"limit"\` }` — the json tags are lowercase because Task 4's status test reads them that way.
 
-- [ ] **Step 1: Write the failing test for defaults matching the floor**
+- [x] **Step 1: Write the failing test for defaults matching the floor**
 
 ```go
 func TestDefaultsMatchTheSafetyFloor(t *testing.T) {
@@ -119,21 +119,21 @@ func TestDefaultsMatchTheSafetyFloor(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 Run: `go test ./config/ -run TestDefaultsMatchTheSafetyFloor -v`
 Expected: FAIL — package `config` does not exist.
 
-- [ ] **Step 3: Define the tab structs in `config/config.go` and `Default()` in `config/defaults.go`**
+- [x] **Step 3: Define the tab structs in `config/config.go` and `Default()` in `config/defaults.go`**
 
 The struct field order and the yaml tags follow the Qt tabs and groups in the spec's section 8a, not the Go agent structs. Every restart-only field carries a `# restart required` comment in `harness.yaml`. Each tab struct holds its groups as named sub-structs so the settings page maps one group to one struct.
 
-- [ ] **Step 4: Run it and watch it pass**
+- [x] **Step 4: Run it and watch it pass**
 
 Run: `go test ./config/ -run TestDefaultsMatchTheSafetyFloor -v`
 Expected: PASS
 
-- [ ] **Step 5: Write the failing round-trip test**
+- [x] **Step 5: Write the failing round-trip test**
 
 ```go
 func TestSaveThenLoadPreservesEveryField(t *testing.T) {
@@ -157,12 +157,12 @@ func TestSaveThenLoadPreservesEveryField(t *testing.T) {
 }
 ```
 
-- [ ] **Step 6: Run it, watch it fail, implement `Load` and `Save`, watch it pass**
+- [x] **Step 6: Run it, watch it fail, implement `Load` and `Save`, watch it pass**
 
 Run: `go test ./config/ -v`
 Expected: FAIL then PASS. `Save` writes with `yaml.Marshal`; `Load` starts from `Default()` and unmarshals over it, so a key absent from the file keeps its floor-compliant default rather than Go's zero value (Review Focus 2).
 
-- [ ] **Step 7: Write the failing test for an absent file**
+- [x] **Step 7: Write the failing test for an absent file**
 
 ```go
 func TestLoadingAnAbsentFileGivesDefaults(t *testing.T) {
@@ -179,12 +179,12 @@ func TestLoadingAnAbsentFileGivesDefaults(t *testing.T) {
 }
 ```
 
-- [ ] **Step 8: Run it, watch it fail, make it pass**
+- [x] **Step 8: Run it, watch it fail, make it pass**
 
 Run: `go test ./config/ -v`
 Expected: FAIL then PASS.
 
-- [ ] **Step 8a: Write the failing test for Review Focus 2 — a safety key absent from the file**
+- [x] **Step 8a: Write the failing test for Review Focus 2 — a safety key absent from the file**
 
 ```go
 // A hand-edited file that omits a safety key must take the floor-compliant
@@ -210,12 +210,12 @@ func TestAnOmittedSafetyKeyTakesTheDefaultNotZero(t *testing.T) {
 }
 ```
 
-- [ ] **Step 8b: Run it, watch it fail or pass, and make it pass**
+- [x] **Step 8b: Run it, watch it fail or pass, and make it pass**
 
 Run: `go test ./config/ -run TestAnOmittedSafetyKey -v`
 Expected: FAIL then PASS. If it passes first time, `Load` already unmarshals over `Default()`; say so in the ledger rather than removing the test.
 
-- [ ] **Step 9: Write `config/harness.yaml` from `Default()` and assert the shipped file loads clean**
+- [x] **Step 9: Write `config/harness.yaml` from `Default()` and assert the shipped file loads clean**
 
 ```go
 func TestTheShippedConfigLoadsWithoutClamping(t *testing.T) {
@@ -232,7 +232,7 @@ func TestTheShippedConfigLoadsWithoutClamping(t *testing.T) {
 }
 ```
 
-- [ ] **Step 10: Run the package suite and commit**
+- [x] **Step 10: Run the package suite and commit**
 
 Run: `go test ./config/ -race -count=1`
 Expected: ok
@@ -257,7 +257,7 @@ git commit -m "feat(config): tab-shaped config file with floor-compliant default
   - `func (c *Config) ClampToFloor() []Clamp`
   - `func (c Config) Validate() []error`
 
-- [ ] **Step 1: Write the failing test — the Go default is above the floor**
+- [x] **Step 1: Write the failing test — the Go default is above the floor**
 
 ```go
 func TestTheOldGoDefaultIsClampedToTheFloor(t *testing.T) {
@@ -278,7 +278,7 @@ func TestTheOldGoDefaultIsClampedToTheFloor(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Write the failing test for Review Focus 1 — the no-margin band**
+- [x] **Step 2: Write the failing test for Review Focus 1 — the no-margin band**
 
 ```go
 // A ceiling between the stimulation max (75) and the e-stop trip (80) is
@@ -297,21 +297,21 @@ func TestACeilingBelowTheTripButAboveTheMaxIsStillClamped(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Run both, watch them fail**
+- [x] **Step 3: Run both, watch them fail**
 
 Run: `go test ./config/ -run Clamp -v`
 Expected: FAIL — `ClampToFloor` undefined.
 
-- [ ] **Step 4: Implement `ClampToFloor` in `config/clamp.go`**
+- [x] **Step 4: Implement `ClampToFloor` in `config/clamp.go`**
 
 Ceilings and their floors: `MaxPressureMmHg` → `limits.MaxPressureStimulationMmHg`; `WarningThresholdMmHg` → `limits.WarningThresholdMmHg`; `AntiDetachmentThresholdMmHg` → `limits.DefaultDetachmentThresholdMmHg`. Each clamp appends a `Clamp` naming the field, the requested value, the applied value, and the `limits` constant that bound it. Lowering is never clamped.
 
-- [ ] **Step 5: Run them and watch them pass**
+- [x] **Step 5: Run them and watch them pass**
 
 Run: `go test ./config/ -run Clamp -v`
 Expected: PASS
 
-- [ ] **Step 6: Write the failing test for Review Focus 3 — inverted values**
+- [x] **Step 6: Write the failing test for Review Focus 3 — inverted values**
 
 ```go
 func TestInvertedLimitsAreReportedNotReordered(t *testing.T) {
@@ -328,12 +328,12 @@ func TestInvertedLimitsAreReportedNotReordered(t *testing.T) {
 }
 ```
 
-- [ ] **Step 7: Run it, watch it fail, implement `Validate`, watch it pass**
+- [x] **Step 7: Run it, watch it fail, implement `Validate`, watch it pass**
 
 Run: `go test ./config/ -v`
 Expected: FAIL then PASS. `Validate` reports and never mutates.
 
-- [ ] **Step 8: Write the failing test for Review Focus 4 — a clamp is not written back as the user's choice**
+- [x] **Step 8: Write the failing test for Review Focus 4 — a clamp is not written back as the user's choice**
 
 ```go
 func TestAClampedValueIsNotSavedAsIfChosen(t *testing.T) {
@@ -362,7 +362,7 @@ func TestAClampedValueIsNotSavedAsIfChosen(t *testing.T) {
 }
 ```
 
-- [ ] **Step 9: Run it, watch it fail or pass, make `Load` clamp without rewriting, run the suite, commit**
+- [x] **Step 9: Run it, watch it fail or pass, make `Load` clamp without rewriting, run the suite, commit**
 
 Run: `go test ./config/ -race -count=1`
 Expected: ok
@@ -384,7 +384,7 @@ git commit -m "feat(config): clamp safety ceilings to the floor and record every
 - Consumes: Task 1's `config.Config`.
 - Produces: `func (a *SafetyGuardianAgent) ApplyConfig(c config.Config) error` and a `SafetyGuardianConfig` whose pressure fields are `MaxPressureMmHg`, `MinPressureMmHg`, `MaxVacuumMmHg`.
 
-- [ ] **Step 1: Write the failing test that the mbar spelling is gone**
+- [x] **Step 1: Write the failing test that the mbar spelling is gone**
 
 ```go
 func TestNoMbarFieldSurvives(t *testing.T) {
@@ -397,7 +397,7 @@ func TestNoMbarFieldSurvives(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Write the failing test that the agent takes its limits from config**
+- [x] **Step 2: Write the failing test that the agent takes its limits from config**
 
 ```go
 func TestApplyConfigSetsTheEnforcedCeiling(t *testing.T) {
@@ -413,23 +413,23 @@ func TestApplyConfigSetsTheEnforcedCeiling(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Run both and watch them fail**
+- [x] **Step 3: Run both and watch them fail**
 
 Run: `go test ./safety/ -run "Mbar|ApplyConfig" -v`
 Expected: FAIL
 
-- [ ] **Step 4: Rename the three fields to mmHg, convert the defaults, and update the four enforcement sites**
+- [x] **Step 4: Rename the three fields to mmHg, convert the defaults, and update the four enforcement sites**
 
 Defaults become `MaxPressureMmHg: limits.MaxPressureStimulationMmHg` (75.0), `MinPressureMmHg: -75.0` (the converted -100 mbar), `MaxVacuumMmHg: limits.MaxPressureStimulationMmHg` (75.0, down from the 112.5 the old 150 mbar converted to). The message strings at 430, 448 and 462 change their unit from `mbar` to `mmHg`. `MaxTemperatureC` is out of scope and unchanged.
 
 Touch only these fields and their use sites. **Do not run `gofmt -w safety/`** — format only the lines you edited, or an unrelated reformat will bury the change.
 
-- [ ] **Step 5: Run them and watch them pass**
+- [x] **Step 5: Run them and watch them pass**
 
 Run: `go test ./safety/ -run "Mbar|ApplyConfig" -v`
 Expected: PASS
 
-- [ ] **Step 6: Write the failing test for Review Focus 5 — a ceiling may not rise mid-session**
+- [x] **Step 6: Write the failing test for Review Focus 5 — a ceiling may not rise mid-session**
 
 ```go
 func TestACeilingCannotRiseWhileASessionRuns(t *testing.T) {
@@ -458,12 +458,12 @@ func TestACeilingCannotRiseWhileASessionRuns(t *testing.T) {
 }
 ```
 
-- [ ] **Step 7: Run it, watch it fail, add `SetSessionActive` and the down-only rule, watch it pass**
+- [x] **Step 7: Run it, watch it fail, add `SetSessionActive` and the down-only rule, watch it pass**
 
 Run: `go test ./safety/ -race -count=1`
 Expected: ok. The refusal returns an error naming the field and both values; a whole-file save containing one illegal raise is refused as a whole, so the caller cannot half-apply it.
 
-- [ ] **Step 8: Run the full suite and commit**
+- [x] **Step 8: Run the full suite and commit**
 
 Run: `go test ./... -race -count=1`
 Expected: all packages ok
@@ -487,7 +487,7 @@ git commit -m "fix(safety): one pressure unit, and ceilings that come from confi
 - Consumes: Task 1's `Load`, Task 2's `Clamp`, Task 3's `ApplyConfig`.
 - Produces: `func (s *Server) SetConfig(c config.Config, clamps []config.Clamp)`; `GET /api/v1/status` gains a `config` object with `clamped` and `path`.
 
-- [ ] **Step 1: Write the failing test that status reports a clamp**
+- [x] **Step 1: Write the failing test that status reports a clamp**
 
 ```go
 func TestStatusReportsEveryClamp(t *testing.T) {
@@ -521,25 +521,25 @@ func TestStatusReportsEveryClamp(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 Run: `go test ./api/ -run TestStatusReportsEveryClamp -v`
 Expected: FAIL — `SetConfig` undefined.
 
-- [ ] **Step 3: Add `SetConfig` and the `config` object in `handleStatus`**
+- [x] **Step 3: Add `SetConfig` and the `config` object in `handleStatus`**
 
 `SetConfig` stores under `s.mu` like every other field; `handleStatus` reads it through an accessor, following the `started()` and `orchestratorRef()` pattern added in the control-endpoints slice. An empty clamp list serialises as `[]`, not `null`, so the page can render it without a nil check.
 
-- [ ] **Step 4: Run it and watch it pass**
+- [x] **Step 4: Run it and watch it pass**
 
 Run: `go test ./api/ -run TestStatusReportsEveryClamp -v`
 Expected: PASS
 
-- [ ] **Step 5: Add a `-config` flag and wire boot in `cmd/server/main.go`**
+- [x] **Step 5: Add a `-config` flag and wire boot in `cmd/server/main.go`**
 
 Default `config/harness.yaml`. On boot: `Load`, then log every clamp at ERROR naming field, requested, applied and the bounding constant, then `Validate` and log each error, then `ApplyConfig` on the SafetyGuardian, then `SetConfig` on the API server. A clamp never stops the boot; a `Validate` error never stops the boot. An unreadable-but-present file is fatal, because that is a typo the operator must see rather than a silent fall back to defaults.
 
-- [ ] **Step 6: Verify the clamp is visible at runtime, not just in tests**
+- [x] **Step 6: Verify the clamp is visible at runtime, not just in tests**
 
 ```bash
 printf 'safety:\n  pressure_limits:\n    max_pressure_mmhg: 150.0\n' > /tmp/claude-1000/s/629272937397/scratchpad/bad.yaml
@@ -549,7 +549,7 @@ curl -s http://127.0.0.1:8099/api/v1/status | python3 -m json.tool | grep -A6 '"
 ```
 Expected: an ERROR line naming 150 → 75, and a `clamped` array with one entry in the status body. Stop the process afterwards.
 
-- [ ] **Step 7: Run the full suite, vet, cross-build, and commit**
+- [x] **Step 7: Run the full suite, vet, cross-build, and commit**
 
 Run:
 ```bash

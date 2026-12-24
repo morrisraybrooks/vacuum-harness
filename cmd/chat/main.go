@@ -9,10 +9,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/morris/vacuum-agents/harness"
@@ -21,6 +24,15 @@ import (
 )
 
 func main() {
+	if err := run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run builds the server and serves until ctx is done or serving fails.
+// Every exit path returns through here, so the deferred vent-and-release in
+// serveWithCleanup always fires.
+func run(ctx context.Context) error {
 	addr := os.Getenv("CHAT_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8099"
@@ -36,7 +48,7 @@ func main() {
 	// Create LLM client from settings
 	client, err := llmClientFromSettings(store.Get())
 	if err != nil {
-		log.Fatalf("llm init: %v", err)
+		return fmt.Errorf("llm init: %w", err)
 	}
 
 	newExec, mode, cleanup := selectExecutor()
@@ -63,7 +75,55 @@ func main() {
 
 	log.Printf("vacuum chat (%s) listening on http://%s", mode, addr)
 	log.Printf("Settings file: %s", settingsFile)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	return serveWithCleanup(ctx, &http.Server{Addr: addr, Handler: mux}, cleanup)
+}
+
+// shutdownGrace bounds the graceful drain: in-flight turns get this long to
+// finish before the server is closed out from under them.
+const shutdownGrace = 5 * time.Second
+
+// serve runs srv until ctx is done or listening fails.
+//
+// On cancellation it drains the server gracefully and returns nil: a
+// requested shutdown is not a failure. http.ErrServerClosed is likewise not
+// an error. Anything else — a port already in use, most often — comes back
+// to the caller.
+func serve(ctx context.Context, srv *http.Server) error {
+	// Buffered so the serving goroutine can always finish, even once this
+	// function has returned down the ctx.Done() path.
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+
+	select {
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		defer cancel()
+		if err := srv.Shutdown(sctx); err != nil {
+			// Report it, but do not call a requested shutdown a failure:
+			// the caller's cleanup still has to vent either way.
+			log.Printf("chat: graceful shutdown: %v", err)
+		}
+		return nil
+	}
+}
+
+// serveWithCleanup is serve with cleanup guaranteed to run before it
+// returns, on every path serve can take.
+//
+// This is the whole fix: a deferred call in a function that RETURNS does
+// run, where the old defer above log.Fatal(ListenAndServe(...)) never did,
+// because log.Fatal exits via os.Exit and os.Exit skips defers. sync.Once
+// keeps a signal and a listen error racing each other from venting twice
+// and closing the same GPIO lines from two goroutines.
+func serveWithCleanup(ctx context.Context, srv *http.Server, cleanup func()) error {
+	var once sync.Once
+	defer once.Do(cleanup)
+	return serve(ctx, srv)
 }
 
 // llmClientFromSettings creates an LLM client from settings.
@@ -114,11 +174,31 @@ func selectExecutor() (func() harness.Executor, string, func()) {
 	// One machine owns the GPIO lines; every session shares it (single-user
 	// device). Vent and release on shutdown.
 	exec := harness.NewHardwareExecutor(m)
-	cleanup := func() {
-		_ = m.SafeState()
-		_ = m.Close()
-	}
+	cleanup := func() { ventAndRelease(m) }
 	return func() harness.Executor { return exec }, "LIVE hardware", cleanup
+}
+
+// venter is the shutdown face of the machine: vent, then release. Narrow so
+// a test can watch what happens when either half fails.
+type venter interface {
+	SafeState() error
+	Close() error
+}
+
+// ventAndRelease drives the machine safe and hands the lines back, logging
+// either failure instead of discarding it.
+//
+// A failed vent is the one thing an operator must see in the log: the pump
+// may still be running. Close is attempted even when the vent fails —
+// ActuatorMachine.Close vents again on its way out, so it is a second chance
+// at safe, not a reason to give up on one.
+func ventAndRelease(m venter) {
+	if err := m.SafeState(); err != nil {
+		log.Printf("chat: VENT FAILED on shutdown: %v -- check the machine", err)
+	}
+	if err := m.Close(); err != nil {
+		log.Printf("chat: releasing hardware: %v", err)
+	}
 }
 
 func truthy(s string) bool {

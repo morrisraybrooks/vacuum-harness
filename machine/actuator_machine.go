@@ -235,6 +235,10 @@ func (m *ActuatorMachine) Close() error {
 	if m.pump != nil {
 		keep(m.pump.Close())
 	}
+	if m.reader != nil {
+		// The machine opened the SPI node, so the machine hands it back.
+		keep(m.reader.Close())
+	}
 	if m.act != nil {
 		keep(m.act.Close())
 	}

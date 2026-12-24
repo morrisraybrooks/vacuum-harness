@@ -192,3 +192,5 @@ func TestRunNeverBlocksAVent(t *testing.T) {
 		t.Fatalf("vents = %d, want 1000", got)
 	}
 }
+
+var errTest = errors.New("spi transfer")

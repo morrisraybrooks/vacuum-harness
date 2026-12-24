@@ -128,19 +128,33 @@ func TestTakeSampleTreatsARailPinnedReadingAsAFaultNotALowPressure(t *testing.T)
 	}
 }
 
-func TestTakeSampleFaultsOnlyWhenEveryChannelIsUnusable(t *testing.T) {
+// Railed and unreadable are different conditions and are reported
+// differently: a railed channel is a reading off the top of the scale and
+// stops the session at once, while unreadable channels are missing data and
+// stop it only once no channel reads at all.
+func TestTakeSampleReportsRailedSeparatelyFromUnreadable(t *testing.T) {
 	r := adc.NewFakeReader()
 	for _, ch := range PressureChannels() {
 		r.SetRaw(ch, adc.RailRaw)
 	}
-	if s := TakeSample(r, PressureChannels(), time.Now()); s.Fault == nil {
-		t.Fatal("Fault = nil with every channel railed")
+	s := TakeSample(r, PressureChannels(), time.Now())
+	if !s.Railed {
+		t.Fatal("Railed = false with every channel railed")
+	}
+	if s.Fault != nil {
+		t.Errorf("Fault = %v for railed channels; railed is a reading, not missing data", s.Fault)
 	}
 
+	// Two channels now read, but channel 0 is still at the rail: that is
+	// still an off-scale reading and must not be masked.
 	r.SetPressure(1, 12)
 	r.SetPressure(2, 15)
-	if s := TakeSample(r, PressureChannels(), time.Now()); s.Fault != nil {
-		t.Fatalf("Fault = %v with two channels readable, want nil", s.Fault)
+	s = TakeSample(r, PressureChannels(), time.Now())
+	if !s.Railed {
+		t.Error("Railed = false with channel 0 still at the rail and its neighbours healthy")
+	}
+	if s.Fault != nil {
+		t.Errorf("Fault = %v with two channels readable, want nil", s.Fault)
 	}
 }
 

@@ -73,6 +73,29 @@ func (m *Manager) SetSupervisor(sup *Supervisor) {
 	m.sup = sup
 }
 
+// StopAll ends every live session with the given reason, reported as not a
+// safeword: the user said nothing, the sensor did.
+//
+// Used by the pressure supervisor, which is server-scoped and so cannot know
+// which session is in front of someone. A stop that ended only the session
+// that happened to emit the next action would leave the others showing as
+// live after the machine had been vented under them.
+func (m *Manager) StopAll(reason string) {
+	m.mu.Lock()
+	live := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		live = append(live, s)
+	}
+	m.mu.Unlock()
+
+	// Outside m.mu: stopNow takes the session's own lock and runs the vent.
+	for _, s := range live {
+		if !s.Done() {
+			s.stopNow(reason, false)
+		}
+	}
+}
+
 // Get returns a session by id.
 func (m *Manager) Get(id string) (*Session, bool) {
 	m.mu.Lock()

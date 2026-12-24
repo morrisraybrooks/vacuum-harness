@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/morris/vacuum-agents/config"
 	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/harness"
 	"github.com/morris/vacuum-agents/llm"
@@ -77,6 +78,15 @@ func run(ctx context.Context) error {
 			<-supDone
 		}()
 		mgr.SetSupervisor(sup)
+		// The machine-level hooks were wired in selectExecutorWithSensor,
+		// which has no manager. Chain the session side on here, after the
+		// vent, so a pressure stop ends every live session rather than only
+		// the one that emits the next action.
+		sup.SetActions(sup.OnBackOff(), func(reason string) error {
+			err := sup.OnStop()(reason)
+			mgr.StopAll(reason)
+			return err
+		})
 	}
 
 	mux := http.NewServeMux()
@@ -229,7 +239,7 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 	exec := harness.NewHardwareExecutor(m)
 	cleanup := ventOnce(m)
 
-	th, err := harness.ThresholdsFromConfig(pressureWarnMmHg, pressureStopMmHg)
+	th, err := pressureThresholds(configPath())
 	if err != nil {
 		// A ladder that cannot protect anything is not a reason to run
 		// without one.
@@ -238,28 +248,77 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 		return dry, "DRY-RUN hardware (live requested, bad pressure ladder)", noCleanup, nil
 	}
 	sup := harness.NewSupervisor(reader, th, pressurePollHz)
+	// The supervisor acts on the machine itself. Without this it only
+	// published a rung, and nothing cut the pump until the Operator happened
+	// to emit another action — so between turns the machine could keep
+	// drawing above the stop threshold while the screen said STOPPING.
+	//
+	// onStop vents first and ends the sessions second: the hardware comes
+	// before the bookkeeping.
+	sup.SetActions(
+		func() error { return m.SetIntensity(0) },
+		func(reason string) error {
+			log.Printf("pressure STOP: %s", reason)
+			return m.SafeState()
+		},
+	)
 	log.Printf("pressure supervision: back off at %.1f mmHg, stop at %.1f mmHg, polling %d Hz",
 		th.WarnMmHg, th.StopMmHg, pressurePollHz)
 
 	return func() harness.Executor { return exec }, "LIVE hardware", cleanup, sup
 }
 
-// The ladder a live session runs under, from config/harness.yaml's
-// safety.pressure_limits. Read here rather than threaded through the settings
-// store, which holds LLM configuration, not safety limits.
-const (
-	pressureWarnMmHg = 60
-	pressureStopMmHg = 70
-	pressurePollHz   = 20
-)
+// pressurePollHz is how often a live session reads the sensor. The ladder
+// itself is NOT a constant here: it comes from config/harness.yaml, so that
+// editing warning_threshold_mmhg actually changes what the machine does.
+const pressurePollHz = 20
+
+// configPath is where the harness config lives. CHAT_CONFIG overrides, the
+// same way CHAT_SETTINGS does for the LLM settings.
+func configPath() string {
+	if p := os.Getenv("CHAT_CONFIG"); p != "" {
+		return p
+	}
+	return "config/harness.yaml"
+}
+
+// pressureThresholds reads the ladder from the harness config.
+//
+// The numbers live in safety.pressure_limits, are clamped to the floor in
+// safety/limits on load, and are reported by the API. An absent file falls
+// back to the package defaults, which are the same values the shipped file
+// carries; a file that parses but asks for a ladder that cannot protect
+// anything is an error, not something to quietly ignore.
+func pressureThresholds(path string) (harness.Thresholds, error) {
+	cfg, clamps, err := config.Load(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			log.Printf("pressure: no config at %s; using the default ladder", path)
+			return harness.DefaultThresholds(), nil
+		}
+		return harness.Thresholds{}, err
+	}
+	for _, cl := range clamps {
+		log.Printf("pressure: %s clamped to %.1f (asked for %.1f)", cl.Field, cl.Applied, cl.Requested)
+	}
+	pl := cfg.Safety.PressureLimits
+	return harness.ThresholdsFromConfig(pl.WarningThresholdMmHg, pl.MaxPressureMmHg)
+}
 
 // checkSensor refuses a live session whose pressure sensor cannot be read at
 // all. One dead channel among three is tolerated — supervision still has two
 // — but no readable channel means no supervision, and starting anyway is the
 // blind session this subsystem exists to end.
 func checkSensor(r adc.Reader) error {
-	if s := harness.TakeSample(r, harness.PressureChannels(), time.Now()); s.Fault != nil {
+	s := harness.TakeSample(r, harness.PressureChannels(), time.Now())
+	if s.Fault != nil {
 		return s.Fault
+	}
+	if s.Railed {
+		// Not missing data: a reading at or above where the sensor can
+		// measure. Starting a session on it would start one already past
+		// the stop threshold.
+		return fmt.Errorf("pressure channel %d is pinned at the rail", s.RailedChannel)
 	}
 	return nil
 }

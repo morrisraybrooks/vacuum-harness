@@ -129,6 +129,18 @@ type Sample struct {
 	Channel int
 	Fault   error
 	At      time.Time
+
+	// Railed is true when any watched channel is pinned at the rail.
+	//
+	// That is NOT missing data: a railed pressure channel is the highest
+	// pressure the front end can express, at or above about 78.8 mmHg. It
+	// must never be dropped in favour of a healthier neighbour — channel 0
+	// is the outer seal, the one on the body, and reading an off-scale
+	// sensor as "ignore that one" is the spec's anti-goal with an extra
+	// step. A railed channel stops the session outright.
+	Railed bool
+	// RailedChannel is the channel that railed, -1 when none did.
+	RailedChannel int
 }
 
 // PressureChannels is the set of channels behind the pressure divider.
@@ -152,20 +164,26 @@ func PressureChannels() []int {
 // Named TakeSample rather than Sample because a package cannot hold a type
 // and a function of the same name.
 func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
-	s := Sample{At: now, Channel: -1, MmHg: -1}
+	s := Sample{At: now, Channel: -1, MmHg: -1, RailedChannel: -1}
 
 	var lastErr error
 	faulted := 0
 	for _, ch := range channels {
 		v, err := r.ReadPressure(ch)
 		if err != nil {
+			// Missing data. Tolerable while another channel still reads:
+			// two sensors are still supervision.
 			faulted++
 			lastErr = err
 			continue
 		}
 		if v < 0 {
-			faulted++
-			lastErr = fmt.Errorf("channel %d pinned at the rail", ch)
+			// Off the top of the scale, not missing. Recorded, never
+			// skipped, and not counted as a fault — a railed sensor is a
+			// reading, and the session stops on it.
+			if !s.Railed {
+				s.Railed, s.RailedChannel = true, ch
+			}
 			continue
 		}
 		if s.Channel < 0 || v > s.MmHg {
@@ -175,7 +193,9 @@ func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
 
 	if s.Channel < 0 {
 		s.MmHg = 0
-		s.Fault = fmt.Errorf("pressure: all %d channels unreadable: %w", faulted, lastErr)
+		if !s.Railed {
+			s.Fault = fmt.Errorf("pressure: all %d channels unreadable: %w", faulted, lastErr)
+		}
 	}
 	return s
 }

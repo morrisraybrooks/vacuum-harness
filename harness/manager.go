@@ -17,6 +17,7 @@ type Manager struct {
 	client   *llm.Client
 	newExec  func() Executor
 	persona  string
+	sup      *Supervisor
 }
 
 // SetLLMClient updates the LLM client used by the manager. This allows
@@ -56,8 +57,20 @@ func (m *Manager) CreateGame(goal, gameKey string) *Session {
 	m.seq++
 	id := fmt.Sprintf("sess-%d", m.seq)
 	s := NewGameSession(id, goal, game, m.client, m.newExec(), m.persona)
+	if m.sup != nil {
+		s.SetSupervisor(m.sup)
+	}
 	m.sessions[id] = s
 	return s
+}
+
+// SetSupervisor gives every session created from here on the same pressure
+// supervisor. One machine, one sensor, one supervisor: sessions share it the
+// way they already share the executor.
+func (m *Manager) SetSupervisor(sup *Supervisor) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sup = sup
 }
 
 // Get returns a session by id.

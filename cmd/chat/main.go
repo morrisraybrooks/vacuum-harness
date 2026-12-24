@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/harness"
 	"github.com/morris/vacuum-agents/llm"
 	"github.com/morris/vacuum-agents/machine"
@@ -58,9 +59,25 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("llm init: %w", err)
 	}
 
-	newExec, mode, cleanup := selectExecutor()
+	newExec, mode, cleanup, sup := selectExecutorWithSensor()
 	defer cleanup()
 	mgr := harness.NewManager(client, newExec, "")
+
+	// The supervisor polls for as long as the server runs, and stops before
+	// the lines are handed back.
+	if sup != nil {
+		supCtx, stopSup := context.WithCancel(ctx)
+		supDone := make(chan struct{})
+		go func() {
+			defer close(supDone)
+			_ = sup.Run(supCtx)
+		}()
+		defer func() {
+			stopSup()
+			<-supDone
+		}()
+		mgr.SetSupervisor(sup)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
@@ -168,21 +185,42 @@ func llmClientFromSettings(s Settings) (*llm.Client, error) {
 // falls back loudly to dry-run so a dev machine can never pretend to be live.
 // It returns a per-session executor factory, a mode label, and a cleanup.
 func selectExecutor() (func() harness.Executor, string, func()) {
+	newExec, mode, cleanup, _ := selectExecutorWithSensor()
+	return newExec, mode, cleanup
+}
+
+// selectExecutorWithSensor is selectExecutor plus the pressure supervisor a
+// live session runs under. The supervisor is nil in every dry-run mode: a
+// session with no hardware has nothing to supervise.
+func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harness.Supervisor) {
 	dry := func() harness.Executor { return harness.NewLogExecutor(500) }
 	noCleanup := func() {}
 
 	if !truthy(os.Getenv("HARDWARE_LIVE")) {
-		return dry, "DRY-RUN hardware", noCleanup
+		return dry, "DRY-RUN hardware", noCleanup, nil
 	}
 
 	chipPath := os.Getenv("GPIO_CHIP")
 	if chipPath == "" {
 		chipPath = "/dev/gpiochip0"
 	}
-	m, err := machine.Open(chipPath)
+	spiDevice := os.Getenv("SPI_DEVICE")
+	if spiDevice == "" {
+		spiDevice = "/dev/spidev0.0"
+	}
+
+	m, reader, err := machine.OpenWithSensor(chipPath, spiDevice, adc.DefaultSPISpeedHz)
 	if err != nil {
 		log.Printf("HARDWARE_LIVE set but GPIO %q unavailable (%v); falling back to DRY-RUN", chipPath, err)
-		return dry, "DRY-RUN hardware (live requested, no GPIO)", noCleanup
+		return dry, "DRY-RUN hardware (live requested, no GPIO)", noCleanup, nil
+	}
+
+	// A live session must not start blind: pressure supervision is the only
+	// thing watching while cmd/estop cannot run alongside it.
+	if err := checkSensor(reader); err != nil {
+		log.Printf("HARDWARE_LIVE set but the pressure sensor is unreadable (%v); falling back to DRY-RUN rather than driving blind", err)
+		_ = m.Close()
+		return dry, "DRY-RUN hardware (live requested, no sensor)", noCleanup, nil
 	}
 
 	log.Printf("HARDWARE_LIVE: driving real actuator on %s", chipPath)
@@ -190,7 +228,40 @@ func selectExecutor() (func() harness.Executor, string, func()) {
 	// device). Vent and release on shutdown.
 	exec := harness.NewHardwareExecutor(m)
 	cleanup := ventOnce(m)
-	return func() harness.Executor { return exec }, "LIVE hardware", cleanup
+
+	th, err := harness.ThresholdsFromConfig(pressureWarnMmHg, pressureStopMmHg)
+	if err != nil {
+		// A ladder that cannot protect anything is not a reason to run
+		// without one.
+		log.Printf("HARDWARE_LIVE set but the pressure ladder is invalid (%v); falling back to DRY-RUN", err)
+		cleanup()
+		return dry, "DRY-RUN hardware (live requested, bad pressure ladder)", noCleanup, nil
+	}
+	sup := harness.NewSupervisor(reader, th, pressurePollHz)
+	log.Printf("pressure supervision: back off at %.1f mmHg, stop at %.1f mmHg, polling %d Hz",
+		th.WarnMmHg, th.StopMmHg, pressurePollHz)
+
+	return func() harness.Executor { return exec }, "LIVE hardware", cleanup, sup
+}
+
+// The ladder a live session runs under, from config/harness.yaml's
+// safety.pressure_limits. Read here rather than threaded through the settings
+// store, which holds LLM configuration, not safety limits.
+const (
+	pressureWarnMmHg = 60
+	pressureStopMmHg = 70
+	pressurePollHz   = 20
+)
+
+// checkSensor refuses a live session whose pressure sensor cannot be read at
+// all. One dead channel among three is tolerated — supervision still has two
+// — but no readable channel means no supervision, and starting anyway is the
+// blind session this subsystem exists to end.
+func checkSensor(r adc.Reader) error {
+	if s := harness.TakeSample(r, harness.PressureChannels(), time.Now()); s.Fault != nil {
+		return s.Fault
+	}
+	return nil
 }
 
 // venter is the shutdown face of the machine: vent, then release. Narrow so

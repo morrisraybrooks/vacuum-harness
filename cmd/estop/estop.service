@@ -60,5 +60,9 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX
 MemoryDenyWriteExecute=yes
 
+# A clean stop of THIS unit should also leave the machine vented. The daemon
+# vents on SIGTERM itself; this covers the kill path where it cannot.
+ExecStopPost=/usr/local/bin/estop -vent-once
+
 [Install]
 WantedBy=multi-user.target

@@ -27,6 +27,15 @@ Hardware is dry-run unless `HARDWARE_LIVE` is set *and* both the GPIO chip and
 the PWM channel open. If either is missing the process logs loudly and falls
 back to dry-run; it never reports itself live when it is not.
 
+**A killed process cannot vent itself.** `cmd/chat` vents on every exit path it
+can reach — a returned error, SIGINT, SIGTERM — but nothing in-process runs on
+SIGKILL, a panic, or the OOM killer. That matters because an exported sysfs PWM
+channel keeps producing its duty cycle after the process is gone, so a killed
+chat process can leave the pump running. The cover for that is
+`ExecStopPost=/usr/local/bin/estop -vent-once` on the unit, which systemd runs
+on every stop including a kill. Both units in this repo carry it. Running the
+binary outside systemd has no such cover.
+
 There is no runtime pressure supervision during a live chat session. `cmd/estop`
 holds the pressure monitor, and because it claims every output line
 exclusively, it and a live chat session cannot run at the same time.

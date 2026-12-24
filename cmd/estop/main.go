@@ -44,6 +44,8 @@ type config struct {
 	socket   string
 	channels []int
 	simulate bool
+	// ventOnce drives the safe state once and exits, for ExecStopPost=.
+	ventOnce bool
 
 	// onReady is called once everything is wired, for tests.
 	onReady func(*system)
@@ -72,6 +74,8 @@ func main() {
 	flag.StringVar(&channelList, "channels", "0,1,2",
 		"pressure channels to watch (outer seal, tank, clitoral cylinder)")
 	flag.BoolVar(&cfg.simulate, "simulate", false, "run against fakes, with no hardware")
+	flag.BoolVar(&cfg.ventOnce, "vent-once", false,
+		"drive the machine to the safe state once and exit, then stop; for ExecStopPost=")
 	flag.Parse()
 
 	for _, f := range strings.Split(channelList, ",") {
@@ -84,6 +88,14 @@ func main() {
 			log.Fatalf("estop: bad -channels value %q: %v", f, err)
 		}
 		cfg.channels = append(cfg.channels, n)
+	}
+
+	// -vent-once is a one-shot: no watchers, no socket, no signal handling.
+	if cfg.ventOnce {
+		if err := ventNow(cfg); err != nil {
+			log.Fatalf("estop: %v", err)
+		}
+		return
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

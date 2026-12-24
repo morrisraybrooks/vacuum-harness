@@ -48,11 +48,33 @@ const indexHTML = `<!DOCTYPE html>
              border-bottom:1px solid var(--rule); }
   header a:hover { color:var(--text); border-bottom-color:var(--signal); }
 
-  /* Shared column ------------------------------------------------- */
-  #games, #chat, #status, .legend, #goalbar { max-width:760px; margin:0 auto; }
+  /* Two-column shell: controls left, transcript right ------------ */
+  #layout { display:flex; align-items:stretch; min-height:calc(100vh - 58px); }
+
+  #side {
+    width:360px; flex:0 0 360px;
+    background:var(--panel); border-right:1px solid var(--rule);
+    padding:22px 22px 24px;
+    position:sticky; top:0; align-self:flex-start;
+    height:calc(100vh - 58px);
+    display:flex; flex-direction:column; gap:26px;
+  }
+  /* Start must never scroll out of reach; the game list takes the slack. */
+  #side .sect.fixed, #side .legend.fixed { flex:0 0 auto; }
+  #side .sect.grow { flex:1 1 auto; min-height:0; display:flex;
+                     flex-direction:column; }
+  #side .sect.grow #games { overflow-y:auto; }
+  #side h2 {
+    font-size:17px; font-weight:600; color:var(--dim); margin:0 0 10px;
+    padding-bottom:7px; border-bottom:1px solid var(--rule-soft);
+  }
+
+  #main { flex:1; min-width:0; padding:22px 28px 160px; }
+  #empty { color:var(--dim); font-size:19px; padding:10px 0; max-width:68ch; }
+  #chat, #status { max-width:68ch; }
 
   /* Setup --------------------------------------------------------- */
-  #goalbar { display:flex; gap:12px; padding:20px 24px 8px; }
+  #goalbar { display:flex; flex-direction:column; gap:10px; }
   input {
     font:inherit; font-size:20px; padding:13px 14px;
     border:1px solid var(--rule); border-radius:var(--r);
@@ -68,26 +90,24 @@ const indexHTML = `<!DOCTYPE html>
   button:hover { background:#F2B254; }
   button:disabled { background:var(--raised); color:var(--dim);
                     border-color:var(--rule); cursor:default; }
-  .legend { font-size:17px; color:var(--dim); padding:4px 24px 0; }
+  .legend { font-size:16px; line-height:1.5; color:var(--dim); margin:0; }
+  .legend b { color:var(--text); font-weight:600; }
 
-  /* Game picker: a list of options, not a deck of cards ------------ */
-  #games { padding:0; margin:14px auto 0; width:calc(100% - 48px);
-           display:grid; gap:1px; background:var(--rule-soft);
+  /* Game picker: a stacked list in the rail ------------------------ */
+  #games { display:grid; gap:1px; background:var(--rule-soft);
            border:1px solid var(--rule-soft); border-radius:var(--r);
-           overflow:hidden;
-           grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
-  #games:empty { display:none; border:0; }
+           overflow:hidden; }
   .game {
-    font:inherit; text-align:left; cursor:pointer;
+    font:inherit; text-align:left; cursor:pointer; width:100%;
     background:var(--panel); color:var(--text);
     border:0; border-left:4px solid transparent; border-radius:0;
-    padding:14px 16px;
+    padding:13px 15px;
   }
   .game:hover { background:var(--raised); }
   .game.sel { background:var(--raised); border-left-color:var(--signal); }
   .game .gt { font-size:19px; font-weight:600; }
-  .game .gb { font-size:17px; color:var(--dim); margin-top:3px; }
-  .game .gc { font-size:16px; color:var(--dim); margin-top:6px; }
+  .game .gb { font-size:16px; color:var(--dim); margin-top:3px; }
+  .game .gc { font-size:15px; color:var(--dim); margin-top:6px; }
   .game.sel .gc { color:var(--signal); }
 
   /* Transcript ----------------------------------------------------- */
@@ -149,20 +169,24 @@ const indexHTML = `<!DOCTYPE html>
 
   /* Composer -------------------------------------------------------- */
   #sendbar {
-    position:fixed; bottom:0; left:0; right:0; display:flex; gap:12px;
-    padding:16px 24px; background:var(--panel);
+    position:fixed; bottom:0; left:360px; right:0; display:flex;
+    padding:16px 28px; background:var(--panel);
     border-top:1px solid var(--rule);
   }
-  #sendbar .inner { display:flex; gap:12px; max-width:760px; margin:0 auto;
-                    width:100%; }
-  .err { color:#F5A3A5; padding:12px 24px; max-width:760px; margin:0 auto; }
+  #sendbar .inner { display:flex; gap:12px; max-width:68ch; width:100%; }
+  .err { color:#F5A3A5; padding:12px 0; max-width:68ch; }
 
-  @media (max-width:640px) {
+  @media (max-width:900px) {
+    #layout { display:block; }
+    #side { width:auto; flex:none; position:static; height:auto; display:block;
+            border-right:0; border-bottom:1px solid var(--rule);
+            padding:18px 16px 24px; }
+    #side .sect { margin-bottom:22px; }
+    #side .sect.grow #games { overflow:visible; }
+    #main { padding:18px 16px 160px; }
+    #sendbar { left:0; padding:14px 16px; }
     body { font-size:19px; }
-    header, #goalbar, #chat, #sendbar, .legend { padding-left:16px;
-                                                padding-right:16px; }
-    #games { width:calc(100% - 32px); }
-    #goalbar { flex-direction:column; }
+    header { padding:14px 16px; }
   }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
@@ -176,20 +200,36 @@ const indexHTML = `<!DOCTYPE html>
   <span class="mode" id="mode">dry-run</span>
 </header>
 
-<div class="legend">Three agents run a session. <b>Planner</b> sets the arc, <b>Operator</b> runs it, <b>Monitor</b> watches and decides when to change course.</div>
+<div id="layout">
 
-<div id="status"></div>
+  <aside id="side">
+    <div class="sect fixed">
+      <h2>Goal</h2>
+      <div id="goalbar">
+        <input id="goal" placeholder="What do you want from this session?"
+               autocomplete="off">
+        <button id="start">Start session</button>
+      </div>
+    </div>
 
-<div id="games"></div>
+    <div class="sect grow">
+      <h2>Game</h2>
+      <div id="games"></div>
+    </div>
 
-<div id="goalbar">
-  <input id="goal" placeholder="Pick a game above, or type your own goal…"
-         autocomplete="off">
-  <button id="start">Start</button>
+    <p class="legend fixed">Three agents run a session. <b>Planner</b> sets the
+      arc, <b>Operator</b> runs it, <b>Monitor</b> watches and decides when to
+      change course.</p>
+  </aside>
+
+  <main id="main">
+    <div id="status"></div>
+    <div class="err" id="err"></div>
+    <div id="empty">Set a goal, pick a game if you want one, and start.</div>
+    <div id="chat"></div>
+  </main>
+
 </div>
-
-<div class="err" id="err"></div>
-<div id="chat"></div>
 
 <div id="sendbar" style="display:none">
   <div class="inner">
@@ -314,6 +354,7 @@ $('#start').onclick = async () => {
     $('#games').style.display='none';
     $('#goalbar').style.display='none';
     $('#sendbar').style.display='flex';
+    var em=$('#empty'); if(em){ em.style.display='none'; }
     if(j.done){ endUI(); } else { $('#msg').focus(); }
   } catch(e){ showErr(e.message); }
   setBusy(false);

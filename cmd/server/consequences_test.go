@@ -78,13 +78,13 @@ func wiredPair(t *testing.T) (*game.ConsequenceDirector, *safety.SafetyGuardianA
 		func() int { return 0 },
 		func(r safety.EmergencyStopReason) bool { return act.SafeState() == nil },
 	)
-	wireConsequences(d, g, act)
+	wireConsequences(d, g, act, newIntensityLevel())
 	return d, g, act
 }
 
 // fire invokes the hardware callback exactly as the director would.
 func fire(g *safety.SafetyGuardianAgent, m actuator, c game.Consequence, a game.ConsequenceAction) bool {
-	return hardwareAction(g, m)(c, a)
+	return hardwareAction(g, m, newIntensityLevel())(c, a)
 }
 
 func action(tp game.ConsequenceType, intensity float64, ms int64) game.ConsequenceAction {

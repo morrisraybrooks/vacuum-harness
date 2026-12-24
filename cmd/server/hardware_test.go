@@ -53,7 +53,7 @@ func newGuardian(t *testing.T) *safety.SafetyGuardianAgent {
 func TestWiringGivesTheGuardianARealPressureReading(t *testing.T) {
 	g := newGuardian(t)
 	r := adc.NewFakeReader()
-	wireGuardian(g, r, &fakeVent{})
+	wireGuardian(g, r, &fakeVent{}, newIntensityLevel())
 	if err := g.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestWiringGivesTheGuardianARealPressureReading(t *testing.T) {
 func TestAnEmergencyStopActuallyVents(t *testing.T) {
 	g := newGuardian(t)
 	vent := &fakeVent{}
-	wireGuardian(g, adc.NewFakeReader(), vent)
+	wireGuardian(g, adc.NewFakeReader(), vent, newIntensityLevel())
 
 	if !g.TriggerEmergencyStop(safety.EStopUserRequest) {
 		t.Fatal("TriggerEmergencyStop reported it did not stop")
@@ -96,7 +96,7 @@ func TestAnEmergencyStopActuallyVents(t *testing.T) {
 func TestAFailedVentIsNotReportedAsASuccessfulStop(t *testing.T) {
 	g := newGuardian(t)
 	vent := &fakeVent{failWith: errors.New("gpio gone")}
-	wireGuardian(g, adc.NewFakeReader(), vent)
+	wireGuardian(g, adc.NewFakeReader(), vent, newIntensityLevel())
 
 	g.TriggerEmergencyStop(safety.EStopHardwareFault)
 
@@ -116,7 +116,7 @@ func TestARailedSensorVentsThroughTheWiring(t *testing.T) {
 	g := newGuardian(t)
 	r := adc.NewFakeReader()
 	vent := &fakeVent{}
-	wireGuardian(g, r, vent)
+	wireGuardian(g, r, vent, newIntensityLevel())
 
 	if err := g.Start(); err != nil {
 		t.Fatalf("Start: %v", err)

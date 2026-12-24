@@ -151,7 +151,11 @@ func (s *Server) initAgents() error {
 	// Dry-run unless HARDWARE_LIVE says otherwise, and never live blind.
 	reader, vent, hwMode, closeHW := openMachine()
 	s.closeHardware = closeHW
-	wireGuardian(guardian, reader, vent)
+	// One place holds the machine's current working level: the consequences
+	// that change it relatively need somewhere to change it from, and the
+	// guardian's ceiling check needs to know where it already is.
+	level := newIntensityLevel()
+	wireGuardian(guardian, reader, vent, level)
 	log.Printf("Safety guardian wired to %s", hwMode)
 
 	// Create agents
@@ -162,7 +166,7 @@ func (s *Server) initAgents() error {
 	// rather than being built inline: every action it takes goes through the
 	// guardian's veto. See wireConsequences.
 	consequences := game.NewConsequenceDirector()
-	wireConsequences(consequences, guardian, vent)
+	wireConsequences(consequences, guardian, vent, level)
 
 	agents := []core.Agent{
 		dialogue.NewDialogueAgent(),

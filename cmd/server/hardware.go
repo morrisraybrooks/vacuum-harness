@@ -25,7 +25,7 @@ import (
 // what it means (vacuum at or above what the sensor can represent) and grades
 // it critical. Clamping it to zero here would hide the most dangerous reading
 // the machine can produce.
-func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m actuator) {
+func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m actuator, lvl *intensityLevel) {
 	readPressure := func() float64 {
 		p, err := r.ReadPressure(adc.OuterSealChannel)
 		if err != nil {
@@ -44,18 +44,25 @@ func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m actuator) {
 		// vacuum. Both checks read the same channel rather than inventing a
 		// second quantity that no sensor measures.
 		readPressure,
-		// No temperature or intensity sensor is fitted. These stay at values
-		// that cannot trip their checks; adding a fake reading that always
-		// looks healthy is how the pressure check came to report safe while
-		// blind, and it is not repeated here.
+		// No temperature sensor is fitted, so that stays at a value which
+		// cannot trip its check; adding a fake reading that always looks
+		// healthy is how the pressure check came to report safe while blind,
+		// and it is not repeated here.
 		func() float64 { return 0 },
-		func() float64 { return 0 },
+		// Intensity IS tracked. This used to be a hardcoded zero, which made
+		// the guardian's intensity_increase ceiling compare "0 + delta"
+		// against the maximum every time: the ceiling never bit however far
+		// the level had actually climbed.
+		lvl.get,
 		func() int { return 0 },
 		func(reason safety.EmergencyStopReason) bool {
 			if err := m.SafeState(); err != nil {
 				log.Printf("safety: EMERGENCY STOP (%s) BUT THE VENT FAILED: %v", reason, err)
 				return false
 			}
+			// The machine is off, so the tracked level must say so. A stale
+			// reading here would tell the guardian it is still working.
+			lvl.reset()
 			log.Printf("safety: emergency stop (%s): machine vented", reason)
 			return true
 		},

@@ -53,13 +53,13 @@ const (
 //  3. Anything not explicitly mapped fails CLOSED. A consequence type with no
 //     hardware meaning reports that no hardware ran, rather than reporting
 //     success for something that never happened.
-func wireConsequences(d *game.ConsequenceDirector, g *safety.SafetyGuardianAgent, m actuator) {
-	d.SetHardwareCallback(hardwareAction(g, m))
+func wireConsequences(d *game.ConsequenceDirector, g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel) {
+	d.SetHardwareCallback(hardwareAction(g, m, lvl))
 }
 
 // hardwareAction builds the callback. It is separate from wireConsequences so
 // it can be exercised directly, without a test-only hook on the director.
-func hardwareAction(g *safety.SafetyGuardianAgent, m actuator) func(game.Consequence, game.ConsequenceAction) bool {
+func hardwareAction(g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel) func(game.Consequence, game.ConsequenceAction) bool {
 	return func(c game.Consequence, a game.ConsequenceAction) bool {
 		// Refuse an out-of-range percentage before anyone is asked anything.
 		if a.Intensity < 0 || a.Intensity > maxActionPercent {
@@ -88,12 +88,18 @@ func hardwareAction(g *safety.SafetyGuardianAgent, m actuator) func(game.Consequ
 			dur = maxActionDuration
 		}
 
+		// For a relative change the guardian wants the DELTA, not the target:
+		// its ceiling check reads the current level and adds what is asked.
+		// For everything else the level IS the request.
+		asked := level
+		relative := a.Type == game.TypeIntensityIncrease || a.Type == game.TypeIntensityDecrease
+
 		// Ask the guardian. It owns the latch and the ceilings.
 		resp := g.VetAction(safety.VetoRequest{
 			RequestID:  a.ID,
 			AgentID:    "consequence_director",
 			Action:     string(a.Type),
-			Intensity:  level,
+			Intensity:  asked,
 			DurationMs: int(dur / time.Millisecond),
 			TargetID:   c.ID,
 			IsReward:   c.Category == game.CategoryReward,
@@ -112,16 +118,26 @@ func hardwareAction(g *safety.SafetyGuardianAgent, m actuator) func(game.Consequ
 		case game.TypePleasureBurst, game.TypeHapticPulse:
 			err = m.Pulse(level, dur)
 		case game.TypeIntensityIncrease, game.TypeIntensityDecrease:
-			// Deliberately not mapped, and this one is NOT about units. These
-			// are relative changes against a current level this wiring does
-			// not track, and SetIntensity takes an absolute one. Applying a
-			// relative value as an absolute would be a silent change of
-			// meaning on the control that sets how hard the machine works.
-			// It needs the director to carry the current level, which it
-			// does not.
-			log.Printf("consequence %q (%s): relative intensity changes are not wired; refused",
-				c.Name, a.Type)
-			return false
+			// Relative: apply the delta to what is currently set, then send
+			// the ABSOLUTE result, because that is what SetIntensity takes.
+			delta := level
+			if a.Type == game.TypeIntensityDecrease {
+				delta = -delta
+			}
+			target := lvl.get() + delta
+			if target < 0 {
+				// Asked to come down further than it is up. The machine stops;
+				// it does not run backwards.
+				target = 0
+			}
+			if target > maxActionIntensity {
+				target = maxActionIntensity
+			}
+			if err = m.SetIntensity(target); err == nil {
+				// Only record a level the hardware actually accepted.
+				lvl.set(target)
+				log.Printf("consequence %q (%s): %.0f%% -> level %.2f", c.Name, a.Type, a.Intensity, target)
+			}
 		default:
 			// Audio, visual, scoring, timing, unlocks: real consequences, but
 			// nothing this interface can do. Say so rather than claim success.
@@ -132,7 +148,9 @@ func hardwareAction(g *safety.SafetyGuardianAgent, m actuator) func(game.Consequ
 			log.Printf("consequence %q (%s) FAILED at the hardware: %v", c.Name, a.Type, err)
 			return false
 		}
-		log.Printf("consequence %q (%s) ran: %.0f%% (%.3f) for %s", c.Name, a.Type, a.Intensity, level, dur)
+		if !relative {
+			log.Printf("consequence %q (%s) ran: %.0f%% (%.3f) for %s", c.Name, a.Type, a.Intensity, level, dur)
+		}
 		return true
 	}
 }

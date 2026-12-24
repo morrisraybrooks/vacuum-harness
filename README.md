@@ -13,6 +13,8 @@ What actually drives pins today, and what does not:
 | TENS amplitude | **Not implemented.** Returns `ErrNotImplemented`; drives no pins. |
 | Urethral amplitude | **Not implemented.** Returns `ErrNotImplemented`; drives no pins. |
 | Pulser channel (pin 15) | **Not implemented.** `Pulse` works the pump instead. |
+| Pressure reading (MCP3008 over SPI) | Real. Three channels; a railed channel reads as a fault, never a low pressure. |
+| Session pressure supervision | Real. Backs the pump off at 60 mmHg, vents and stops at 70. |
 
 **The live path has never run on hardware.** There is no GPIO chip and no PWM
 peripheral on the machine this was developed on, so every hardware binding is
@@ -36,9 +38,26 @@ chat process can leave the pump running. The cover for that is
 on every stop including a kill. Both units in this repo carry it. Running the
 binary outside systemd has no such cover.
 
-There is no runtime pressure supervision during a live chat session. `cmd/estop`
-holds the pressure monitor, and because it claims every output line
-exclusively, it and a live chat session cannot run at the same time.
+A live chat session now supervises its own vacuum pressure. It reads all three
+pressure channels at 20 Hz and acts without waiting for a model call: the pump
+is cut to zero at `warning_threshold_mmhg` (60), and the session vents through
+`SafeState()` and ends at `max_pressure_mmhg` (70). A climb faster than
+10 mmHg/s, a channel pinned at the sensor rail, or three consecutive
+unreadable samples go straight to stopping. A live session refuses to start at
+all if no pressure channel can be read.
+
+78 mmHg stays `cmd/estop`'s own trip. The MCP3008 front end rails at about
+78.8 mmHg, so a session-level threshold up there would be deciding on readings
+from a saturated sensor.
+
+What has **not** changed: `cmd/estop` still claims every output line
+exclusively, so it and a live chat session still cannot run at the same time,
+and the physical e-stop button is therefore not armed during a session. Making
+one process own every line and the sensor is the next piece of work, and needs
+the board present to validate.
+
+None of the pressure figures have been checked against a gauge. Every mmHg in
+this repository rests on a conversion that no one has verified on hardware.
 
 ## Overview
 
@@ -61,16 +80,28 @@ This is a **complete rewrite in Go** of the agent system, optimized for:
 
 ### Agent Types
 
-| Agent | Purpose | Status |
-|-------|---------|--------|
-| **ConsequenceDirector** | Intelligent reward/punishment decisions | ✅ Complete |
-| **MotionJudge** | Motion pattern detection and violation identification | 🟡 Planned |
-| **DialogueAgent** | Voice interaction and dialogue management | 🟡 Planned |
-| **FluidAnalyst** | Ejaculation/fluid detection with volume estimation | 🟡 Planned |
-| **SafetyGuardian** | Critical safety monitoring with veto power | 🟡 Planned |
-| **GameDirector** | Master game coordinator | 🟡 Planned |
-| **ArousalAnalyst** | Intelligent arousal detection and prediction | 🟡 Planned |
-| **SystemMonitor** | System health and performance monitoring | 🟡 Planned |
+Seven of the eight are built and registered with the orchestrator in
+`cmd/server/main.go`. "Built" means the code exists, compiles and is wired in;
+it does not mean it has been exercised against hardware, which nothing in this
+repository has.
+
+| Agent | Purpose | Status | Where |
+|-------|---------|--------|-------|
+| **ConsequenceDirector** | Intelligent reward/punishment decisions | Built, tested | `game/consequencedirector.go` |
+| **MotionJudge** | Motion pattern detection and violation identification | Built, tested | `motion/motionjudge.go` |
+| **DialogueAgent** | Voice interaction and dialogue management | Built, **no tests** | `dialogue/dialogueagent.go` |
+| **FluidAnalyst** | Ejaculation/fluid detection with volume estimation | Built, **no tests** | `fluid/fluidanalyst.go` |
+| **SafetyGuardian** | Critical safety monitoring with veto power | Built, tested | `safety/safetyguardian.go` |
+| **GameDirector** | Master game coordinator | Built, tested | `game/gamedirector.go` |
+| **ArousalAnalyst** | Intelligent arousal detection and prediction | Built, tested | `game/arousalanalyst.go` |
+| **SystemMonitor** | System health and performance monitoring | **Not built** | — |
+
+`SystemMonitor` does not exist: there is no Go type of that name anywhere, only
+a comment listing it in the root `main.go`. The empty `monitoring/` directory
+is a placeholder.
+
+`dialogue` and `fluid` carry no test files at all. They compile and they are
+registered, so they run — but nothing checks what they do.
 
 ### Psychological Profiles
 

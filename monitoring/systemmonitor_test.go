@@ -272,6 +272,23 @@ func TestPingWithoutABusIsAnErrorNotAPanic(t *testing.T) {
 }
 
 // watchLoop counts running watchdog loops.
+// waitForWatchLoops waits until at least n watchdog loops are visible, or
+// gives up. A goroutine is not on the stack the instant `go` is written: the
+// runtime has to schedule it. Sampling the count before that happens reads
+// zero and makes any later comparison nonsense, which is how this flaked
+// under a loaded -race run while passing thirty times on its own.
+func waitForWatchLoops(t *testing.T, n int, within time.Duration) int {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		if got := watchLoops(); got >= n {
+			return got
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return watchLoops()
+}
+
 func watchLoops() int {
 	buf := make([]byte, 1<<20)
 	n := runtime.Stack(buf, true)
@@ -318,9 +335,16 @@ func TestStopEndsTheWatchdogLoop(t *testing.T) {
 // Starting twice must not stack loops.
 func TestStartingTwiceDoesNotStackWatchdogs(t *testing.T) {
 	m, _ := startedMonitor(t)
-	before := watchLoops()
+
+	// Wait for the FIRST loop to actually be running before counting, or the
+	// count below is taken against a zero that only means "not scheduled yet".
+	before := waitForWatchLoops(t, 1, 2*time.Second)
+	if before < 1 {
+		t.Fatal("the watchdog loop never started")
+	}
+
 	_ = m.Start()
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 	if got := watchLoops(); got > before {
 		t.Errorf("watchdog loops went from %d to %d on a second Start", before, got)
 	}

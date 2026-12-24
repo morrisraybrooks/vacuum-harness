@@ -168,8 +168,15 @@ func (s *Server) initAgents() error {
 	consequences := game.NewConsequenceDirector()
 	wireConsequences(consequences, guardian, vent, level)
 
+	// Give the dialogue agent a voice. Nothing called SetTTSCallbacks before,
+	// so it fell through to its simulated path: it slept for a length based
+	// on the text and reported the line as spoken, which existed only as a
+	// message on the bus.
+	talker := dialogue.NewDialogueAgent()
+	log.Printf("Dialogue voice: %s", wireVoice(talker))
+
 	agents := []core.Agent{
-		dialogue.NewDialogueAgent(),
+		talker,
 		fluid.NewFluidAnalyst(),
 		game.NewGameDirector(),
 		game.NewArousalAnalyst(),

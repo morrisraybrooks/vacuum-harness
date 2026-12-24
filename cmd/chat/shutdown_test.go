@@ -313,9 +313,10 @@ func TestDrainTimeoutIsReportedAsADirtyStop(t *testing.T) {
 	defer func() { shutdownGrace = old }()
 
 	started := make(chan struct{})
+	var once sync.Once
 	mux := http.NewServeMux()
 	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
-		close(started)
+		once.Do(func() { close(started) })
 		time.Sleep(2 * time.Second) // still in flight when the grace expires
 	})
 
@@ -327,11 +328,24 @@ func TestDrainTimeoutIsReportedAsADirtyStop(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, &http.Server{Addr: addr, Handler: mux}) }()
 
+	// Retry until the server is actually listening. Firing once races the
+	// bind: under load the GET lands before ListenAndServe is up, comes back
+	// refused, and the handler never runs.
 	go func() {
 		c := &http.Client{Timeout: 5 * time.Second}
-		resp, err := c.Get("http://" + addr + "/slow")
-		if err == nil {
-			resp.Body.Close()
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			resp, err := c.Get("http://" + addr + "/slow")
+			if err == nil {
+				resp.Body.Close()
+				return
+			}
+			select {
+			case <-started:
+				return
+			default:
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
 	}()
 

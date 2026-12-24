@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"os"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -296,37 +295,48 @@ func main() {
 		log.SetFlags(log.LstdFlags | log.Lshortfile)
 	}
 
-	// Initialize
-	if err := server.Init(); err != nil {
-		log.Fatalf("Failed to initialize server: %v", err)
-	}
+	// Ctrl-C and systemd's SIGTERM both cancel ctx, which unwinds runServer
+	// through its deferred Stop.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	// Start
-	if err := server.Start(); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+	if err := runServer(ctx, server); err != nil {
+		log.Fatal(err)
 	}
-
-	// Wait for interrupt
-	waitForInterrupt(server)
 }
 
-// waitForInterrupt waits for interrupt signal
-func waitForInterrupt(server *Server) {
-	// Channel for receiving signals
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+// lifecycle is the init/start/stop face of the server, narrow so a test can
+// watch what actually ran.
+type lifecycle interface {
+	Init() error
+	Start() error
+	Stop() error
+}
 
-	// Wait for signal
-	<-sigChan
+// runServer initializes and starts s, then runs it until ctx is done,
+// stopping it on the way out.
+//
+// Stop is deferred as soon as Init succeeds and before Start is attempted:
+// Init brings the agents up, so a failed Start still has something to take
+// down. The old code reached log.Fatalf for both, and os.Exit skips
+// deferred functions, so Stop never ran. A failed Init claimed nothing, so
+// it returns without stopping -- calling Stop on a server that never
+// initialized would be the opposite bug.
+func runServer(ctx context.Context, s lifecycle) error {
+	if err := s.Init(); err != nil {
+		return fmt.Errorf("initialize server: %w", err)
+	}
+	defer func() {
+		if err := s.Stop(); err != nil {
+			log.Printf("Error stopping server: %v", err)
+		}
+	}()
 
-	log.Println("")
-	log.Println("Received interrupt signal, shutting down...")
-
-	// Stop server
-	if err := server.Stop(); err != nil {
-		log.Printf("Error stopping server: %v", err)
+	if err := s.Start(); err != nil {
+		return fmt.Errorf("start server: %w", err)
 	}
 
-	log.Println("Server stopped")
-	os.Exit(0)
+	<-ctx.Done()
+	log.Println("Received interrupt signal, shutting down...")
+	return nil
 }

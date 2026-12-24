@@ -36,6 +36,11 @@ type Progress struct {
 	DutyContinuousSec int     `json:"duty_continuous_sec"` // current unbroken run
 	DutyTotalSec      int     `json:"duty_total_sec"`      // all draw, rests excluded
 	DutyPeak          float64 `json:"duty_peak"`           // highest level this session
+
+	// Pressure, as the supervisor last saw it. Empty rung means a session
+	// with no supervision: dry-run, or live with no sensor.
+	PressureMmHg float64 `json:"pressure_mmhg"`
+	PressureRung string  `json:"pressure_rung"`
 }
 
 // Session is one spicy chat with the machine: a goal, the running
@@ -56,6 +61,21 @@ type Session struct {
 	// duty tracks how long the pump has actually been drawing. Its own
 	// mutex guards it, so it is safe to read while s.mu is held.
 	duty Duty
+
+	// sup watches vacuum pressure, nil when the session has no sensor.
+	// It has its own mutex and is never called with s.mu held.
+	sup *Supervisor
+
+	// pressureCeiling is the ratchet the spec requires: each back-off
+	// lowers it and nothing raises it, so a session that has backed off
+	// does not return to full power when pressure falls. Zero means no
+	// pressure ratchet has been applied yet.
+	pressureCeiling float64
+
+	// wasBackedOff is true while the supervisor is held on the back-off
+	// rung, so that staying there across many actions is one ratchet step
+	// rather than one per action.
+	wasBackedOff bool
 
 	// The strategic agents around the Operator. See agents.go.
 	planner        *Planner
@@ -131,6 +151,10 @@ func (s *Session) Progress() Progress {
 		DutyTotalSec:      int(s.duty.Total(time.Now()).Seconds()),
 		DutyPeak:          s.duty.Peak(),
 	}
+	if s.sup != nil {
+		p.PressureRung = s.sup.Rung().String()
+		p.PressureMmHg = s.sup.Last().MmHg
+	}
 	if s.Game.TimedWin {
 		p.TargetSec = s.Game.Minutes * 60
 	}
@@ -201,7 +225,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// over. Both are fixed here: no model is consulted, nothing is driven,
 	// and the machine is vented before this returns.
 	if isStop(userText) {
-		return s.stopNow("user said stop"), nil
+		return s.stopNow("user said stop", true), nil
 	}
 
 	// launchLine carries the Planner's final line into the Operator's opening
@@ -584,7 +608,7 @@ func (s *Session) applyEvents(events []string) string {
 //
 // Nothing in this path can block on the network. A safeword that needs an
 // API round-trip to be heard is not a safeword.
-func (s *Session) stopNow(reason string) Turn {
+func (s *Session) stopNow(reason string, safeword bool) Turn {
 	res := s.exec.Execute(Action{Type: ActionEndSession})
 
 	text := "Stopped. Machine is in its safe state."
@@ -604,7 +628,7 @@ func (s *Session) stopNow(reason string) Turn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.history = append(s.history, turn)
-	s.lastWatch = Watch{Decision: "stop", Reason: reason, Safeword: true}
+	s.lastWatch = Watch{Decision: "stop", Reason: reason, Safeword: safeword}
 	s.done = true
 	s.planning = false
 	return turn
@@ -618,13 +642,83 @@ func (s *Session) stopNow(reason string) Turn {
 func (s *Session) cap() float64 {
 	s.mu.Lock()
 	limit := s.plan.LimitIntensity
+	ceiling := s.pressureCeiling
 	s.mu.Unlock()
 
 	c := s.Game.IntensityCeiling
 	if limit > 0 && (c <= 0 || limit < c) {
 		c = limit
 	}
+	if ceiling > 0 && (c <= 0 || ceiling < c) {
+		c = ceiling
+	}
 	return c
+}
+
+// pressureCap is the cap the pressure supervisor imposes right now, and
+// negative when the session must stop outright.
+//
+// Called without s.mu: the supervisor has its own lock and must never be
+// reached through this one.
+func (s *Session) pressureCap() (stop bool, zero bool) {
+	if s.sup == nil {
+		return false, false
+	}
+	switch s.sup.Rung() {
+	case RungStopping:
+		return true, false
+	case RungBackedOff:
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+// ratchetOnBackOff steps the session's pressure ceiling down once per entry
+// into the back-off rung.
+//
+// The spec asks for two things that pull against each other: recovery
+// restores the plan's cap, so a transient does not quietly end the scene, and
+// each back-off lowers a ceiling that never rises. Both hold only if the
+// ratchet is a step rather than a slam — a first back-off that capped the
+// rest of the session at nearly zero would satisfy the second and destroy the
+// first.
+//
+// So each entry multiplies the ceiling by pressureBackoffFactor, from the
+// plan's cap downward, and staying backed off across many actions counts once.
+func (s *Session) ratchetOnBackOff(backedOff bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !backedOff {
+		s.wasBackedOff = false
+		return
+	}
+	if s.wasBackedOff {
+		return // already counted this stay
+	}
+	s.wasBackedOff = true
+
+	base := s.pressureCeiling
+	if base <= 0 {
+		// First back-off: start from whatever the plan and game allow.
+		base = s.plan.LimitIntensity
+		if c := s.Game.IntensityCeiling; c > 0 && (base <= 0 || c < base) {
+			base = c
+		}
+		if base <= 0 {
+			base = 1.0
+		}
+	}
+	s.pressureCeiling = base * pressureBackoffFactor
+}
+
+// SetSupervisor attaches a pressure supervisor. Nil is a session with no
+// supervision, which is dry-run and every test that predates this.
+func (s *Session) SetSupervisor(sup *Supervisor) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sup = sup
 }
 
 // execCapped clamps an action to the session cap and then executes it.
@@ -639,9 +733,36 @@ func (s *Session) cap() float64 {
 // better than one that errors and leaves the user mid-scene wondering what
 // happened. The clamp is reported in the result so it is visible.
 func (s *Session) execCapped(a Action) Result {
+	// A session already over drives nothing further: a stop that has run
+	// must not be re-run, and the lines may be gone.
+	if s.Done() {
+		return Result{Action: a, OK: false, Detail: "session is over"}
+	}
+
+	// Pressure comes before the cap arithmetic and before the executor. A
+	// sensor saying stop is not a number to clamp against.
+	stop, zero := s.pressureCap()
+	if stop {
+		reason := "pressure supervisor stopped the session"
+		if s.sup != nil {
+			if r := s.sup.Reason(); r != "" {
+				reason = r
+			}
+		}
+		s.stopNow(reason, false)
+		return Result{Action: a, OK: false, Detail: reason}
+	}
+	s.ratchetOnBackOff(zero)
+
 	defer s.recordDuty(a)
 	c := s.cap()
-	if c <= 0 {
+	if zero {
+		c = 0
+	}
+	if c < 0 {
+		return s.exec.Execute(a)
+	}
+	if c == 0 && !zero {
 		return s.exec.Execute(a)
 	}
 
@@ -655,7 +776,7 @@ func (s *Session) execCapped(a Action) Result {
 		return s.exec.Execute(a)
 	}
 
-	if v := num(a.Params, key); v > c {
+	if v := num(a.Params, key); v > c || (zero && v != 0) {
 		// Copy the params: the caller's action (and the history) must not be
 		// mutated under them.
 		p := make(map[string]any, len(a.Params))

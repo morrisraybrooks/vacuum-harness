@@ -20,8 +20,10 @@
 #
 # Fields marked "restart required" are read once at startup.
 #
-# warning_threshold_mmhg and anti_detachment_threshold_mmhg are stored and
-# clamped but not yet read by any check.
+# anti_detachment_threshold_mmhg is stored and clamped but not yet read by any
+# check. warning_threshold_mmhg is read: it is where a live session backs the
+# pump off to zero. See
+# docs/superpowers/specs/2026-12-24-session-pressure-supervision-design.md.
 
 safety:
     pressure_limits:

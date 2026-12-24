@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/morris/vacuum-agents/hardware/actuator"
+	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/hardware/gpio"
 	"github.com/morris/vacuum-agents/harness"
 )
@@ -36,6 +37,10 @@ type ActuatorMachine struct {
 	chip gpio.Chip
 	act  *actuator.Actuator
 	pump gpio.PWMLine
+
+	// reader is the pressure sensor, nil when the machine was opened
+	// without one. Set once at open and only read afterwards.
+	reader adc.Reader
 
 	// mu guards ventGen. It is never held across the sleep in Pulse, so
 	// SafeState can always proceed while a pulse is sleeping; it IS held
@@ -91,6 +96,32 @@ func Open(chipPath string) (*ActuatorMachine, error) {
 	}
 	return m, nil
 }
+
+// OpenWithSensor is Open plus the pressure sensor a live session needs to
+// supervise itself.
+//
+// Open keeps its signature and leaves the reader nil, so cmd/estop and every
+// other caller are untouched: estop has its own reader and must not be made
+// to depend on this one.
+func OpenWithSensor(chipPath, spiDevice string, speedHz int) (*ActuatorMachine, adc.Reader, error) {
+	m, err := Open(chipPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := adc.OpenSPI(spiDevice, speedHz)
+	if err != nil {
+		// The GPIO lines are already ours; hand them back rather than
+		// leaving a half-open machine behind.
+		_ = m.Close()
+		return nil, nil, err
+	}
+	m.reader = r
+	return m, r, nil
+}
+
+// Reader is the pressure sensor this machine was opened with, nil when it
+// was opened without one.
+func (m *ActuatorMachine) Reader() adc.Reader { return m.reader }
 
 // OpenWith builds a machine over an already-claimed chip and PWM channel.
 // It exists so the bindings can be tested against fakes.
@@ -203,6 +234,10 @@ func (m *ActuatorMachine) Close() error {
 	}
 	if m.pump != nil {
 		keep(m.pump.Close())
+	}
+	if m.reader != nil {
+		// The machine opened the SPI node, so the machine hands it back.
+		keep(m.reader.Close())
 	}
 	if m.act != nil {
 		keep(m.act.Close())

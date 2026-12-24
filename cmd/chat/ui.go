@@ -203,6 +203,22 @@ const indexHTML = `<!DOCTYPE html>
   /* Drawing right now: the one place a colour is worth spending. */
   .duty.drawing{ border-left-color:var(--signal); }
   .duty.drawing b{ color:var(--signal); }
+  /* Vacuum pressure. Same box and the same single glow colour as duty: one
+     device, one colour, per the project's UI rule. Watching stays quiet;
+     backing off and stopping take the signal, stopping at full weight. */
+  .press{
+    margin:10px 0 2px; padding:10px 14px;
+    border:1px solid var(--rule); border-left:3px solid var(--rule);
+    background:var(--sunk); border-radius:var(--r);
+    font-size:21px; line-height:1.3; color:var(--dim);
+    font-variant-numeric:tabular-nums;
+  }
+  .press b{ color:var(--text); font-size:25px; font-weight:600; }
+  .press .k{ display:block; font-size:15px; color:var(--dim); margin-bottom:3px; }
+  .press.backed_off{ border-left-color:var(--signal); }
+  .press.backed_off b, .press.backed_off .k{ color:var(--signal); }
+  .press.stopping{ border-left-width:6px; border-left-color:var(--signal); }
+  .press.stopping b, .press.stopping .k{ color:var(--signal); font-weight:700; }
 </style>
 </head>
 <body>
@@ -335,6 +351,19 @@ function renderStatus(plan, watch, game, progress, planning){
       '<b>'+mmss(cont)+'</b> continuous'+
       '<span class="sep">/</span>'+mmss(progress.duty_total_sec||0)+' total'+
       '<span class="sep">/</span>peak '+(progress.duty_peak||0).toFixed(2)+
+      '</div>';
+  }
+  // Vacuum pressure. At least as prominent as the duty figures: it is the
+  // number that stops the session, and the rung says what the machine is
+  // doing about it.
+  if(!planning && progress && progress.pressure_rung){
+    const rung = progress.pressure_rung;
+    const mm = (progress.pressure_mmhg||0).toFixed(1);
+    const label = rung==='stopping' ? 'STOPPING — pressure'
+                : rung==='backed_off' ? 'BACKED OFF — pump held at zero'
+                : 'Pressure';
+    html += '<div class="press '+esc(rung)+'">'+
+      '<span class="k">'+label+'</span><b>'+mm+'</b> mmHg'+
       '</div>';
   }
   if(watch && watch.outcome==='won'){ html += '<div class="outcome won">🏆 YOU WON</div>'; }

@@ -29,6 +29,13 @@ type Progress struct {
 	ElapsedSec  int    `json:"elapsed_sec"`
 	TargetSec   int    `json:"target_sec"`
 	Outcome     string `json:"outcome"` // "", "won", "lost"
+
+	// Pump duty. Not wall-clock session length: a long session with pauses
+	// is a different load from a short one of continuous draw, and it is the
+	// unbroken stretch that matters. See Duty.
+	DutyContinuousSec int     `json:"duty_continuous_sec"` // current unbroken run
+	DutyTotalSec      int     `json:"duty_total_sec"`      // all draw, rests excluded
+	DutyPeak          float64 `json:"duty_peak"`           // highest level this session
 }
 
 // Session is one spicy chat with the machine: a goal, the running
@@ -45,6 +52,10 @@ type Session struct {
 	persona  string
 	maxSteps int
 	done     bool
+
+	// duty tracks how long the pump has actually been drawing. Its own
+	// mutex guards it, so it is safe to read while s.mu is held.
+	duty Duty
 
 	// The strategic agents around the Operator. See agents.go.
 	planner        *Planner
@@ -115,6 +126,10 @@ func (s *Session) Progress() Progress {
 		Orgasms:     s.orgasms,
 		ElapsedSec:  int(time.Since(s.startedAt).Seconds()),
 		Outcome:     s.outcome,
+
+		DutyContinuousSec: int(s.duty.Continuous(time.Now()).Seconds()),
+		DutyTotalSec:      int(s.duty.Total(time.Now()).Seconds()),
+		DutyPeak:          s.duty.Peak(),
 	}
 	if s.Game.TimedWin {
 		p.TargetSec = s.Game.Minutes * 60
@@ -327,7 +342,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 		watch = Watch{Decision: "stop", Reason: reason, Outcome: localOutcome}
 	} else {
-		w, err := s.monitor.Review(ctx, s.Goal, s.Game, s.Plan(), userText, turn, deepReview)
+		w, err := s.monitor.Review(ctx, s.Goal, s.Game, s.Plan(), userText, turn, deepReview, s.Progress())
 		if err != nil {
 			// A monitor failure must not sink the session; default to continue.
 			w = Watch{Decision: "continue", Reason: "monitor unavailable"}
@@ -624,6 +639,7 @@ func (s *Session) cap() float64 {
 // better than one that errors and leaves the user mid-scene wondering what
 // happened. The clamp is reported in the result so it is visible.
 func (s *Session) execCapped(a Action) Result {
+	defer s.recordDuty(a)
 	c := s.cap()
 	if c <= 0 {
 		return s.exec.Execute(a)
@@ -666,4 +682,22 @@ func tightest(old, new float64) float64 {
 		return old
 	}
 	return new
+}
+
+// recordDuty folds an executed action into the duty tracker. Called after
+// the clamp, so what is recorded is what the machine was actually told to
+// do, not what the Operator asked for.
+func (s *Session) recordDuty(a Action) {
+	now := time.Now()
+	switch a.Type {
+	case ActionSetIntensity:
+		s.duty.Level(now, num(a.Params, "level"))
+	case ActionPulse, ActionTens:
+		s.duty.Pulse(now, num(a.Params, "intensity"),
+			time.Duration(num(a.Params, "duration_ms"))*time.Millisecond)
+	case ActionEndSession:
+		// The session is over and the machine is vented: close any open run
+		// rather than leaving it accumulating forever.
+		s.duty.Level(now, 0)
+	}
 }

@@ -69,12 +69,12 @@ func TestMonitor_CheapPathNoLLMCall(t *testing.T) {
 	m := &Monitor{llm: nil}
 	turn := Turn{Role: "machine", Text: "mmm good", Actions: nil}
 
-	w, err := m.Review(nil, "goal", Game{}, Plan{Phase: "tease"}, "that feels nice", turn, false)
+	w, err := m.Review(nil, "goal", Game{}, Plan{Phase: "tease"}, "that feels nice", turn, false, Progress{})
 	if err != nil || w.Decision != "continue" {
 		t.Fatalf("calm turn should continue locally, got %+v err=%v", w, err)
 	}
 
-	stop, _ := m.Review(nil, "goal", Game{}, Plan{Phase: "tease"}, "stop", turn, false)
+	stop, _ := m.Review(nil, "goal", Game{}, Plan{Phase: "tease"}, "stop", turn, false, Progress{})
 	if stop.Decision != "stop" || !stop.Safeword {
 		t.Fatalf("stop must halt locally, got %+v", stop)
 	}

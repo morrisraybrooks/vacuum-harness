@@ -189,6 +189,20 @@ const indexHTML = `<!DOCTYPE html>
     header { padding:14px 16px; }
   }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+  /* Pump duty. Big, because it is read mid-session and at a glance. */
+  .duty{
+    margin:10px 0 2px; padding:10px 14px;
+    border:1px solid var(--rule); border-left:3px solid var(--rule);
+    background:var(--sunk); border-radius:var(--r);
+    font-size:21px; line-height:1.3; color:var(--dim);
+    font-variant-numeric:tabular-nums;
+  }
+  .duty b{ color:var(--text); font-size:25px; font-weight:600; }
+  .duty .k{ display:block; font-size:15px; color:var(--dim); margin-bottom:3px; }
+  .duty .sep{ color:var(--rule); margin:0 10px; }
+  /* Drawing right now: the one place a colour is worth spending. */
+  .duty.drawing{ border-left-color:var(--signal); }
+  .duty.drawing b{ color:var(--signal); }
 </style>
 </head>
 <body>
@@ -309,6 +323,19 @@ function renderStatus(plan, watch, game, progress, planning){
     else if(progress.target_sec>0){ sb = '⏱ '+progress.elapsed_sec+' / '+progress.target_sec+'s'; }
     if(progress.orgasms>0){ sb += (sb?'   ':'')+'orgasms '+progress.orgasms; }
     if(sb){ html += '<div class="plan" style="border-color:#f6c744;color:#ffe59a">'+sb+'</div>'; }
+  }
+  // Pump duty. Shown for every live session, not just games: the continuous
+  // run is the number that loads tissue, and it is the one worth seeing
+  // without hunting for it.
+  if(!planning && progress && (progress.duty_total_sec>0 || progress.duty_continuous_sec>0)){
+    const mmss = s => Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+    const cont = progress.duty_continuous_sec||0;
+    html += '<div class="duty'+(cont>0?' drawing':'')+'">'+
+      '<span class="k">Pump duty</span>'+
+      '<b>'+mmss(cont)+'</b> continuous'+
+      '<span class="sep">/</span>'+mmss(progress.duty_total_sec||0)+' total'+
+      '<span class="sep">/</span>peak '+(progress.duty_peak||0).toFixed(2)+
+      '</div>';
   }
   if(watch && watch.outcome==='won'){ html += '<div class="outcome won">🏆 YOU WON</div>'; }
   if(watch && watch.outcome==='lost'){ html += '<div class="outcome lost">💥 YOU LOST</div>'; }

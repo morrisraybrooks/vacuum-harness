@@ -177,7 +177,7 @@ func NewMonitor(c *llm.Client) *Monitor { return &Monitor{llm: c} }
 // for a full model judgement (used periodically to catch phase transitions);
 // otherwise the model is consulted only when the user's words carry a concern
 // signal, and calm turns resolve to "continue" locally with no LLM call.
-func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan, lastUser string, turn Turn, deepReview bool) (Watch, error) {
+func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan, lastUser string, turn Turn, deepReview bool, duty Progress) (Watch, error) {
 	// Fast local check: an explicit stop always wins, no model needed.
 	if isStop(lastUser) {
 		return Watch{Decision: "stop", Reason: "user asked to stop", Safeword: true}, nil
@@ -209,10 +209,18 @@ Reply with ONE JSON object and nothing else:
 - adapt: the operator should adjust tone/intensity but the plan still holds.
 - replan: this phase is done or off-track; the planner should set a new arc.
 - stop: the user wants to stop, is distressed, a safeword was used, or a game's win/lose condition was met.
-- outcome: "" normally; "won" or "lost" only when a game resolves.`
+- outcome: "" normally; "won" or "lost" only when a game resolves.
 
-	user := fmt.Sprintf("Goal: %s\nCurrent plan: %s\nUser just said: %q\nOperator reply: %q\nActions taken: %s%s",
-		goal, string(planJSON), lastUser, turn.Text, string(actions), gameLine)
+Pump duty is reported to you each turn. Continuous draw is the figure that
+loads tissue — a long session with rests is not the same as an unbroken run.
+No limit is enforced in code. If the continuous run has grown long for the
+intensity it is running at, say so in your reason and choose "adapt" so the
+operator eases off, or "replan" to work a rest into the arc.`
+
+	user := fmt.Sprintf("Goal: %s\nCurrent plan: %s\nUser just said: %q\nOperator reply: %q\nActions taken: %s%s\n"+
+		"Pump duty: %ds continuous, %ds total this session, peak level %.2f.",
+		goal, string(planJSON), lastUser, turn.Text, string(actions), gameLine,
+		duty.DutyContinuousSec, duty.DutyTotalSec, duty.DutyPeak)
 
 	raw, err := m.llm.Complete(ctx, llm.Request{Messages: []llm.Message{
 		{Role: llm.RoleSystem, Content: sys},

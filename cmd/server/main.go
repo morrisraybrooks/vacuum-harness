@@ -32,9 +32,12 @@ type Server struct {
 	orchestrator *core.Orchestrator
 	apiServer    *api.Server
 	monitor      *monitoring.SystemMonitor
-	isRunning    bool
-	startTime    time.Time
-	port         int
+	// closeHardware releases the GPIO and SPI the guardian is wired to. It is
+	// never nil: openMachine returns a no-op for dry-run.
+	closeHardware func()
+	isRunning     bool
+	startTime     time.Time
+	port          int
 
 	bindHost       string
 	allowedOrigins []string
@@ -139,6 +142,18 @@ func (s *Server) initAgents() error {
 		return fmt.Errorf("applying config to the safety guardian: %w", err)
 	}
 
+	// Connect the guardian to the machine.
+	//
+	// Until now nothing in this codebase called SetHardwareCallbacks, so the
+	// guardian ran blind (a nil pressure source makes its pressure check
+	// return "no violation" without looking) and toothless (a nil stop
+	// callback makes an emergency stop a log line that opens no valve).
+	// Dry-run unless HARDWARE_LIVE says otherwise, and never live blind.
+	reader, vent, hwMode, closeHW := openMachine()
+	s.closeHardware = closeHW
+	wireGuardian(guardian, reader, vent)
+	log.Printf("Safety guardian wired to %s", hwMode)
+
 	// Create agents
 	monitor := monitoring.NewSystemMonitor()
 
@@ -238,6 +253,12 @@ func (s *Server) Stop() error {
 		if err := s.orchestrator.StopAll(); err != nil {
 			log.Printf("Warning: Failed to stop all agents: %v", err)
 		}
+	}
+
+	// Release GPIO and SPI last, after every agent has stopped. ActuatorMachine
+	// vents before it hands the lines back, so this is also the final vent.
+	if s.closeHardware != nil {
+		s.closeHardware()
 	}
 
 	s.isRunning = false

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/morris/vacuum-agents/core"
+	"github.com/morris/vacuum-agents/hardware/adc"
 )
 
 // =============================================================================
@@ -386,9 +387,9 @@ func (a *SafetyGuardianAgent) performSafetyChecks() {
 			a.violationsFound++
 
 			// Update state
-			if severity >= core.SafetyCritical {
+			if isAtLeastAsSevere(severity, core.SafetyCritical) {
 				newState = SafetyStateCritical
-			} else if severity >= core.SafetyHigh {
+			} else if isAtLeastAsSevere(severity, core.SafetyHigh) {
 				newState = SafetyStateWarning
 			}
 
@@ -397,12 +398,12 @@ func (a *SafetyGuardianAgent) performSafetyChecks() {
 				check.checkType, description, severity, value))
 
 			// Check if we should trigger emergency stop
-			if a.config.StopOnCritical && severity >= core.SafetyCritical {
+			if a.config.StopOnCritical && isAtLeastAsSevere(severity, core.SafetyCritical) {
 				go a.triggerEmergencyStop(EStopSafetyViolation, description)
 			}
 
 			// Notify
-			if a.config.NotifyOnWarning && severity >= core.SafetyHigh {
+			if a.config.NotifyOnWarning && isAtLeastAsSevere(severity, core.SafetyHigh) {
 				a.notifyViolation(violation)
 			}
 		}
@@ -442,6 +443,22 @@ func (a *SafetyGuardianAgent) checkPressureLimit() (bool, float64, string) {
 
 	pressure := a.getPressureFunc()
 
+	// A negative reading is the rail sentinel, not a pressure. It means the
+	// channel is pinned at the top of its range: the vacuum is AT OR ABOVE
+	// what the front end can represent (about 78.8 mmHg), which is past the
+	// emergency stop, and the sensor can no longer tell us how far past.
+	//
+	// This is checked FIRST and on its own, because the ordinary comparisons
+	// below get it exactly backwards: -1.0 is not greater than the ceiling,
+	// and it IS less than the floor, so a sensor pinned at maximum suction
+	// used to be reported as "Pressure below minimum" - too little vacuum.
+	// The adc package warns about this trap in its own doc comment.
+	if pressure < 0 {
+		return true, pressure, fmt.Sprintf(
+			"Pressure sensor railed: vacuum is at or above %.1f mmHg and can no longer be measured",
+			adc.MaxRepresentablePressure(adc.OuterSealChannel, adc.DefaultCalibration()))
+	}
+
 	if pressure > a.config.MaxPressureMmHg {
 		return true, pressure, fmt.Sprintf("Pressure exceeds maximum (%.1f > %.1f mmHg)", pressure, a.config.MaxPressureMmHg)
 	}
@@ -459,6 +476,14 @@ func (a *SafetyGuardianAgent) checkVacuumLimit() (bool, float64, string) {
 	}
 
 	vacuum := a.getVacuumFunc()
+
+	// Same rail sentinel as checkPressureLimit: a negative value means pinned
+	// at maximum, never "no vacuum".
+	if vacuum < 0 {
+		return true, vacuum, fmt.Sprintf(
+			"Vacuum sensor railed: vacuum is at or above %.1f mmHg and can no longer be measured",
+			adc.MaxRepresentablePressure(adc.OuterSealChannel, adc.DefaultCalibration()))
+	}
 
 	if vacuum > a.config.MaxVacuumMmHg {
 		return true, vacuum, fmt.Sprintf("Vacuum exceeds maximum (%.1f > %.1f mmHg)", vacuum, a.config.MaxVacuumMmHg)
@@ -879,10 +904,33 @@ func (a *SafetyGuardianAgent) getLimit(checkType SafetyCheckType) float64 {
 	}
 }
 
+// isAtLeastAsSevere reports whether level is at least as severe as threshold.
+//
+// core.SafetyLevel counts DOWN: SafetyCritical is 0 and SafetyNone is 4, so a
+// lower number is a worse problem. Every comparison here was originally
+// written "severity >= core.SafetyCritical", which is ">= 0" - true for every
+// level there is. The effects were that every violation, SafetyNone included,
+// triggered an emergency stop, and that "severity >= core.SafetyHigh" made a
+// CRITICAL violation the only one that never notified.
+//
+// Comparing levels through this function instead of with an operator is the
+// point: the right operator here reads as the wrong one.
+func isAtLeastAsSevere(level, threshold core.SafetyLevel) bool {
+	return level <= threshold
+}
+
 func (a *SafetyGuardianAgent) determineSeverity(checkType SafetyCheckType, value float64) core.SafetyLevel {
 	limit := a.getLimit(checkType)
 	if limit <= 0 {
 		return core.SafetyNone
+	}
+
+	// The rail sentinel is not a measurement, so the ratio below is meaningless
+	// for it: -1.0 / 70.0 is negative, which fell through to SafetyLow - the
+	// gentlest grade, for the most dangerous reading the machine can produce.
+	// A railed sensor on a pressure or vacuum channel is always critical.
+	if value < 0 && (checkType == CheckPressureLimit || checkType == CheckVacuumLimit) {
+		return core.SafetyCritical
 	}
 
 	// Calculate how far over the limit we are

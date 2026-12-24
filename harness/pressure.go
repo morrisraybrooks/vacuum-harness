@@ -179,3 +179,9 @@ func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
 	}
 	return s
 }
+
+// pressureBackoffCeiling is the cap a back-off leaves behind. Zero would be
+// "no limit" to tightest(), so the ratchet carries the smallest meaningful
+// positive cap instead, and execCapped forces the actual zero while the rung
+// is held.
+const pressureBackoffCeiling = 0.01

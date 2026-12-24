@@ -129,45 +129,63 @@ func handleSettingsPage(w http.ResponseWriter, r *http.Request, store *SettingsS
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Settings - Machine Chat</title>
+<title>Settings — Machine</title>
 <style>
-  :root { --bg:#120308; --panel:#1e0812; --ink:#ffe9f0; --muted:#d98aa6;
-          --accent:#ff3d7f; --chip:#39101f; --user:#2a0d3a; }
+  :root {
+    --base:#101417; --panel:#181E22; --raised:#212A2F; --sunk:#0B0E10;
+    --rule:#35424A; --rule-soft:#262F35;
+    --text:#E8EEF1; --dim:#93A4AD;
+    --signal:#E8A33D; --signal-dim:#8A6425; --stop:#E5484D;
+    --r:3px;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink);
-         font:22px/1.5 system-ui,-apple-system,sans-serif; }
-  header { padding:18px 22px; background:var(--panel); border-bottom:2px solid var(--accent);
-           display:flex; align-items:center; gap:14px; }
-  header h1 { font-size:26px; margin:0; }
-  main { max-width:800px; margin:0 auto; padding:22px; }
-  .field { margin:20px 0; }
-  label { display:block; font-size:18px; margin-bottom:8px; color:var(--muted); }
-  input, select { font-size:20px; padding:14px; border-radius:12px;
-                 border:2px solid var(--accent); background:#000; color:var(--ink);
-                 width:100%; box-sizing:border-box; }
-  button { font-size:22px; padding:14px 22px; border:0; border-radius:12px;
-           background:var(--accent); color:#fff; cursor:pointer; font-weight:700; margin-top:16px; }
-  button:hover { opacity:.8; }
-  button:disabled { opacity:.4; cursor:default; }
-  .success { color:#8affc0; font-size:18px; margin-top:12px; }
-  .error { color:#ff8080; font-size:18px; margin-top:12px; }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
+  body { margin:0; background:var(--base); color:var(--text);
+         font:20px/1.55 "Inter","IBM Plex Sans","Source Sans 3",
+              system-ui,-apple-system,"Segoe UI",sans-serif; }
+  :focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
+  header { display:flex; align-items:baseline; gap:16px; padding:16px 24px;
+           background:var(--panel); border-bottom:1px solid var(--rule); }
+  header h1 { font-size:24px; font-weight:600; margin:0; letter-spacing:-0.01em; }
+  main { max-width:620px; margin:0 auto; padding:24px; }
+  .back { display:inline-block; color:var(--dim); text-decoration:none;
+          font-size:17px; border-bottom:1px solid var(--rule); margin-bottom:24px; }
+  .back:hover { color:var(--text); border-bottom-color:var(--signal); }
+  .field { margin:22px 0; }
+  label { display:block; font-size:17px; margin-bottom:7px; color:var(--dim); }
+  .hint { font-size:16px; color:var(--dim); margin:7px 0 0; }
+  .hint a { color:var(--signal); }
+  input, select { font:inherit; font-size:19px; padding:12px 14px;
+                  border:1px solid var(--rule); border-radius:var(--r);
+                  background:var(--sunk); color:var(--text); width:100%; }
+  input:focus, select:focus { border-color:var(--signal); }
+  input::placeholder { color:#6C7C85; }
+  .check { display:flex; align-items:center; gap:10px; }
+  .check input { width:auto; }
+  .check label { margin:0; color:var(--text); font-size:19px; }
+  button { font:inherit; font-size:19px; font-weight:600; padding:13px 24px;
+           border:1px solid var(--signal-dim); border-radius:var(--r);
+           background:var(--signal); color:#17120A; cursor:pointer; margin-top:10px; }
+  button:hover { background:#F2B254; }
+  button:disabled { background:var(--raised); color:var(--dim);
+                    border-color:var(--rule); cursor:default; }
+  .success { color:var(--signal); font-size:17px; margin-top:14px; }
+  .error { color:#F5A3A5; font-size:17px; margin-top:14px; }
+  @media (max-width:640px) { main { padding:16px; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>⚙️ Settings</h1>
+  <h1>Settings</h1>
 </header>
 <main>
-  <p><a href="/">← Back to Chat</a></p>
+  <a class="back" href="/">Back to the console</a>
   
   <form id="settingsForm">
     <div class="field">
       <label for="apiKey">Mistral API Key</label>
       <input type="password" id="apiKey" name="api_key" value="" placeholder="` + keyPlaceholder(settings.MistralAPIKey) + `">
-      <p style="font-size:16px;color:var(--muted);margin-top:6px;">Leave blank to keep the key already stored.</p>
-      <p style="font-size:16px;color:var(--muted);margin-top:6px;">Get your key from <a href="https://console.mistral.ai/" target="_blank">Mistral Console</a></p>
+      <p class="hint">Leave blank to keep the key already stored.</p>
+      <p class="hint">Get a key from the <a href="https://console.mistral.ai/" target="_blank" rel="noopener">Mistral console</a>.</p>
     </div>
     
     <div class="field">
@@ -196,13 +214,13 @@ func handleSettingsPage(w http.ResponseWriter, r *http.Request, store *SettingsS
     </div>
     
     <div class="field">
-      <label>
+      <div class="check">
         <input type="checkbox" id="safePrompt" name="safe_prompt" ` + checked(settings.SafePrompt) + `>
-        Safe Prompt (disable for spicy mode)
-      </label>
+        <label for="safePrompt">Apply the provider's content filter</label>
+      </div>
     </div>
     
-    <button type="submit">Save Settings</button>
+    <button type="submit">Save settings</button>
     <p id="message" class="success" style="display:none;"></p>
     <p id="error" class="error" style="display:none;"></p>
   </form>
@@ -239,7 +257,7 @@ form.addEventListener('submit', async (e) => {
       throw new Error(err.error || 'Failed to save');
     }
     
-    message.textContent = 'Settings saved! You may need to refresh the chat page.';
+    message.textContent = 'Saved. New sessions will use these settings.';
     message.style.display = 'block';
   } catch (err) {
     errorEl.textContent = err.message;

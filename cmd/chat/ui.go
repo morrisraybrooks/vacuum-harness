@@ -9,74 +9,174 @@ const indexHTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Machine — Spicy Chat</title>
 <style>
-  :root { --bg:#120308; --panel:#1e0812; --ink:#ffe9f0; --muted:#d98aa6;
-          --accent:#ff3d7f; --chip:#39101f; --user:#2a0d3a; }
+  :root {
+    /* Graphite ramp — an instrument housing, not a tinted black. */
+    --base:#101417; --panel:#181E22; --raised:#212A2F; --sunk:#0B0E10;
+    --rule:#35424A; --rule-soft:#262F35;
+    --text:#E8EEF1; --dim:#93A4AD;
+    /* One signal colour. Red is reserved for stop and nothing else. */
+    --signal:#E8A33D; --signal-dim:#8A6425;
+    --stop:#E5484D;
+    --r:3px;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink);
-         font:22px/1.5 system-ui,-apple-system,sans-serif; }
-  header { padding:18px 22px; background:var(--panel); border-bottom:2px solid var(--accent);
-           display:flex; align-items:center; gap:14px; }
-  header h1 { font-size:26px; margin:0; }
-  .mode { font-size:16px; color:var(--muted); border:1px solid var(--muted);
-          padding:4px 10px; border-radius:20px; }
-  #goalbar { display:flex; gap:12px; padding:18px 22px; }
-  #goalbar input { flex:1; font-size:22px; padding:14px; border-radius:12px;
-                   border:2px solid var(--accent); background:#000; color:var(--ink); }
-  button { font-size:22px; padding:14px 22px; border:0; border-radius:12px;
-           background:var(--accent); color:#fff; cursor:pointer; font-weight:700; }
-  button:disabled { opacity:.4; cursor:default; }
-  #chat { padding:10px 22px 140px; max-width:900px; margin:0 auto; }
-  .turn { margin:18px 0; }
-  .bubble { padding:16px 18px; border-radius:16px; white-space:pre-wrap; }
-  .machine .bubble { background:var(--panel); border-left:5px solid var(--accent); }
-  .user .bubble { background:var(--user); border-left:5px solid #b06cff; }
-  .who { font-size:16px; color:var(--muted); margin-bottom:6px; text-transform:uppercase;
-         letter-spacing:1px; }
-  .actions { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
-  .chip { font-size:16px; background:var(--chip); color:var(--ink); padding:6px 12px;
-          border-radius:20px; border:1px solid var(--accent); }
-  .chip.bad { border-color:#ff5555; color:#ffb3b3; }
-  #sendbar { position:fixed; bottom:0; left:0; right:0; display:flex; gap:12px;
-             padding:16px 22px; background:var(--panel); border-top:2px solid var(--accent); }
-  #sendbar input { flex:1; font-size:22px; padding:14px; border-radius:12px;
-                   border:2px solid #b06cff; background:#000; color:var(--ink); }
-  .err { color:#ff8080; padding:12px 22px; }
-  #status { max-width:900px; margin:0 auto; padding:0 22px; display:none; }
-  .plan { background:#0f1e14; border:1px solid #38c172; border-radius:14px;
-          padding:12px 16px; margin:10px 0; font-size:18px; color:#bff0d2; }
-  .plan b { color:#8affc0; }
-  .watch { display:inline-block; font-size:16px; padding:5px 12px; border-radius:20px;
-           margin-left:8px; border:1px solid #888; color:#ddd; }
-  .watch.continue { border-color:#38c172; color:#8affc0; }
-  .watch.adapt { border-color:#f6c744; color:#ffe59a; }
-  .watch.replan { border-color:#6cb0ff; color:#bcd9ff; }
-  .watch.stop { border-color:#ff5555; color:#ffb3b3; }
-  .legend { font-size:15px; color:var(--muted); padding:4px 22px 0; max-width:900px;
-            margin:0 auto; }
-  #games { max-width:900px; margin:0 auto; padding:10px 22px 0; display:flex;
-           flex-wrap:wrap; gap:12px; }
-  .game { flex:1 1 260px; text-align:left; background:#1e0812; border:2px solid #4a1526;
-          border-radius:14px; padding:14px 16px; cursor:pointer; color:var(--ink); }
-  .game:hover { border-color:var(--accent); }
-  .game.sel { border-color:var(--accent); background:#2a0d18; box-shadow:0 0 0 2px var(--accent) inset; }
-  .game .gt { font-size:20px; font-weight:700; }
-  .game .gb { font-size:16px; color:var(--muted); margin-top:4px; }
-  .game .gc { font-size:14px; color:#8affc0; margin-top:6px; }
-  .gamebanner { background:#2a0d18; border:1px solid var(--accent); border-radius:14px;
-                padding:12px 16px; margin:10px 0; font-size:18px; }
-  .outcome { font-size:26px; font-weight:800; text-align:center; padding:16px;
-             border-radius:14px; margin:14px 0; }
-  .outcome.won { background:#0f1e14; color:#8affc0; border:2px solid #38c172; }
-  .outcome.lost { background:#1e0810; color:#ffb3b3; border:2px solid #ff5555; }
+  html { -webkit-text-size-adjust:100%; }
+  body {
+    margin:0; background:var(--base); color:var(--text);
+    font:20px/1.55 "Inter","IBM Plex Sans","Source Sans 3",
+         system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-feature-settings:"tnum" 1;
+  }
+  :focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
+
+  /* Instrument bar ------------------------------------------------ */
+  header {
+    display:flex; align-items:baseline; gap:16px;
+    padding:16px 24px; background:var(--panel);
+    border-bottom:1px solid var(--rule);
+  }
+  header h1 { font-size:24px; font-weight:600; margin:0; letter-spacing:-0.01em; }
+  header .sub { font-size:17px; color:var(--dim); }
+  header .spacer { flex:1; }
+  .mode {
+    font-size:16px; color:var(--dim);
+    border:1px solid var(--rule); border-radius:var(--r);
+    padding:5px 10px; white-space:nowrap;
+  }
+  .mode.live { color:var(--signal); border-color:var(--signal-dim); }
+  header a { color:var(--dim); font-size:17px; text-decoration:none;
+             border-bottom:1px solid var(--rule); }
+  header a:hover { color:var(--text); border-bottom-color:var(--signal); }
+
+  /* Shared column ------------------------------------------------- */
+  #games, #chat, #status, .legend, #goalbar { max-width:760px; margin:0 auto; }
+
+  /* Setup --------------------------------------------------------- */
+  #goalbar { display:flex; gap:12px; padding:20px 24px 8px; }
+  input {
+    font:inherit; font-size:20px; padding:13px 14px;
+    border:1px solid var(--rule); border-radius:var(--r);
+    background:var(--sunk); color:var(--text); width:100%;
+  }
+  input::placeholder { color:#6C7C85; }
+  input:focus { border-color:var(--signal); }
+  button {
+    font:inherit; font-size:19px; font-weight:600; padding:13px 22px;
+    border:1px solid var(--signal-dim); border-radius:var(--r);
+    background:var(--signal); color:#17120A; cursor:pointer; white-space:nowrap;
+  }
+  button:hover { background:#F2B254; }
+  button:disabled { background:var(--raised); color:var(--dim);
+                    border-color:var(--rule); cursor:default; }
+  .legend { font-size:17px; color:var(--dim); padding:4px 24px 0; }
+
+  /* Game picker: a list of options, not a deck of cards ------------ */
+  #games { padding:0; margin:14px auto 0; width:calc(100% - 48px);
+           display:grid; gap:1px; background:var(--rule-soft);
+           border:1px solid var(--rule-soft); border-radius:var(--r);
+           overflow:hidden;
+           grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
+  #games:empty { display:none; border:0; }
+  .game {
+    font:inherit; text-align:left; cursor:pointer;
+    background:var(--panel); color:var(--text);
+    border:0; border-left:4px solid transparent; border-radius:0;
+    padding:14px 16px;
+  }
+  .game:hover { background:var(--raised); }
+  .game.sel { background:var(--raised); border-left-color:var(--signal); }
+  .game .gt { font-size:19px; font-weight:600; }
+  .game .gb { font-size:17px; color:var(--dim); margin-top:3px; }
+  .game .gc { font-size:16px; color:var(--dim); margin-top:6px; }
+  .game.sel .gc { color:var(--signal); }
+
+  /* Transcript ----------------------------------------------------- */
+  #chat { padding:14px 24px 150px; }
+  .turn { margin:22px 0; }
+  .who { font-size:16px; color:var(--dim); margin-bottom:6px; }
+  .bubble {
+    padding:14px 18px; white-space:pre-wrap;
+    border-radius:0 var(--r) var(--r) 0;
+    border-left:4px solid var(--rule);
+    background:var(--panel);
+  }
+  .machine .bubble { border-left-color:var(--signal); }
+  .user .bubble { background:transparent; border-left-color:var(--rule);
+                  color:var(--dim); }
+
+  /* Actions: readouts, not confetti -------------------------------- */
+  .actions { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chip {
+    font-size:16px; color:var(--dim);
+    background:var(--sunk); border:1px solid var(--rule-soft);
+    border-radius:var(--r); padding:5px 10px;
+  }
+  .chip.bad { border-color:var(--stop); color:#F5A3A5; }
+
+  /* Planner / monitor ---------------------------------------------- */
+  #status { padding:0 24px; display:none; }
+  .plan {
+    background:var(--panel); border:1px solid var(--rule-soft);
+    border-left:4px solid var(--rule); border-radius:0 var(--r) var(--r) 0;
+    padding:12px 16px; margin:12px 0; font-size:18px; color:var(--dim);
+  }
+  .plan b { color:var(--text); font-weight:600; }
+  .watch {
+    display:inline-block; font-size:16px; padding:4px 10px;
+    border:1px solid var(--rule); border-radius:var(--r);
+    margin-left:8px; color:var(--dim);
+  }
+  .watch.continue { }
+  .watch.adapt    { border-color:var(--signal-dim); color:var(--signal); }
+  .watch.replan   { border-color:var(--signal-dim); color:var(--signal);
+                    border-style:dashed; }
+  .watch.stop     { border-color:var(--stop); color:#F5A3A5; }
+
+  .gamebanner {
+    background:var(--panel); border:1px solid var(--rule-soft);
+    border-left:4px solid var(--signal); border-radius:0 var(--r) var(--r) 0;
+    padding:12px 16px; margin:12px 0; font-size:18px;
+  }
+  .gamebanner.planning { border-left-color:var(--dim); }
+
+  .outcome {
+    font-size:24px; font-weight:600; text-align:left;
+    padding:16px 18px; margin:18px 0; border-radius:0 var(--r) var(--r) 0;
+    background:var(--panel); border-left:4px solid var(--rule);
+  }
+  .outcome.won  { border-left-color:var(--signal); }
+  .outcome.lost { border-left-color:var(--stop); }
+
+  /* Composer -------------------------------------------------------- */
+  #sendbar {
+    position:fixed; bottom:0; left:0; right:0; display:flex; gap:12px;
+    padding:16px 24px; background:var(--panel);
+    border-top:1px solid var(--rule);
+  }
+  #sendbar .inner { display:flex; gap:12px; max-width:760px; margin:0 auto;
+                    width:100%; }
+  .err { color:#F5A3A5; padding:12px 24px; max-width:760px; margin:0 auto; }
+
+  @media (max-width:640px) {
+    body { font-size:19px; }
+    header, #goalbar, #chat, #sendbar, .legend { padding-left:16px;
+                                                padding-right:16px; }
+    #games { width:calc(100% - 32px); }
+    #goalbar { flex-direction:column; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>🔥 Machine</h1>
+  <h1>Machine</h1>
+  <span class="sub">session console</span>
+  <span class="spacer"></span>
+  <a href="/settings">Settings</a>
   <span class="mode" id="mode">dry-run</span>
 </header>
 
-<div class="legend">3 agents: <b>Planner</b> sets the arc · <b>Operator</b> runs it · <b>Monitor</b> watches &amp; decides</div>
+<div class="legend">Three agents run a session. <b>Planner</b> sets the arc, <b>Operator</b> runs it, <b>Monitor</b> watches and decides when to change course.</div>
 
 <div id="status"></div>
 
@@ -92,8 +192,10 @@ const indexHTML = `<!DOCTYPE html>
 <div id="chat"></div>
 
 <div id="sendbar" style="display:none">
-  <input id="msg" placeholder="Talk to the machine…" autocomplete="off">
-  <button id="send">Send</button>
+  <div class="inner">
+    <input id="msg" placeholder="Talk to the machine…" autocomplete="off">
+    <button id="send">Send</button>
+  </div>
 </div>
 
 <script>
@@ -110,7 +212,7 @@ async function loadGames(){
       const el = document.createElement('div');
       el.className = 'game'; el.dataset.key = g.key;
       let cap = (g.key==='free') ? 'open play' :
-        ('cap '+((g && g.intensity_ceiling) || 0).toFixed(2)+(g.minutes? ' · ~'+g.minutes+' min':''));
+        ('ceiling '+((g && g.intensity_ceiling) || 0).toFixed(2)+(g.minutes? '   about '+g.minutes+' min':''));
       el.innerHTML = '<div class="gt">'+esc(g.title)+'</div>'+
         '<div class="gb">'+esc(g.blurb)+'</div><div class="gc">'+esc(cap)+'</div>';
       el.onclick = () => {
@@ -159,13 +261,13 @@ function renderStatus(plan, watch, game, progress, planning){
   if(game && game.key && game.key!=='free'){
     html += '<div class="gamebanner">🎮 <b>'+esc(game.title)+'</b> — '+esc(game.objective||'')+
       '<br><span style="font-size:15px;color:#8affc0">Win: '+esc(game.win||'')+
-      ' · Lose: '+esc(game.lose||'')+'</span></div>';
+      '<br>Lose: '+esc(game.lose||'')+'</span></div>';
   }
   if(!planning && progress && game && game.key && game.key!=='free'){
     let sb='';
     if(progress.target_edges>0){ sb = '🎯 Edges '+progress.edges+' / '+progress.target_edges; }
     else if(progress.target_sec>0){ sb = '⏱ '+progress.elapsed_sec+' / '+progress.target_sec+'s'; }
-    if(progress.orgasms>0){ sb += (sb?' · ':'')+'💦 '+progress.orgasms; }
+    if(progress.orgasms>0){ sb += (sb?'   ':'')+'orgasms '+progress.orgasms; }
     if(sb){ html += '<div class="plan" style="border-color:#f6c744;color:#ffe59a">'+sb+'</div>'; }
   }
   if(watch && watch.outcome==='won'){ html += '<div class="outcome won">🏆 YOU WON</div>'; }
@@ -173,7 +275,7 @@ function renderStatus(plan, watch, game, progress, planning){
   if(plan && plan.phase){
     html += '<div class="plan">🧭 <b>Planner</b> — phase <b>'+esc(plan.phase)+
       '</b>, intensity ≤ <b>'+((plan && plan.target_intensity) || 0).toFixed(2)+
-      '</b>, ~'+(plan.approx_seconds||0)+'s · '+esc(plan.mood||'')+
+      '</b>, about '+(plan.approx_seconds||0)+'s, '+esc(plan.mood||'')+
       (plan.note? ' — '+esc(plan.note):'')+'</div>';
   }
   if(watch && watch.decision){

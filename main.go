@@ -111,9 +111,9 @@ func (app *Application) registerAgents() error {
 
 	// This entry point registers no agents. cmd/server is the one that does:
 	// it builds and registers DialogueAgent, FluidAnalyst, GameDirector,
-	// ArousalAnalyst, MotionJudge, SafetyGuardian and ConsequenceDirector
-	// with the orchestrator. SystemMonitor is the only agent in the README's
-	// list that does not exist in Go at all.
+	// ArousalAnalyst, MotionJudge, SafetyGuardian, ConsequenceDirector and
+	// SystemMonitor with the orchestrator, and points the monitor at the
+	// other seven.
 
 	return nil
 }

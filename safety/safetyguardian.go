@@ -6,8 +6,8 @@ import (
 
 	"fmt"
 	"log"
-	"sync"
 	"math/rand"
+	"sync"
 	"time"
 
 	"github.com/morris/vacuum-agents/core"
@@ -21,9 +21,9 @@ import (
 type SafetyState string
 
 const (
-	SafetyStateNormal  SafetyState = "normal"
-	SafetyStateWarning SafetyState = "warning"
-	SafetyStateCritical SafetyState = "critical"
+	SafetyStateNormal    SafetyState = "normal"
+	SafetyStateWarning   SafetyState = "warning"
+	SafetyStateCritical  SafetyState = "critical"
 	SafetyStateEmergency SafetyState = "emergency"
 )
 
@@ -31,16 +31,16 @@ const (
 type SafetyCheckType string
 
 const (
-	CheckHardwareFault   SafetyCheckType = "hardware_fault"
-	CheckOverload        SafetyCheckType = "overload"
-	CheckShortCircuit    SafetyCheckType = "short_circuit"
-	CheckOverheat        SafetyCheckType = "overheat"
-	CheckPressureLimit   SafetyCheckType = "pressure_limit"
-	CheckVacuumLimit     SafetyCheckType = "vacuum_limit"
+	CheckHardwareFault  SafetyCheckType = "hardware_fault"
+	CheckOverload       SafetyCheckType = "overload"
+	CheckShortCircuit   SafetyCheckType = "short_circuit"
+	CheckOverheat       SafetyCheckType = "overheat"
+	CheckPressureLimit  SafetyCheckType = "pressure_limit"
+	CheckVacuumLimit    SafetyCheckType = "vacuum_limit"
 	CheckMotionExcess   SafetyCheckType = "motion_excess"
 	CheckFluidLeak      SafetyCheckType = "fluid_leak"
-	CheckManualOverride  SafetyCheckType = "manual_override"
-	CheckSoftwareError   SafetyCheckType = "software_error"
+	CheckManualOverride SafetyCheckType = "manual_override"
+	CheckSoftwareError  SafetyCheckType = "software_error"
 )
 
 // SafetyLimit represents a safety limit configuration
@@ -54,26 +54,26 @@ type SafetyLimit struct {
 
 // SafetyViolation represents a detected safety violation
 type SafetyViolation struct {
-	ID          string        `json:"id"`
-	CheckType   SafetyCheckType `json:"checkType"`
-	Description string        `json:"description"`
-	Severity    core.SafetyLevel `json:"severity"`
-	Value       float64       `json:"value"`
-	Limit       float64       `json:"limit"`
-	Timestamp   time.Time     `json:"timestamp"`
-	Acknowledged bool          `json:"acknowledged"`
-	AcknowledgedBy string    `json:"acknowledgedBy"`
-	AcknowledgedAt time.Time `json:"acknowledgedAt"`
+	ID             string           `json:"id"`
+	CheckType      SafetyCheckType  `json:"checkType"`
+	Description    string           `json:"description"`
+	Severity       core.SafetyLevel `json:"severity"`
+	Value          float64          `json:"value"`
+	Limit          float64          `json:"limit"`
+	Timestamp      time.Time        `json:"timestamp"`
+	Acknowledged   bool             `json:"acknowledged"`
+	AcknowledgedBy string           `json:"acknowledgedBy"`
+	AcknowledgedAt time.Time        `json:"acknowledgedAt"`
 }
 
 // EmergencyStopReason represents the reason for an emergency stop
 type EmergencyStopReason string
 
 const (
-	EStopHardwareFault EmergencyStopReason = "hardware_fault"
-	EStopUserRequest   EmergencyStopReason = "user_request"
+	EStopHardwareFault   EmergencyStopReason = "hardware_fault"
+	EStopUserRequest     EmergencyStopReason = "user_request"
 	EStopSafetyViolation EmergencyStopReason = "safety_violation"
-	EStopSoftwareCrash EmergencyStopReason = "software_crash"
+	EStopSoftwareCrash   EmergencyStopReason = "software_crash"
 )
 
 // =============================================================================
@@ -83,14 +83,14 @@ const (
 // SafetyConfig holds configuration for the SafetyGuardian
 type SafetyConfig struct {
 	// General
-	Enabled            bool `json:"enabled"`
-	CheckIntervalMs    int  `json:"checkIntervalMs"`
-	AutoRecover        bool `json:"autoRecover"`
-	
+	Enabled         bool `json:"enabled"`
+	CheckIntervalMs int  `json:"checkIntervalMs"`
+	AutoRecover     bool `json:"autoRecover"`
+
 	// Limits
-	MaxPressureMmHg    float64 `json:"maxPressureMmHg"`
-	MinPressureMmHg    float64 `json:"minPressureMmHg"`
-	MaxVacuumMmHg      float64 `json:"maxVacuumMmHg"`
+	MaxPressureMmHg float64 `json:"maxPressureMmHg"`
+	MinPressureMmHg float64 `json:"minPressureMmHg"`
+	MaxVacuumMmHg   float64 `json:"maxVacuumMmHg"`
 	// WarningPressureMmHg is the pressure at which the system warns but keeps
 	// running. It is a pressure, unlike WarningThreshold below, which is a
 	// fraction of 1.0 and unrelated.
@@ -99,30 +99,30 @@ type SafetyConfig struct {
 	// but no check consults it; the warning path is for the slice that wires
 	// the sensors.
 	WarningPressureMmHg float64 `json:"warningPressureMmHg"`
-	MaxIntensity       float64 `json:"maxIntensity"`
-	MaxDurationMs      int     `json:"maxDurationMs"`
-	MaxTensAmplitude   float64 `json:"maxTensAmplitude"`
-	MaxTemperatureC    float64 `json:"maxTemperatureC"`
-	MaxMotionViolations int   `json:"maxMotionViolations"`
-	
+	MaxIntensity        float64 `json:"maxIntensity"`
+	MaxDurationMs       int     `json:"maxDurationMs"`
+	MaxTensAmplitude    float64 `json:"maxTensAmplitude"`
+	MaxTemperatureC     float64 `json:"maxTemperatureC"`
+	MaxMotionViolations int     `json:"maxMotionViolations"`
+
 	// Thresholds
-	WarningThreshold   float64 `json:"warningThreshold"`
-	CriticalThreshold  float64 `json:"criticalThreshold"`
-	
+	WarningThreshold  float64 `json:"warningThreshold"`
+	CriticalThreshold float64 `json:"criticalThreshold"`
+
 	// Actions
-	StopOnCritical     bool `json:"stopOnCritical"`
-	StopOnEmergency    bool `json:"stopOnEmergency"`
-	NotifyOnWarning    bool `json:"notifyOnWarning"`
-	NotifyOnCritical   bool `json:"notifyOnCritical"`
+	StopOnCritical    bool `json:"stopOnCritical"`
+	StopOnEmergency   bool `json:"stopOnEmergency"`
+	NotifyOnWarning   bool `json:"notifyOnWarning"`
+	NotifyOnCritical  bool `json:"notifyOnCritical"`
 	NotifyOnEmergency bool `json:"notifyOnEmergency"`
 }
 
 // DefaultSafetyConfig returns a default configuration
 func DefaultSafetyConfig() SafetyConfig {
 	return SafetyConfig{
-		Enabled:             true,
-		CheckIntervalMs:     100,
-		AutoRecover:         false,
+		Enabled:         true,
+		CheckIntervalMs: 100,
+		AutoRecover:     false,
 		// The old mbar defaults converted to mmHg and were nearly twice the
 		// e-stop trip: 200 mbar is 150.0 mmHg against a trip of 80. These are
 		// the floor, which is also what the C++ shipped.
@@ -152,39 +152,39 @@ func DefaultSafetyConfig() SafetyConfig {
 // SafetyGuardianAgent monitors system safety and can veto dangerous actions
 type SafetyGuardianAgent struct {
 	*core.BaseAgent
-	
+
 	mu sync.RWMutex
-	
+
 	// Configuration
 	config SafetyConfig
-	
+
 	// State
-	state       SafetyState
+	state         SafetyState
 	emergencyStop bool
-	stopReason  EmergencyStopReason
-	
+	stopReason    EmergencyStopReason
+
 	// Limits
 	limits map[string]SafetyLimit
-	
+
 	// Violations
 	violations     []SafetyViolation
-	violationIndex  int
-	
+	violationIndex int
+
 	// Statistics
 	checksPerformed int
 	violationsFound int
-	emergencyStops   int
-	lastCheckTime    time.Time
-	
+	emergencyStops  int
+	lastCheckTime   time.Time
+
 	// Callbacks for hardware monitoring
-	getPressureFunc      func() float64
-	getVacuumFunc        func() float64
-	getTemperatureFunc   func() float64
-	sessionActive        bool
-	pendingCheckIntervalMs int
-	getIntensityFunc     func() float64
+	getPressureFunc         func() float64
+	getVacuumFunc           func() float64
+	getTemperatureFunc      func() float64
+	sessionActive           bool
+	pendingCheckIntervalMs  int
+	getIntensityFunc        func() float64
 	getMotionViolationsFunc func() int
-	emergencyStopFunc    func(reason EmergencyStopReason) bool
+	emergencyStopFunc       func(reason EmergencyStopReason) bool
 }
 
 // NewSafetyGuardianAgent creates a new SafetyGuardianAgent
@@ -195,24 +195,24 @@ func NewSafetyGuardianAgent() *SafetyGuardianAgent {
 			"Safety Guardian",
 			"Monitors system safety and can veto dangerous actions",
 		),
-		config:            DefaultSafetyConfig(),
-		state:             SafetyStateNormal,
-		emergencyStop:     false,
-		limits:            make(map[string]SafetyLimit),
-		violations:        make([]SafetyViolation, 0),
-		violationIndex:     0,
+		config:         DefaultSafetyConfig(),
+		state:          SafetyStateNormal,
+		emergencyStop:  false,
+		limits:         make(map[string]SafetyLimit),
+		violations:     make([]SafetyViolation, 0),
+		violationIndex: 0,
 	}
-	
+
 	// Set agent properties
 	config := agent.GetConfig()
 	config.Priority = core.AgentPriorityCritical
 	config.Enabled = true
 	config.AutoStart = true
 	agent.SetConfig(config)
-	
+
 	// Initialize limits
 	agent.initializeLimits()
-	
+
 	return agent
 }
 
@@ -225,21 +225,21 @@ func (a *SafetyGuardianAgent) Initialize(config core.AgentConfig) error {
 	if err := a.BaseAgent.Initialize(config); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.state = SafetyStateNormal
 	a.emergencyStop = false
 	a.violations = make([]SafetyViolation, 0)
 	a.violationIndex = 0
-	
+
 	// Set up message handlers
 	a.setupMessageHandlers()
-	
+
 	// Start monitoring
 	go a.monitor()
-	
+
 	a.LogInfo("SafetyGuardianAgent initialized")
 	return nil
 }
@@ -249,16 +249,16 @@ func (a *SafetyGuardianAgent) Start() error {
 	if err := a.BaseAgent.Start(); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.state = SafetyStateNormal
 	a.emergencyStop = false
-	
+
 	// Start periodic monitoring
 	go a.monitor()
-	
+
 	a.LogInfo("SafetyGuardianAgent started - monitoring system safety")
 	return nil
 }
@@ -267,10 +267,10 @@ func (a *SafetyGuardianAgent) Start() error {
 func (a *SafetyGuardianAgent) Stop() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.state = SafetyStateNormal
 	a.emergencyStop = false
-	
+
 	return a.BaseAgent.Stop()
 }
 
@@ -282,7 +282,7 @@ func (a *SafetyGuardianAgent) Stop() error {
 func (a *SafetyGuardianAgent) SetConfig(config core.AgentConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.BaseAgent.SetConfig(config)
 }
 
@@ -290,7 +290,7 @@ func (a *SafetyGuardianAgent) SetConfig(config core.AgentConfig) {
 func (a *SafetyGuardianAgent) SetSafetyConfig(config SafetyConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.config = config
 	a.initializeLimits()
 	a.LogInfo("Safety configuration updated")
@@ -311,14 +311,14 @@ func (a *SafetyGuardianAgent) SetHardwareCallbacks(
 ) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.getPressureFunc = getPressure
 	a.getVacuumFunc = getVacuum
 	a.getTemperatureFunc = getTemperature
 	a.getIntensityFunc = getIntensity
 	a.getMotionViolationsFunc = getMotionViolations
 	a.emergencyStopFunc = emergencyStop
-	
+
 	a.LogInfo("Hardware callbacks set")
 }
 
@@ -329,7 +329,7 @@ func (a *SafetyGuardianAgent) SetHardwareCallbacks(
 func (a *SafetyGuardianAgent) monitor() {
 	ticker := time.NewTicker(time.Duration(a.config.CheckIntervalMs) * time.Millisecond)
 	defer ticker.Stop()
-	
+
 	for {
 		select {
 		case <-ticker.C:
@@ -341,15 +341,15 @@ func (a *SafetyGuardianAgent) monitor() {
 func (a *SafetyGuardianAgent) performSafetyChecks() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.checksPerformed++
 	a.lastCheckTime = time.Now()
-	
+
 	// Skip checks if in emergency stop
 	if a.emergencyStop {
 		return
 	}
-	
+
 	// Perform all safety checks
 	checks := []struct {
 		checkType SafetyCheckType
@@ -361,9 +361,9 @@ func (a *SafetyGuardianAgent) performSafetyChecks() {
 		{CheckHardwareFault, a.checkHardwareFault},
 		{CheckMotionExcess, a.checkMotionExcess},
 	}
-	
+
 	newState := SafetyStateNormal
-	
+
 	for _, check := range checks {
 		if violated, value, description := check.checkFunc(); violated {
 			violation := SafetyViolation{
@@ -373,47 +373,47 @@ func (a *SafetyGuardianAgent) performSafetyChecks() {
 				Value:       value,
 				Timestamp:   time.Now(),
 			}
-			
+
 			// Determine severity
 			severity := a.determineSeverity(check.checkType, value)
 			violation.Severity = severity
-			
+
 			// Set limit based on check type
 			violation.Limit = a.getLimit(check.checkType)
-			
+
 			a.violations = append(a.violations, violation)
 			a.violationIndex++
 			a.violationsFound++
-			
+
 			// Update state
 			if severity >= core.SafetyCritical {
 				newState = SafetyStateCritical
 			} else if severity >= core.SafetyHigh {
 				newState = SafetyStateWarning
 			}
-			
+
 			// Log violation
 			a.LogWarning(fmt.Sprintf("Safety violation: %s - %s (severity: %s, value: %.2f)",
 				check.checkType, description, severity, value))
-			
+
 			// Check if we should trigger emergency stop
 			if a.config.StopOnCritical && severity >= core.SafetyCritical {
 				go a.triggerEmergencyStop(EStopSafetyViolation, description)
 			}
-			
+
 			// Notify
 			if a.config.NotifyOnWarning && severity >= core.SafetyHigh {
 				a.notifyViolation(violation)
 			}
 		}
 	}
-	
+
 	// Update state
 	if newState > a.state {
 		a.state = newState
 		a.emitStateChange()
 	}
-	
+
 	// Auto-recover from warning state
 	if a.config.AutoRecover && a.state == SafetyStateWarning {
 		// Check if all violations are acknowledged
@@ -439,17 +439,17 @@ func (a *SafetyGuardianAgent) checkPressureLimit() (bool, float64, string) {
 	if a.getPressureFunc == nil {
 		return false, 0, ""
 	}
-	
+
 	pressure := a.getPressureFunc()
-	
+
 	if pressure > a.config.MaxPressureMmHg {
 		return true, pressure, fmt.Sprintf("Pressure exceeds maximum (%.1f > %.1f mmHg)", pressure, a.config.MaxPressureMmHg)
 	}
-	
+
 	if pressure < a.config.MinPressureMmHg {
 		return true, pressure, fmt.Sprintf("Pressure below minimum (%.1f < %.1f mmHg)", pressure, a.config.MinPressureMmHg)
 	}
-	
+
 	return false, pressure, ""
 }
 
@@ -457,13 +457,13 @@ func (a *SafetyGuardianAgent) checkVacuumLimit() (bool, float64, string) {
 	if a.getVacuumFunc == nil {
 		return false, 0, ""
 	}
-	
+
 	vacuum := a.getVacuumFunc()
-	
+
 	if vacuum > a.config.MaxVacuumMmHg {
 		return true, vacuum, fmt.Sprintf("Vacuum exceeds maximum (%.1f > %.1f mmHg)", vacuum, a.config.MaxVacuumMmHg)
 	}
-	
+
 	return false, vacuum, ""
 }
 
@@ -471,13 +471,13 @@ func (a *SafetyGuardianAgent) checkOverheat() (bool, float64, string) {
 	if a.getTemperatureFunc == nil {
 		return false, 0, ""
 	}
-	
+
 	temperature := a.getTemperatureFunc()
-	
+
 	if temperature > a.config.MaxTemperatureC {
 		return true, temperature, fmt.Sprintf("Temperature exceeds maximum (%.1f > %.1f °C)", temperature, a.config.MaxTemperatureC)
 	}
-	
+
 	return false, temperature, ""
 }
 
@@ -491,13 +491,13 @@ func (a *SafetyGuardianAgent) checkMotionExcess() (bool, float64, string) {
 	if a.getMotionViolationsFunc == nil {
 		return false, 0, ""
 	}
-	
+
 	violations := a.getMotionViolationsFunc()
-	
+
 	if violations > a.config.MaxMotionViolations {
 		return true, float64(violations), fmt.Sprintf("Too many motion violations (%d > %d)", violations, a.config.MaxMotionViolations)
 	}
-	
+
 	return false, float64(violations), ""
 }
 
@@ -507,31 +507,31 @@ func (a *SafetyGuardianAgent) checkMotionExcess() (bool, float64, string) {
 
 // VetoRequest represents a request to veto an action
 type VetoRequest struct {
-	RequestID   string                 `json:"requestId"`
-	AgentID     string                 `json:"agentId"`
-	Action      string                 `json:"action"`
-	Intensity   float64                `json:"intensity"`
-	DurationMs  int                    `json:"durationMs"`
-	TargetID    string                 `json:"targetId"`
-	IsReward    bool                   `json:"isReward"`
-	Reason      string                 `json:"reason"`
+	RequestID  string  `json:"requestId"`
+	AgentID    string  `json:"agentId"`
+	Action     string  `json:"action"`
+	Intensity  float64 `json:"intensity"`
+	DurationMs int     `json:"durationMs"`
+	TargetID   string  `json:"targetId"`
+	IsReward   bool    `json:"isReward"`
+	Reason     string  `json:"reason"`
 }
 
 // VetoResponse represents the response to a veto request
 type VetoResponse struct {
-	RequestID   string      `json:"requestId"`
-	Vetoed      bool        `json:"vetoed"`
-	Reason      string      `json:"reason"`
+	RequestID   string           `json:"requestId"`
+	Vetoed      bool             `json:"vetoed"`
+	Reason      string           `json:"reason"`
 	SafetyLevel core.SafetyLevel `json:"safetyLevel"`
-	Timestamp   time.Time   `json:"timestamp"`
-	AgentID     string      `json:"agentId"`
+	Timestamp   time.Time        `json:"timestamp"`
+	AgentID     string           `json:"agentId"`
 }
 
 // VetAction vetoes an action if it's unsafe
 func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Always allow rewards
 	if request.IsReward {
 		return VetoResponse{
@@ -543,7 +543,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			AgentID:     a.GetID(),
 		}
 	}
-	
+
 	// Check if system is in emergency stop
 	if a.emergencyStop {
 		return VetoResponse{
@@ -555,9 +555,9 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			AgentID:     a.GetID(),
 		}
 	}
-	
+
 	// Check specific action limits
-	
+
 	// TENS shock
 	if request.Action == "tens_shock" {
 		if request.Intensity > a.config.MaxTensAmplitude {
@@ -570,7 +570,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 				AgentID:     a.GetID(),
 			}
 		}
-		
+
 		if request.DurationMs > a.config.MaxDurationMs {
 			return VetoResponse{
 				RequestID:   request.RequestID,
@@ -582,7 +582,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			}
 		}
 	}
-	
+
 	// Intensity increase
 	if request.Action == "intensity_increase" {
 		// Check current intensity
@@ -601,7 +601,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			}
 		}
 	}
-	
+
 	// Time extension
 	if request.Action == "denial_extension" {
 		if request.DurationMs > a.config.MaxDurationMs {
@@ -615,7 +615,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			}
 		}
 	}
-	
+
 	// Check system state
 	if a.state == SafetyStateCritical || a.state == SafetyStateEmergency {
 		return VetoResponse{
@@ -627,7 +627,7 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 			AgentID:     a.GetID(),
 		}
 	}
-	
+
 	// No veto
 	return VetoResponse{
 		RequestID:   request.RequestID,
@@ -651,29 +651,29 @@ func (a *SafetyGuardianAgent) TriggerEmergencyStop(reason EmergencyStopReason) b
 func (a *SafetyGuardianAgent) triggerEmergencyStop(reason EmergencyStopReason, description string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.emergencyStop {
 		return false // Already stopped
 	}
-	
+
 	a.emergencyStop = true
 	a.stopReason = reason
 	a.state = SafetyStateEmergency
 	a.emergencyStops++
-	
+
 	// Log emergency stop
 	a.LogError(fmt.Sprintf("EMERGENCY STOP: %s - %s", reason, description))
-	
+
 	// Trigger callback if set
 	if a.emergencyStopFunc != nil {
 		if !a.emergencyStopFunc(reason) {
 			a.LogError("Failed to execute emergency stop callback")
 		}
 	}
-	
+
 	// Notify all agents
 	a.emitEmergencyStop(reason, description)
-	
+
 	return true
 }
 
@@ -681,11 +681,11 @@ func (a *SafetyGuardianAgent) triggerEmergencyStop(reason EmergencyStopReason, d
 func (a *SafetyGuardianAgent) ClearEmergencyStop() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.emergencyStop = false
 	a.state = SafetyStateNormal
 	a.stopReason = ""
-	
+
 	a.LogInfo("Emergency stop cleared")
 	a.emitStateChange()
 }
@@ -694,7 +694,7 @@ func (a *SafetyGuardianAgent) ClearEmergencyStop() {
 func (a *SafetyGuardianAgent) IsEmergencyStop() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.emergencyStop
 }
 
@@ -702,7 +702,7 @@ func (a *SafetyGuardianAgent) IsEmergencyStop() bool {
 func (a *SafetyGuardianAgent) GetEmergencyStopReason() EmergencyStopReason {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.stopReason
 }
 
@@ -714,7 +714,7 @@ func (a *SafetyGuardianAgent) GetEmergencyStopReason() EmergencyStopReason {
 func (a *SafetyGuardianAgent) GetViolations() []SafetyViolation {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	violations := make([]SafetyViolation, len(a.violations))
 	copy(violations, a.violations)
 	return violations
@@ -724,7 +724,7 @@ func (a *SafetyGuardianAgent) GetViolations() []SafetyViolation {
 func (a *SafetyGuardianAgent) GetActiveViolations() []SafetyViolation {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	var active []SafetyViolation
 	for _, v := range a.violations {
 		if !v.Acknowledged {
@@ -738,15 +738,15 @@ func (a *SafetyGuardianAgent) GetActiveViolations() []SafetyViolation {
 func (a *SafetyGuardianAgent) AcknowledgeViolation(violationID, acknowledgedBy string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	for i, v := range a.violations {
 		if v.ID == violationID {
 			a.violations[i].Acknowledged = true
 			a.violations[i].AcknowledgedBy = acknowledgedBy
 			a.violations[i].AcknowledgedAt = time.Now()
-			
+
 			a.LogInfo(fmt.Sprintf("Violation %s acknowledged by %s", violationID, acknowledgedBy))
-			
+
 			// Check if we can auto-recover
 			if a.config.AutoRecover && a.state == SafetyStateWarning {
 				allAcknowledged := true
@@ -761,11 +761,11 @@ func (a *SafetyGuardianAgent) AcknowledgeViolation(violationID, acknowledgedBy s
 					a.emitStateChange()
 				}
 			}
-			
+
 			return true
 		}
 	}
-	
+
 	return false
 }
 
@@ -773,16 +773,16 @@ func (a *SafetyGuardianAgent) AcknowledgeViolation(violationID, acknowledgedBy s
 func (a *SafetyGuardianAgent) ClearViolations() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.violations = make([]SafetyViolation, 0)
 	a.violationIndex = 0
-	
+
 	// Auto-recover if in warning state
 	if a.state == SafetyStateWarning {
 		a.state = SafetyStateNormal
 		a.emitStateChange()
 	}
-	
+
 	a.LogInfo("All violations cleared")
 }
 
@@ -794,7 +794,7 @@ func (a *SafetyGuardianAgent) ClearViolations() {
 func (a *SafetyGuardianAgent) GetSafetyState() SafetyState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.state
 }
 
@@ -802,7 +802,7 @@ func (a *SafetyGuardianAgent) GetSafetyState() SafetyState {
 func (a *SafetyGuardianAgent) IsSafe() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.state == SafetyStateNormal
 }
 
@@ -884,10 +884,10 @@ func (a *SafetyGuardianAgent) determineSeverity(checkType SafetyCheckType, value
 	if limit <= 0 {
 		return core.SafetyNone
 	}
-	
+
 	// Calculate how far over the limit we are
 	ratio := value / limit
-	
+
 	// Determine severity based on ratio
 	if ratio > 1.5 {
 		return core.SafetyCritical
@@ -896,7 +896,7 @@ func (a *SafetyGuardianAgent) determineSeverity(checkType SafetyCheckType, value
 	} else if ratio > 1.0 {
 		return core.SafetyMedium
 	}
-	
+
 	return core.SafetyLow
 }
 
@@ -909,12 +909,12 @@ func (a *SafetyGuardianAgent) setupMessageHandlers() {
 	a.OnMessage(core.MessageSafetyVeto, func(msg *core.AgentMessage) {
 		a.handleVetoRequest(msg)
 	})
-	
+
 	// Handle emergency stop requests
 	a.OnMessage(core.MessageEmergencyStop, func(msg *core.AgentMessage) {
 		a.handleEmergencyStop(msg)
 	})
-	
+
 	// Handle ping
 	a.OnMessage(core.MessagePing, func(msg *core.AgentMessage) {
 		pong := core.NewAgentMessage(core.MessagePong, a.GetID())
@@ -924,19 +924,19 @@ func (a *SafetyGuardianAgent) setupMessageHandlers() {
 
 func (a *SafetyGuardianAgent) handleVetoRequest(msg *core.AgentMessage) {
 	var request VetoRequest
-	
+
 	if err := msg.GetPayload(&request); err != nil {
 		a.LogError(fmt.Sprintf("Failed to parse veto request: %v", err))
 		return
 	}
-	
+
 	response := a.VetAction(request)
-	
+
 	// Send response back to requesting agent
 	respMsg := core.NewAgentMessage("safety_veto_response", a.GetID()).
 		WithReceiver(msg.Sender).
 		WithPayload(response)
-	
+
 	a.SendMessage(respMsg)
 }
 
@@ -944,15 +944,15 @@ func (a *SafetyGuardianAgent) handleEmergencyStop(msg *core.AgentMessage) {
 	var data struct {
 		Reason string `json:"reason"`
 	}
-	
+
 	if err := msg.GetPayload(&data); err != nil {
 		a.LogError(fmt.Sprintf("Failed to parse emergency stop: %v", err))
 		return
 	}
-	
+
 	// Trigger emergency stop
 	var reason EmergencyStopReason
-	
+
 	if data.Reason == "hardware_fault" {
 		reason = EStopHardwareFault
 	} else if data.Reason == "user_request" {
@@ -964,7 +964,7 @@ func (a *SafetyGuardianAgent) handleEmergencyStop(msg *core.AgentMessage) {
 	} else {
 		reason = EStopUserRequest
 	}
-	
+
 	a.TriggerEmergencyStop(reason)
 }
 
@@ -976,14 +976,14 @@ func (a *SafetyGuardianAgent) emitStateChange() {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("safety_state_change", a.GetID()).
 		WithPayload(map[string]interface{}{
 			"state":     a.state,
 			"emergency": a.emergencyStop,
 			"reason":    a.stopReason,
 		})
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -991,14 +991,14 @@ func (a *SafetyGuardianAgent) emitEmergencyStop(reason EmergencyStopReason, desc
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageEmergencyStop, a.GetID()).
 		WithPayload(map[string]interface{}{
 			"reason":      reason,
 			"description": description,
 			"timestamp":   time.Now().Format(time.RFC3339),
 		})
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1006,10 +1006,10 @@ func (a *SafetyGuardianAgent) notifyViolation(violation SafetyViolation) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("safety_violation", a.GetID()).
 		WithPayload(violation)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1031,14 +1031,14 @@ type SafetyStats struct {
 func (a *SafetyGuardianAgent) GetStats() SafetyStats {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	activeCount := 0
 	for _, v := range a.violations {
 		if !v.Acknowledged {
 			activeCount++
 		}
 	}
-	
+
 	return SafetyStats{
 		ChecksPerformed:  a.checksPerformed,
 		ViolationsFound:  a.violationsFound,

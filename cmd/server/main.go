@@ -17,6 +17,7 @@ import (
 	"github.com/morris/vacuum-agents/dialogue"
 	"github.com/morris/vacuum-agents/fluid"
 	"github.com/morris/vacuum-agents/game"
+	"github.com/morris/vacuum-agents/monitoring"
 	"github.com/morris/vacuum-agents/motion"
 	"github.com/morris/vacuum-agents/safety"
 )
@@ -30,6 +31,7 @@ type Server struct {
 	messageBus   *core.MessageBus
 	orchestrator *core.Orchestrator
 	apiServer    *api.Server
+	monitor      *monitoring.SystemMonitor
 	isRunning    bool
 	startTime    time.Time
 	port         int
@@ -138,6 +140,8 @@ func (s *Server) initAgents() error {
 	}
 
 	// Create agents
+	monitor := monitoring.NewSystemMonitor()
+
 	agents := []core.Agent{
 		dialogue.NewDialogueAgent(),
 		fluid.NewFluidAnalyst(),
@@ -146,6 +150,7 @@ func (s *Server) initAgents() error {
 		motion.NewMotionJudgeAgent(),
 		guardian,
 		game.NewConsequenceDirector(),
+		monitor,
 	}
 
 	// Register agents with orchestrator
@@ -161,6 +166,16 @@ func (s *Server) initAgents() error {
 			log.Printf("Warning: Failed to initialize agent %s: %v", agent.GetID(), err)
 		}
 	}
+
+	// The monitor watches everyone but itself. Registration order does not
+	// matter here: Watch only records ids, and an agent that has not answered
+	// yet is reported unproven rather than healthy.
+	for _, agent := range agents {
+		if agent.GetID() != monitor.GetID() {
+			monitor.Watch(agent.GetID())
+		}
+	}
+	s.monitor = monitor
 
 	log.Printf("Initialized %d agents", len(agents))
 	return nil

@@ -94,14 +94,22 @@ repository has.
 | **SafetyGuardian** | Critical safety monitoring with veto power | Built, tested | `safety/safetyguardian.go` |
 | **GameDirector** | Master game coordinator | Built, tested | `game/gamedirector.go` |
 | **ArousalAnalyst** | Intelligent arousal detection and prediction | Built, tested | `game/arousalanalyst.go` |
-| **SystemMonitor** | System health and performance monitoring | **Not built** | — |
+| **SystemMonitor** | Agent liveness, bus health and host vitals | Built, tested | `monitoring/systemmonitor.go` |
 
-`SystemMonitor` does not exist: there is no Go type of that name anywhere, only
-a comment listing it in the root `main.go`. The empty `monitoring/` directory
-is a placeholder.
+All eight agents are built, tested and registered by `cmd/server`.
 
-`dialogue` and `fluid` carry no test files at all. They compile and they are
-registered, so they run — but nothing checks what they do.
+`SystemMonitor` watches the thing this system actually gets wrong: silence.
+A deadlocked agent does not crash and does not log — it stops answering while
+holding a lock, and everything that touches it stops too. A message bus that
+delivers to nobody looks exactly like a quiet session. Neither shows up in a
+CPU graph. So the monitor pings every agent, times the reply, and names the
+ones that have gone quiet; it also reports bus throughput and dropped
+messages, and host vitals (CPU temperature, memory, disk, load). Every host
+reading carries an "available" flag, because a missing sensor must read as
+unknown and never as a very cold CPU or a full disk.
+
+Every package in the repository has tests, and the suite is green under the
+race detector.
 
 ### Psychological Profiles
 
@@ -263,19 +271,20 @@ src/agents/go/
 │   └── consequencedirector.go # Consequence decision engine
 │
 ├── safety/                   # Safety agents
-│   └── safetyguardian.go      # Safety monitoring (planned)
+│   └── safetyguardian.go      # Safety monitoring
 │
 ├── motion/                   # Motion detection
-│   └── motionjudge.go         # Motion analysis (planned)
+│   └── motionjudge.go         # Motion analysis
 │
 ├── dialogue/                 # Voice and dialogue
-│   └── dialogueagent.go       # Dialogue management (planned)
+│   └── dialogueagent.go       # Dialogue management
 │
 ├── fluid/                    # Fluid detection
-│   └── fluidanalyst.go        # Fluid analysis (planned)
+│   └── fluidanalyst.go        # Fluid analysis
 │
 ├── monitoring/               # System monitoring
-│   └── systemmonitor.go       # System health (planned)
+│   ├── systemmonitor.go       # Agent liveness watchdog
+│   └── vitals.go              # Host readings from /sys and /proc
 │
 ├── cmd/
 │   └── server/

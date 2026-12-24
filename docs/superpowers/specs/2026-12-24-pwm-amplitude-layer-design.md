@@ -120,11 +120,40 @@ not be handed out by `RequestOutput`.
   whose error is logged and joined but, per the safety note above, does not
   by itself fail the vent.
 
+### Pump enable (decided 2026-12-24, after design review)
+
+The review caught that the layer as first specified would ship inert:
+nothing in the repo ever sets `PinPumpEnable` High — the only `gpio.High`
+writes in `hardware/actuator` are the three vent solenoids. Enable Low
+means the L293D outputs are off whatever duty the peripheral produces,
+which is this design's own safety argument, so duty alone moves no air.
+
+**Decision (Morris):** `SetPumpDuty` raises enable itself, and a duty of 0
+drops it again.
+
+The ordering is deliberately asymmetric — **energize last, de-energize
+first**:
+
+- Raising (`fraction > 0`): set duty on the PWM channel **first**, then
+  drive enable High. Enabling before the duty is written would run the
+  pump briefly at whatever duty the channel was left at.
+- Dropping (`fraction == 0`): drive enable Low **first**, then set duty 0.
+  Enable-low is the authoritative cut, so it goes first and its error is
+  the one that counts.
+
+A vent needs no new rule: `ventOnce()` already drives enable Low, so any
+vent overrides whatever `SetPumpDuty` last did, and it keeps doing so
+first in the sequence.
+
+This does put "energize the pump" into `hardware/actuator`, which until
+now could only de-energize. `SetPumpDuty` is the only method that raises
+enable; nothing else in the package may.
+
 ### `machine` — wiring
 
 `Open()` claims the PWM channel alongside the chip, passes it to the
 actuator, and fails if either is unavailable. `SetIntensity` becomes
-`act.SetPumpDuty(level)`. `Pulse` reads current duty, sets `intensity`,
+`act.SetPumpDuty(level)`, which now carries the enable pin with it. `Pulse` reads current duty, sets `intensity`,
 sleeps `d`, restores. `Tens`, `SetPattern`, `Speak` keep returning
 `ErrNotImplemented`.
 

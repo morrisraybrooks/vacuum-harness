@@ -39,6 +39,9 @@ type Config struct {
 	BaseURL string
 	// Model is the model name sent in the request body.
 	Model string
+	// APIKey is the literal API key (optional). If empty, falls back to
+	// reading from APIKeyEnv. The key itself is never logged.
+	APIKey string
 	// APIKeyEnv names the environment variable holding the key. The key
 	// itself is never kept in this struct, so it cannot be logged.
 	APIKeyEnv string
@@ -104,9 +107,12 @@ type Request struct {
 
 // Complete sends messages and returns the assistant's reply text.
 func (c *Client) Complete(ctx context.Context, req Request) (string, error) {
-	key := strings.TrimSpace(os.Getenv(c.cfg.APIKeyEnv))
+	key := strings.TrimSpace(c.cfg.APIKey)
 	if key == "" {
-		return "", fmt.Errorf("llm: environment variable %s is empty", c.cfg.APIKeyEnv)
+		key = strings.TrimSpace(os.Getenv(c.cfg.APIKeyEnv))
+	}
+	if key == "" {
+		return "", fmt.Errorf("llm: API key is empty (set via config or %s env var)", c.cfg.APIKeyEnv)
 	}
 
 	temp := c.cfg.Temperature

@@ -14,3 +14,11 @@ secrets.yaml
 
 # stray dev binary
 /chat
+
+# Node tooling pulled in for browser testing only
+node_modules/
+package.json
+package-lock.json
+
+# Local chat settings (holds the Mistral API key)
+.vacuum-harness-settings.json

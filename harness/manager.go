@@ -19,6 +19,15 @@ type Manager struct {
 	persona  string
 }
 
+// SetLLMClient updates the LLM client used by the manager. This allows
+// dynamic configuration of the LLM settings (API key, model, etc.) without
+// restarting the server.
+func (m *Manager) SetLLMClient(client *llm.Client) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.client = client
+}
+
 // NewManager builds a session manager. newExec supplies a fresh executor per
 // session (default: dry-run LogExecutor). persona overrides the default voice.
 func NewManager(client *llm.Client, newExec func() Executor, persona string) *Manager {

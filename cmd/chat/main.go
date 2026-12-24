@@ -26,7 +26,15 @@ func main() {
 		addr = "127.0.0.1:8099"
 	}
 
-	client, err := llm.New(llm.DefaultMistralConfig())
+	// Initialize settings store
+	settingsFile := os.Getenv("CHAT_SETTINGS")
+	if settingsFile == "" {
+		settingsFile = os.ExpandEnv("$HOME/.vacuum-harness-settings.json")
+	}
+	store := NewSettingsStore(settingsFile)
+
+	// Create LLM client from settings
+	client, err := llmClientFromSettings(store.Get())
 	if err != nil {
 		log.Fatalf("llm init: %v", err)
 	}
@@ -37,12 +45,47 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
+	mux.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
+		handleSettingsPage(w, r, store)
+	})
+	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			handleGetSettings(w, r, store)
+		} else if r.Method == http.MethodPost {
+			handleSaveSettings(w, r, store, mgr)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 	mux.HandleFunc("/api/chat/new", handleNew(mgr))
 	mux.HandleFunc("/api/chat/send", handleSend(mgr))
 	mux.HandleFunc("/api/games", handleGames)
 
 	log.Printf("vacuum chat (%s) listening on http://%s", mode, addr)
+	log.Printf("Settings file: %s", settingsFile)
 	log.Fatal(http.ListenAndServe(addr, mux))
+}
+
+// llmClientFromSettings creates an LLM client from settings.
+func llmClientFromSettings(s Settings) (*llm.Client, error) {
+	// Use defaults for empty values
+	if s.BaseURL == "" {
+		s.BaseURL = "https://api.mistral.ai/v1"
+	}
+	if s.Model == "" {
+		s.Model = "mistral-small-latest"
+	}
+	
+	cfg := llm.Config{
+		BaseURL:     s.BaseURL,
+		Model:       s.Model,
+		APIKey:      s.MistralAPIKey, // Direct key takes precedence
+		APIKeyEnv:   "MISTRAL_API_KEY", // Fallback to env var
+		Temperature: s.Temperature,
+		MaxTokens:   s.MaxTokens,
+		SafePrompt:  s.SafePrompt,
+	}
+	return llm.New(cfg)
 }
 
 // selectExecutor decides dry-run vs live hardware from HARDWARE_LIVE. Live is

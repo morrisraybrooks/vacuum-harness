@@ -187,3 +187,16 @@ func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
 // The actual zero while the rung is held comes from execCapped, not from
 // here: this is what is left behind after pressure falls again.
 const pressureBackoffFactor = 0.7
+
+// ThresholdsFromConfig builds a ladder from the two values in
+// config/harness.yaml — warning_threshold_mmhg and max_pressure_mmhg —
+// keeping the defaults for hysteresis and rate of climb, and validating the
+// result.
+func ThresholdsFromConfig(warn, stop float64) (Thresholds, error) {
+	t := DefaultThresholds()
+	t.WarnMmHg, t.StopMmHg = warn, stop
+	if err := t.Validate(); err != nil {
+		return Thresholds{}, err
+	}
+	return t, nil
+}

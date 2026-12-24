@@ -180,3 +180,27 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		}
 	}
 }
+
+// Tighten replaces the ladder, but only downward.
+//
+// Settings are hot-swapped into the manager, so a ceiling lowered during a
+// session must not be undone by a later save. Applied all or nothing: a
+// refused call leaves every field as it was, so no half-applied ladder can
+// exist.
+func (s *Supervisor) Tighten(t Thresholds) error {
+	if err := t.Validate(); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if t.WarnMmHg > s.th.WarnMmHg {
+		return fmt.Errorf("pressure: warn may not rise from %.1f to %.1f mmHg mid-session", s.th.WarnMmHg, t.WarnMmHg)
+	}
+	if t.StopMmHg > s.th.StopMmHg {
+		return fmt.Errorf("pressure: stop may not rise from %.1f to %.1f mmHg mid-session", s.th.StopMmHg, t.StopMmHg)
+	}
+	s.th = t
+	return nil
+}

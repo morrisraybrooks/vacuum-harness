@@ -157,6 +157,13 @@ func (s *Server) initAgents() error {
 	// Create agents
 	monitor := monitoring.NewSystemMonitor()
 
+	// The consequence director is the agent that makes the machine do
+	// something to a person, so it gets a named reference and its own wiring
+	// rather than being built inline: every action it takes goes through the
+	// guardian's veto. See wireConsequences.
+	consequences := game.NewConsequenceDirector()
+	wireConsequences(consequences, guardian, vent)
+
 	agents := []core.Agent{
 		dialogue.NewDialogueAgent(),
 		fluid.NewFluidAnalyst(),
@@ -164,7 +171,7 @@ func (s *Server) initAgents() error {
 		game.NewArousalAnalyst(),
 		motion.NewMotionJudgeAgent(),
 		guardian,
-		game.NewConsequenceDirector(),
+		consequences,
 		monitor,
 	}
 

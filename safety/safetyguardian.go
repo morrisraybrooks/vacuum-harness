@@ -557,17 +557,17 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	// Always allow rewards
-	if request.IsReward {
-		return VetoResponse{
-			RequestID:   request.RequestID,
-			Vetoed:      false,
-			Reason:      "Rewards are always allowed",
-			SafetyLevel: core.SafetyNone,
-			Timestamp:   time.Now(),
-			AgentID:     a.GetID(),
-		}
-	}
+	// NOTE ON ORDER. This used to begin with "Always allow rewards", which
+	// returned approved before the emergency stop was checked, before the
+	// TENS amplitude limit, before the duration limit and before the
+	// critical-state check. A reward is not a different kind of electricity:
+	// the shipped library contains reward_tens_gentle, a TENS shock in the
+	// reward category at intensity 10.0 against a MaxTensAmplitude of 0.9,
+	// and while that flag was read first, nothing looked at it.
+	//
+	// Every physical limit below now applies to rewards too. The latitude a
+	// reward gets is over POLICY - the denial and state rules further down -
+	// never over what the hardware is allowed to do to someone.
 
 	// Check if system is in emergency stop
 	if a.emergencyStop {
@@ -638,6 +638,19 @@ func (a *SafetyGuardianAgent) VetAction(request VetoRequest) VetoResponse {
 				Timestamp:   time.Now(),
 				AgentID:     a.GetID(),
 			}
+		}
+	}
+
+	// Past this point the physical limits have all been applied, so a reward
+	// may be let through the policy rules below.
+	if request.IsReward {
+		return VetoResponse{
+			RequestID:   request.RequestID,
+			Vetoed:      false,
+			Reason:      "Reward, within hardware limits",
+			SafetyLevel: core.SafetyNone,
+			Timestamp:   time.Now(),
+			AgentID:     a.GetID(),
 		}
 	}
 

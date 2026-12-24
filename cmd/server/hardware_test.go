@@ -24,6 +24,10 @@ func (f *fakeVent) SafeState() error {
 	return f.failWith
 }
 
+func (f *fakeVent) SetIntensity(float64) error         { return nil }
+func (f *fakeVent) Pulse(float64, time.Duration) error { return nil }
+func (f *fakeVent) Tens(float64, time.Duration) error  { return nil }
+
 func (f *fakeVent) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

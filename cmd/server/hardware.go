@@ -4,17 +4,12 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/machine"
 	"github.com/morris/vacuum-agents/safety"
 )
-
-// ventable is the part of the machine the safety guardian needs: the way to
-// drop everything and open the valve.
-type ventable interface {
-	SafeState() error
-}
 
 // wireGuardian connects the safety guardian to a pressure sensor and a vent.
 //
@@ -30,7 +25,7 @@ type ventable interface {
 // what it means (vacuum at or above what the sensor can represent) and grades
 // it critical. Clamping it to zero here would hide the most dangerous reading
 // the machine can produce.
-func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m ventable) {
+func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m actuator) {
 	readPressure := func() float64 {
 		p, err := r.ReadPressure(adc.OuterSealChannel)
 		if err != nil {
@@ -73,8 +68,8 @@ func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m ventable) {
 // must never start blind, because the guardian is the only thing watching.
 //
 // It returns the sensor, the vent, a mode label and a cleanup.
-func openMachine() (adc.Reader, ventable, string, func()) {
-	dry := func() (adc.Reader, ventable, string, func()) {
+func openMachine() (adc.Reader, actuator, string, func()) {
+	dry := func() (adc.Reader, actuator, string, func()) {
 		return adc.NewFakeReader(), dryRunVent{}, "DRY-RUN hardware", func() {}
 	}
 
@@ -106,12 +101,29 @@ func openMachine() (adc.Reader, ventable, string, func()) {
 	return reader, m, "LIVE hardware", func() { _ = m.Close() }
 }
 
-// dryRunVent stands in for the machine when no hardware is attached. It says
-// plainly that nothing was vented, rather than quietly succeeding.
+// dryRunVent stands in for the machine when no hardware is attached. Every
+// method says plainly that nothing happened, rather than quietly succeeding:
+// a dry run that looks identical to a live one is how you end up trusting a
+// test that proved nothing.
 type dryRunVent struct{}
 
 func (dryRunVent) SafeState() error {
-	log.Printf("safety: DRY-RUN, nothing to vent")
+	log.Printf("machine: DRY-RUN, nothing to vent")
+	return nil
+}
+
+func (dryRunVent) SetIntensity(level float64) error {
+	log.Printf("machine: DRY-RUN, would set intensity to %.2f", level)
+	return nil
+}
+
+func (dryRunVent) Pulse(intensity float64, d time.Duration) error {
+	log.Printf("machine: DRY-RUN, would pulse at %.2f for %s", intensity, d)
+	return nil
+}
+
+func (dryRunVent) Tens(intensity float64, d time.Duration) error {
+	log.Printf("machine: DRY-RUN, would run TENS at %.2f for %s", intensity, d)
 	return nil
 }
 

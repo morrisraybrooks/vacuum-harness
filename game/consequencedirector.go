@@ -31,39 +31,39 @@ const (
 type ConsequenceType string
 
 const (
-	TypeTensShock          ConsequenceType = "tens_shock"
-	TypeIntensityIncrease  ConsequenceType = "intensity_increase"
-	TypeIntensityDecrease  ConsequenceType = "intensity_decrease"
-	TypeDenialExtension    ConsequenceType = "denial_extension"
-	TypeDenialReduction    ConsequenceType = "denial_reduction"
-	TypePleasureBurst      ConsequenceType = "pleasure_burst"
-	TypeAudioWarning       ConsequenceType = "audio_warning"
-	TypeAudioReward        ConsequenceType = "audio_reward"
-	TypeVisualWarning      ConsequenceType = "visual_warning"
-	TypeVisualReward       ConsequenceType = "visual_reward"
-	TypeHapticPulse        ConsequenceType = "haptic_pulse"
-	TypeHapticPattern      ConsequenceType = "haptic_pattern"
-	TypeTimeBonus          ConsequenceType = "time_bonus"
-	TypeTimePenalty        ConsequenceType = "time_penalty"
-	TypePatternSwitch      ConsequenceType = "pattern_switch"
-	TypePatternUnlock      ConsequenceType = "pattern_unlock"
-	TypeGameUnlock         ConsequenceType = "game_unlock"
-	TypeScoreBonus         ConsequenceType = "score_bonus"
-	TypeScorePenalty       ConsequenceType = "score_penalty"
-	TypeEdgeReward         ConsequenceType = "edge_reward"
-	TypeEdgePenalty        ConsequenceType = "edge_penalty"
-	TypeCustomAction       ConsequenceType = "custom"
+	TypeTensShock         ConsequenceType = "tens_shock"
+	TypeIntensityIncrease ConsequenceType = "intensity_increase"
+	TypeIntensityDecrease ConsequenceType = "intensity_decrease"
+	TypeDenialExtension   ConsequenceType = "denial_extension"
+	TypeDenialReduction   ConsequenceType = "denial_reduction"
+	TypePleasureBurst     ConsequenceType = "pleasure_burst"
+	TypeAudioWarning      ConsequenceType = "audio_warning"
+	TypeAudioReward       ConsequenceType = "audio_reward"
+	TypeVisualWarning     ConsequenceType = "visual_warning"
+	TypeVisualReward      ConsequenceType = "visual_reward"
+	TypeHapticPulse       ConsequenceType = "haptic_pulse"
+	TypeHapticPattern     ConsequenceType = "haptic_pattern"
+	TypeTimeBonus         ConsequenceType = "time_bonus"
+	TypeTimePenalty       ConsequenceType = "time_penalty"
+	TypePatternSwitch     ConsequenceType = "pattern_switch"
+	TypePatternUnlock     ConsequenceType = "pattern_unlock"
+	TypeGameUnlock        ConsequenceType = "game_unlock"
+	TypeScoreBonus        ConsequenceType = "score_bonus"
+	TypeScorePenalty      ConsequenceType = "score_penalty"
+	TypeEdgeReward        ConsequenceType = "edge_reward"
+	TypeEdgePenalty       ConsequenceType = "edge_penalty"
+	TypeCustomAction      ConsequenceType = "custom"
 )
 
 // ConsequenceStyle represents the style of consequence delivery
 type ConsequenceStyle string
 
 const (
-	StyleStrict   ConsequenceStyle = "strict"
-	StyleLeniant  ConsequenceStyle = "lenient"
-	StyleRandom   ConsequenceStyle = "random"
-	StyleGradual  ConsequenceStyle = "gradual"
-	StyleEscalating ConsequenceStyle = "escalating"
+	StyleStrict        ConsequenceStyle = "strict"
+	StyleLeniant       ConsequenceStyle = "lenient"
+	StyleRandom        ConsequenceStyle = "random"
+	StyleGradual       ConsequenceStyle = "gradual"
+	StyleEscalating    ConsequenceStyle = "escalating"
 	StylePsychological ConsequenceStyle = "psychological"
 )
 
@@ -81,96 +81,96 @@ const (
 
 // ConsequenceAction represents an action that a consequence performs
 type ConsequenceAction struct {
-	ID          string                 `json:"id"`
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	Type        ConsequenceType        `json:"type"`
-	Category    ConsequenceCategory    `json:"category"`
-	
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	Description string              `json:"description"`
+	Type        ConsequenceType     `json:"type"`
+	Category    ConsequenceCategory `json:"category"`
+
 	// Configuration
-	Intensity    float64               `json:"intensity"`
-	DurationMs   int64                 `json:"durationMs"`
-	DelayMs      int64                 `json:"delayMs"`
-	RepeatCount  int                   `json:"repeatCount"`
-	RepeatDelay  int64                 `json:"repeatDelay"`
-	
+	Intensity   float64 `json:"intensity"`
+	DurationMs  int64   `json:"durationMs"`
+	DelayMs     int64   `json:"delayMs"`
+	RepeatCount int     `json:"repeatCount"`
+	RepeatDelay int64   `json:"repeatDelay"`
+
 	// Context
-	RequiresHardware bool     `json:"requiresHardware"`
-	RequiresPermission bool   `json:"requiresPermission"`
-	MinArousalLevel  float64  `json:"minArousalLevel"`
-	MaxArousalLevel  float64  `json:"maxArousalLevel"`
-	
+	RequiresHardware   bool    `json:"requiresHardware"`
+	RequiresPermission bool    `json:"requiresPermission"`
+	MinArousalLevel    float64 `json:"minArousalLevel"`
+	MaxArousalLevel    float64 `json:"maxArousalLevel"`
+
 	// Metadata
-	Enabled      bool     `json:"enabled"`
-	Probability  float64  `json:"probability"`
-	CooldownMs   int64    `json:"cooldownMs"`
-	LastUsed     time.Time `json:"lastUsed"`
-	UsageCount   int      `json:"usageCount"`
-	
+	Enabled     bool      `json:"enabled"`
+	Probability float64   `json:"probability"`
+	CooldownMs  int64     `json:"cooldownMs"`
+	LastUsed    time.Time `json:"lastUsed"`
+	UsageCount  int       `json:"usageCount"`
+
 	// Execution
-	OnExecute    func(context map[string]interface{}) bool `json:"-"`
-	OnComplete   func(context map[string]interface{})       `json:"-"`
+	OnExecute  func(context map[string]interface{}) bool `json:"-"`
+	OnComplete func(context map[string]interface{})      `json:"-"`
 }
 
 // Consequence represents a consequence that can be triggered
 type Consequence struct {
-	ID          string                    `json:"id"`
-	Name        string                    `json:"name"`
-	Description string                    `json:"description"`
-	Category    ConsequenceCategory       `json:"category"`
-	Type        ConsequenceType           `json:"type"`
-	Style       ConsequenceStyle          `json:"style"`
-	Severity    ConsequenceSeverity       `json:"severity"`
-	
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	Description string              `json:"description"`
+	Category    ConsequenceCategory `json:"category"`
+	Type        ConsequenceType     `json:"type"`
+	Style       ConsequenceStyle    `json:"style"`
+	Severity    ConsequenceSeverity `json:"severity"`
+
 	// Configuration
-	Intensity        float64      `json:"intensity"`
-	DurationMs       int64        `json:"durationMs"`
-	DelayMs          int64        `json:"delayMs"`
-	CooldownMs       int64        `json:"cooldownMs"`
-	MinCooldownMs    int64        `json:"minCooldownMs"`
-	MaxCooldownMs    int64        `json:"maxCooldownMs"`
-	
+	Intensity     float64 `json:"intensity"`
+	DurationMs    int64   `json:"durationMs"`
+	DelayMs       int64   `json:"delayMs"`
+	CooldownMs    int64   `json:"cooldownMs"`
+	MinCooldownMs int64   `json:"minCooldownMs"`
+	MaxCooldownMs int64   `json:"maxCooldownMs"`
+
 	// Actions (multiple actions can be part of a consequence)
-	Actions         []ConsequenceAction     `json:"actions"`
-	ActionProbabilities []float64         `json:"actionProbabilities"`
-	
+	Actions             []ConsequenceAction `json:"actions"`
+	ActionProbabilities []float64           `json:"actionProbabilities"`
+
 	// Triggers
-	Triggers        []string               `json:"triggers"`
-	TriggerProbability float64             `json:"triggerProbability"`
-	
+	Triggers           []string `json:"triggers"`
+	TriggerProbability float64  `json:"triggerProbability"`
+
 	// Context
-	RequiresHardware bool                  `json:"requiresHardware"`
-	RequiresPermission bool                `json:"requiresPermission"`
-	GameTypes        []string              `json:"gameTypes"`
-	MinScore         float64               `json:"minScore"`
-	MaxScore         float64               `json:"maxScore"`
-	MinArousal       float64               `json:"minArousal"`
-	MaxArousal       float64               `json:"maxArousal"`
-	
+	RequiresHardware   bool     `json:"requiresHardware"`
+	RequiresPermission bool     `json:"requiresPermission"`
+	GameTypes          []string `json:"gameTypes"`
+	MinScore           float64  `json:"minScore"`
+	MaxScore           float64  `json:"maxScore"`
+	MinArousal         float64  `json:"minArousal"`
+	MaxArousal         float64  `json:"maxArousal"`
+
 	// Behavior
-	AllowRepeat      bool                  `json:"allowRepeat"`
-	MaxUses          int                   `json:"maxUses"`
-	UsageCount       int                   `json:"usageCount"`
-	Enabled          bool                  `json:"enabled"`
-	Probability      float64               `json:"probability"`
-	
+	AllowRepeat bool    `json:"allowRepeat"`
+	MaxUses     int     `json:"maxUses"`
+	UsageCount  int     `json:"usageCount"`
+	Enabled     bool    `json:"enabled"`
+	Probability float64 `json:"probability"`
+
 	// State
-	LastUsed     time.Time `json:"lastUsed"`
+	LastUsed      time.Time `json:"lastUsed"`
 	NextAvailable time.Time `json:"nextAvailable"`
-	IsActive     bool      `json:"isActive"`
-	
+	IsActive      bool      `json:"isActive"`
+
 	// Metadata
-	Tags        []string `json:"tags"`
-	Author      string   `json:"author"`
-	Version     string   `json:"version"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	
+	Tags      []string  `json:"tags"`
+	Author    string    `json:"author"`
+	Version   string    `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
 	// Execution context
-	SessionID   string                 `json:"sessionId"`
-	GameID      string                 `json:"gameId"`
-	Trigger     string                 `json:"trigger"`
-	Context     map[string]interface{} `json:"context,omitempty"`
+	SessionID string                 `json:"sessionId"`
+	GameID    string                 `json:"gameId"`
+	Trigger   string                 `json:"trigger"`
+	Context   map[string]interface{} `json:"context,omitempty"`
 }
 
 // ConsequenceResult represents the result of executing a consequence
@@ -187,32 +187,32 @@ type ConsequenceResult struct {
 
 // ConsequenceActionResult represents the result of executing a single action
 type ConsequenceActionResult struct {
-	ActionID    string    `json:"actionId"`
-	ActionType  ConsequenceType `json:"actionType"`
-	Success     bool      `json:"success"`
-	Message     string    `json:"message"`
-	StartTime   time.Time `json:"startTime"`
-	EndTime     time.Time `json:"endTime"`
-	DurationMs  int64     `json:"durationMs"`
-	Error       string    `json:"error,omitempty"`
+	ActionID   string          `json:"actionId"`
+	ActionType ConsequenceType `json:"actionType"`
+	Success    bool            `json:"success"`
+	Message    string          `json:"message"`
+	StartTime  time.Time       `json:"startTime"`
+	EndTime    time.Time       `json:"endTime"`
+	DurationMs int64           `json:"durationMs"`
+	Error      string          `json:"error,omitempty"`
 }
 
 // ConsequenceStats represents statistics about consequence usage
 type ConsequenceStats struct {
 	TotalConsequences int     `json:"totalConsequences"`
-	TotalExecutions    int     `json:"totalExecutions"`
-	SuccessRate        float64 `json:"successRate"`
-	
-	ByCategory    map[string]int `json:"byCategory"`
-	ByType        map[string]int `json:"byType"`
-	BySeverity   map[string]int `json:"bySeverity"`
-	ByStyle       map[string]int `json:"byStyle"`
-	
-	MostUsed     []string `json:"mostUsed"`
-	LeastUsed    []string `json:"leastUsed"`
+	TotalExecutions   int     `json:"totalExecutions"`
+	SuccessRate       float64 `json:"successRate"`
+
+	ByCategory map[string]int `json:"byCategory"`
+	ByType     map[string]int `json:"byType"`
+	BySeverity map[string]int `json:"bySeverity"`
+	ByStyle    map[string]int `json:"byStyle"`
+
+	MostUsed       []string `json:"mostUsed"`
+	LeastUsed      []string `json:"leastUsed"`
 	MostSuccessful []string `json:"mostSuccessful"`
-	
-	LastExecution time.Time `json:"lastExecution"`
+
+	LastExecution  time.Time `json:"lastExecution"`
 	FirstExecution time.Time `json:"firstExecution"`
 }
 
@@ -250,22 +250,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  5000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "tens_pulse_1",
-					Name:         "TENS Pulse",
-					Description:  "Single TENS pulse",
-					Type:         TypeTensShock,
-					Category:     CategoryReward,
-					Intensity:    10.0,
-					DurationMs:   100,
+					ID:               "tens_pulse_1",
+					Name:             "TENS Pulse",
+					Description:      "Single TENS pulse",
+					Type:             TypeTensShock,
+					Category:         CategoryReward,
+					Intensity:        10.0,
+					DurationMs:       100,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.8,
-			Enabled:         true,
-			Tags:           []string{"reward", "tens", "gentle"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.8,
+			Enabled:     true,
+			Tags:        []string{"reward", "tens", "gentle"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "reward_pleasure_burst",
@@ -280,22 +280,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  10000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "pleasure_pulse",
-					Name:         "Pleasure Pulse",
-					Description:  "Pleasurable stimulation pulse",
-					Type:         TypePleasureBurst,
-					Category:     CategoryReward,
-					Intensity:    20.0,
-					DurationMs:   2000,
+					ID:               "pleasure_pulse",
+					Name:             "Pleasure Pulse",
+					Description:      "Pleasurable stimulation pulse",
+					Type:             TypePleasureBurst,
+					Category:         CategoryReward,
+					Intensity:        20.0,
+					DurationMs:       2000,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.7,
-			Enabled:         true,
-			Tags:           []string{"reward", "pleasure", "burst"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.7,
+			Enabled:     true,
+			Tags:        []string{"reward", "pleasure", "burst"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "reward_intensity_decrease",
@@ -310,22 +310,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  15000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "intensity_down",
-					Name:         "Intensity Down",
-					Description:  "Decrease vacuum intensity",
-					Type:         TypeIntensityDecrease,
-					Category:     CategoryReward,
-					Intensity:    20.0,
-					DurationMs:   5000,
+					ID:               "intensity_down",
+					Name:             "Intensity Down",
+					Description:      "Decrease vacuum intensity",
+					Type:             TypeIntensityDecrease,
+					Category:         CategoryReward,
+					Intensity:        20.0,
+					DurationMs:       5000,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.9,
-			Enabled:         true,
-			Tags:           []string{"reward", "intensity", "decrease"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.9,
+			Enabled:     true,
+			Tags:        []string{"reward", "intensity", "decrease"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "reward_audio_praise",
@@ -340,24 +340,24 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  5000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "audio_praise",
-					Name:         "Praise Audio",
-					Description:  "Play praise message",
-					Type:         TypeAudioReward,
-					Category:     CategoryReward,
-					Intensity:    1.0,
-					DurationMs:   3000,
+					ID:               "audio_praise",
+					Name:             "Praise Audio",
+					Description:      "Play praise message",
+					Type:             TypeAudioReward,
+					Category:         CategoryReward,
+					Intensity:        1.0,
+					DurationMs:       3000,
 					RequiresHardware: false,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     1.0,
-			Enabled:         true,
-			Tags:           []string{"reward", "audio", "praise"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 1.0,
+			Enabled:     true,
+			Tags:        []string{"reward", "audio", "praise"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
-		
+
 		// Punishment consequences
 		{
 			ID:          "punishment_tens_mild",
@@ -372,54 +372,54 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  30000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "tens_shock_1",
-					Name:         "TENS Shock",
-					Description:  "Mild electric shock",
-					Type:         TypeTensShock,
-					Category:     CategoryPunishment,
-					Intensity:    30.0,
-					DurationMs:   500,
+					ID:               "tens_shock_1",
+					Name:             "TENS Shock",
+					Description:      "Mild electric shock",
+					Type:             TypeTensShock,
+					Category:         CategoryPunishment,
+					Intensity:        30.0,
+					DurationMs:       500,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.8,
-			Enabled:         true,
-			Tags:           []string{"punishment", "tens", "shock", "mild"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.8,
+			Enabled:     true,
+			Tags:        []string{"punishment", "tens", "shock", "mild"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
-			ID:          "punishment_tens_strong",
-			Name:        "Strong TENS Punishment",
-			Description: "A strong TENS shock as punishment",
-			Category:    CategoryPunishment,
-			Type:        TypeTensShock,
-			Style:       StyleStrict,
-			Severity:    SeverityHigh,
-			Intensity:   60.0,
-			DurationMs:  1000,
-			CooldownMs:  60000,
+			ID:            "punishment_tens_strong",
+			Name:          "Strong TENS Punishment",
+			Description:   "A strong TENS shock as punishment",
+			Category:      CategoryPunishment,
+			Type:          TypeTensShock,
+			Style:         StyleStrict,
+			Severity:      SeverityHigh,
+			Intensity:     60.0,
+			DurationMs:    1000,
+			CooldownMs:    60000,
 			MinCooldownMs: 30000,
 			MaxCooldownMs: 120000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "tens_shock_2",
-					Name:         "Strong TENS Shock",
-					Description:  "Strong electric shock",
-					Type:         TypeTensShock,
-					Category:     CategoryPunishment,
-					Intensity:    60.0,
-					DurationMs:   1000,
+					ID:               "tens_shock_2",
+					Name:             "Strong TENS Shock",
+					Description:      "Strong electric shock",
+					Type:             TypeTensShock,
+					Category:         CategoryPunishment,
+					Intensity:        60.0,
+					DurationMs:       1000,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.6,
-			Enabled:         true,
-			Tags:           []string{"punishment", "tens", "shock", "strong"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.6,
+			Enabled:     true,
+			Tags:        []string{"punishment", "tens", "shock", "strong"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "punishment_intensity_increase",
@@ -434,22 +434,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  30000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "intensity_up",
-					Name:         "Intensity Up",
-					Description:  "Increase vacuum intensity",
-					Type:         TypeIntensityIncrease,
-					Category:     CategoryPunishment,
-					Intensity:    30.0,
-					DurationMs:   10000,
+					ID:               "intensity_up",
+					Name:             "Intensity Up",
+					Description:      "Increase vacuum intensity",
+					Type:             TypeIntensityIncrease,
+					Category:         CategoryPunishment,
+					Intensity:        30.0,
+					DurationMs:       10000,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.9,
-			Enabled:         true,
-			Tags:           []string{"punishment", "intensity", "increase"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.9,
+			Enabled:     true,
+			Tags:        []string{"punishment", "intensity", "increase"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "punishment_denial_extension",
@@ -459,27 +459,27 @@ func DefaultConsequences() []Consequence {
 			Type:        TypeDenialExtension,
 			Style:       StylePsychological,
 			Severity:    SeverityHigh,
-			Intensity:   1.0, // Multiplier
+			Intensity:   1.0,    // Multiplier
 			DurationMs:  300000, // 5 minutes
 			CooldownMs:  60000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "denial_extend",
-					Name:         "Extend Denial",
-					Description:  "Extend denial period",
-					Type:         TypeDenialExtension,
-					Category:     CategoryPunishment,
-					Intensity:    1.0,
-					DurationMs:   300000,
+					ID:               "denial_extend",
+					Name:             "Extend Denial",
+					Description:      "Extend denial period",
+					Type:             TypeDenialExtension,
+					Category:         CategoryPunishment,
+					Intensity:        1.0,
+					DurationMs:       300000,
 					RequiresHardware: false,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.7,
-			Enabled:         true,
-			Tags:           []string{"punishment", "denial", "extension"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.7,
+			Enabled:     true,
+			Tags:        []string{"punishment", "denial", "extension"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "punishment_audio_warning",
@@ -494,22 +494,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  10000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "audio_warning",
-					Name:         "Warning Audio",
-					Description:  "Play warning message",
-					Type:         TypeAudioWarning,
-					Category:     CategoryWarning,
-					Intensity:    1.0,
-					DurationMs:   2000,
+					ID:               "audio_warning",
+					Name:             "Warning Audio",
+					Description:      "Play warning message",
+					Type:             TypeAudioWarning,
+					Category:         CategoryWarning,
+					Intensity:        1.0,
+					DurationMs:       2000,
 					RequiresHardware: false,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     1.0,
-			Enabled:         true,
-			Tags:           []string{"warning", "audio"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 1.0,
+			Enabled:     true,
+			Tags:        []string{"warning", "audio"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "punishment_haptic_pulse",
@@ -524,24 +524,24 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  5000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "haptic_pulse",
-					Name:         "Haptic Pulse",
-					Description:  "Single haptic pulse",
-					Type:         TypeHapticPulse,
-					Category:     CategoryWarning,
-					Intensity:    20.0,
-					DurationMs:   200,
+					ID:               "haptic_pulse",
+					Name:             "Haptic Pulse",
+					Description:      "Single haptic pulse",
+					Type:             TypeHapticPulse,
+					Category:         CategoryWarning,
+					Intensity:        20.0,
+					DurationMs:       200,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.8,
-			Enabled:         true,
-			Tags:           []string{"warning", "haptic", "pulse"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.8,
+			Enabled:     true,
+			Tags:        []string{"warning", "haptic", "pulse"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
-		
+
 		// System consequences
 		{
 			ID:          "system_pattern_switch",
@@ -556,22 +556,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  15000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "pattern_switch",
-					Name:         "Switch Pattern",
-					Description:  "Change vacuum pattern",
-					Type:         TypePatternSwitch,
-					Category:     CategorySystem,
-					Intensity:    1.0,
-					DurationMs:   0,
+					ID:               "pattern_switch",
+					Name:             "Switch Pattern",
+					Description:      "Change vacuum pattern",
+					Type:             TypePatternSwitch,
+					Category:         CategorySystem,
+					Intensity:        1.0,
+					DurationMs:       0,
 					RequiresHardware: true,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     0.5,
-			Enabled:         true,
-			Tags:           []string{"system", "pattern", "switch"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 0.5,
+			Enabled:     true,
+			Tags:        []string{"system", "pattern", "switch"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 		{
 			ID:          "system_score_penalty",
@@ -586,22 +586,22 @@ func DefaultConsequences() []Consequence {
 			CooldownMs:  5000,
 			Actions: []ConsequenceAction{
 				{
-					ID:           "score_penalty",
-					Name:         "Deduct Score",
-					Description:  "Deduct points",
-					Type:         TypeScorePenalty,
-					Category:     CategorySystem,
-					Intensity:    100.0,
-					DurationMs:   0,
+					ID:               "score_penalty",
+					Name:             "Deduct Score",
+					Description:      "Deduct points",
+					Type:             TypeScorePenalty,
+					Category:         CategorySystem,
+					Intensity:        100.0,
+					DurationMs:       0,
 					RequiresHardware: false,
-					Enabled:     true,
+					Enabled:          true,
 				},
 			},
-			Probability:     1.0,
-			Enabled:         true,
-			Tags:           []string{"system", "score", "penalty"},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			Probability: 1.0,
+			Enabled:     true,
+			Tags:        []string{"system", "score", "penalty"},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 		},
 	}
 }
@@ -613,30 +613,30 @@ func DefaultConsequences() []Consequence {
 // ConsequenceDirector manages and executes consequences
 type ConsequenceDirector struct {
 	*core.BaseAgent
-	
+
 	mu sync.RWMutex
-	
+
 	// Configuration
 	config ConsequenceConfig
-	
+
 	// State
 	isActive bool
-	
+
 	// Consequence library
 	consequences map[string]Consequence
-	categories    map[string][]string
-	
+	categories   map[string][]string
+
 	// Execution state
 	activeConsequences map[string]*ConsequenceExecution
-	executionHistory    []ConsequenceHistory
-	
+	executionHistory   []ConsequenceHistory
+
 	// Statistics
 	stats ConsequenceStats
-	
+
 	// Callbacks (to be set by integration)
 	executeHardwareAction func(consequence Consequence, action ConsequenceAction) bool
 	logMessageFunc        func(message string)
-	
+
 	// Counters
 	executionCounter int
 }
@@ -644,75 +644,75 @@ type ConsequenceDirector struct {
 // ConsequenceConfig holds configuration for the ConsequenceDirector
 type ConsequenceConfig struct {
 	// Behavior settings
-	DefaultStyle      ConsequenceStyle     `json:"defaultStyle"`
-	DefaultSeverity   ConsequenceSeverity  `json:"defaultSeverity"`
-	DefaultCategory   ConsequenceCategory   `json:"defaultCategory"`
-	
+	DefaultStyle    ConsequenceStyle    `json:"defaultStyle"`
+	DefaultSeverity ConsequenceSeverity `json:"defaultSeverity"`
+	DefaultCategory ConsequenceCategory `json:"defaultCategory"`
+
 	// Timing
-	MinCooldownMs     int64  `json:"minCooldownMs"`
-	MaxCooldownMs     int64  `json:"maxCooldownMs"`
-	DefaultCooldownMs int64  `json:"defaultCooldownMs"`
-	
+	MinCooldownMs     int64 `json:"minCooldownMs"`
+	MaxCooldownMs     int64 `json:"maxCooldownMs"`
+	DefaultCooldownMs int64 `json:"defaultCooldownMs"`
+
 	// Probability
-	BaseProbability    float64 `json:"baseProbability"`
-	EnableRandomness  bool    `json:"enableRandomness"`
-	RandomnessFactor  float64 `json:"randomnessFactor"`
-	
+	BaseProbability  float64 `json:"baseProbability"`
+	EnableRandomness bool    `json:"enableRandomness"`
+	RandomnessFactor float64 `json:"randomnessFactor"`
+
 	// Escalation
-	EnableEscalation   bool    `json:"enableEscalation"`
-	EscalationSteps    int     `json:"escalationSteps"`
-	EscalationFactor   float64 `json:"escalationFactor"`
-	
+	EnableEscalation bool    `json:"enableEscalation"`
+	EscalationSteps  int     `json:"escalationSteps"`
+	EscalationFactor float64 `json:"escalationFactor"`
+
 	// Behavior
-	PreferRewards      bool    `json:"preferRewards"`
-	PreferPunishments  bool    `json:"preferPunishments"`
-	TrackHistory       bool    `json:"trackHistory"`
-	
+	PreferRewards     bool `json:"preferRewards"`
+	PreferPunishments bool `json:"preferPunishments"`
+	TrackHistory      bool `json:"trackHistory"`
+
 	// Limits
-	MaxHistorySize     int     `json:"maxHistorySize"`
+	MaxHistorySize        int `json:"maxHistorySize"`
 	MaxActiveConsequences int `json:"maxActiveConsequences"`
 }
 
 // DefaultConsequenceConfig returns the default configuration
 func DefaultConsequenceConfig() ConsequenceConfig {
 	return ConsequenceConfig{
-		DefaultStyle:         StyleStrict,
-		DefaultSeverity:      SeverityMedium,
-		DefaultCategory:      CategoryPunishment,
-		
-		MinCooldownMs:        5000,
-		MaxCooldownMs:        120000,
-		DefaultCooldownMs:    30000,
-		
-		BaseProbability:       1.0,
-		EnableRandomness:     true,
-		RandomnessFactor:     0.1,
-		
-		EnableEscalation:     false,
-		EscalationSteps:      5,
-		EscalationFactor:     1.2,
-		
-		PreferRewards:        false,
-		PreferPunishments:    false,
-		TrackHistory:         true,
-		
-		MaxHistorySize:       1000,
+		DefaultStyle:    StyleStrict,
+		DefaultSeverity: SeverityMedium,
+		DefaultCategory: CategoryPunishment,
+
+		MinCooldownMs:     5000,
+		MaxCooldownMs:     120000,
+		DefaultCooldownMs: 30000,
+
+		BaseProbability:  1.0,
+		EnableRandomness: true,
+		RandomnessFactor: 0.1,
+
+		EnableEscalation: false,
+		EscalationSteps:  5,
+		EscalationFactor: 1.2,
+
+		PreferRewards:     false,
+		PreferPunishments: false,
+		TrackHistory:      true,
+
+		MaxHistorySize:        1000,
 		MaxActiveConsequences: 10,
 	}
 }
 
 // ConsequenceExecution represents an active consequence execution
 type ConsequenceExecution struct {
-	ID             string                 `json:"id"`
-	Consequence    Consequence            `json:"consequence"`
-	StartTime      time.Time              `json:"startTime"`
-	EndTime        time.Time              `json:"endTime"`
-	State          ConsequenceState       `json:"state"`
-	CurrentAction  int                    `json:"currentAction"`
-	CompletedActions []int                `json:"completedActions"`
-	FailedActions  []int                  `json:"failedActions"`
-	Context        map[string]interface{} `json:"context,omitempty"`
-	Result         *ConsequenceResult     `json:"result,omitempty"`
+	ID               string                 `json:"id"`
+	Consequence      Consequence            `json:"consequence"`
+	StartTime        time.Time              `json:"startTime"`
+	EndTime          time.Time              `json:"endTime"`
+	State            ConsequenceState       `json:"state"`
+	CurrentAction    int                    `json:"currentAction"`
+	CompletedActions []int                  `json:"completedActions"`
+	FailedActions    []int                  `json:"failedActions"`
+	Context          map[string]interface{} `json:"context,omitempty"`
+	Result           *ConsequenceResult     `json:"result,omitempty"`
 }
 
 // ConsequenceState represents the execution state of a consequence
@@ -736,12 +736,12 @@ func NewConsequenceDirector() *ConsequenceDirector {
 			"Consequence Director",
 			"Manages and executes consequences for game events",
 		),
-		config:           DefaultConsequenceConfig(),
-		isActive:         false,
-		consequences:     make(map[string]Consequence),
-		categories:       make(map[string][]string),
+		config:             DefaultConsequenceConfig(),
+		isActive:           false,
+		consequences:       make(map[string]Consequence),
+		categories:         make(map[string][]string),
 		activeConsequences: make(map[string]*ConsequenceExecution),
-		executionHistory: make([]ConsequenceHistory, 0),
+		executionHistory:   make([]ConsequenceHistory, 0),
 		stats: ConsequenceStats{
 			ByCategory: make(map[string]int),
 			ByType:     make(map[string]int),
@@ -749,20 +749,20 @@ func NewConsequenceDirector() *ConsequenceDirector {
 			ByStyle:    make(map[string]int),
 		},
 	}
-	
+
 	// Set agent properties
 	config := director.GetConfig()
 	config.Priority = core.AgentPriorityHigh
 	config.Enabled = true
 	config.AutoStart = true
 	director.SetConfig(config)
-	
+
 	// Load default consequences
 	director.loadDefaultConsequences()
-	
+
 	// Set up message handlers
 	director.setupMessageHandlers()
-	
+
 	return director
 }
 
@@ -775,14 +775,14 @@ func (d *ConsequenceDirector) Initialize(config core.AgentConfig) error {
 	if err := d.BaseAgent.Initialize(config); err != nil {
 		return err
 	}
-	
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.isActive = false
 	d.activeConsequences = make(map[string]*ConsequenceExecution)
 	d.executionHistory = make([]ConsequenceHistory, 0)
-	
+
 	d.LogInfo("ConsequenceDirector initialized")
 	return nil
 }
@@ -792,10 +792,10 @@ func (d *ConsequenceDirector) Start() error {
 	if err := d.BaseAgent.Start(); err != nil {
 		return err
 	}
-	
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.isActive = true
 	d.LogInfo("ConsequenceDirector started - consequence management active")
 	return nil
@@ -805,16 +805,16 @@ func (d *ConsequenceDirector) Start() error {
 func (d *ConsequenceDirector) Stop() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.isActive = false
-	
+
 	// Cancel all active consequences
 	for id, execution := range d.activeConsequences {
 		execution.State = ConsequenceStateCancelled
 		d.logExecution(*execution)
 		delete(d.activeConsequences, id)
 	}
-	
+
 	return d.BaseAgent.Stop()
 }
 
@@ -826,7 +826,7 @@ func (d *ConsequenceDirector) Stop() error {
 func (d *ConsequenceDirector) SetConfig(config core.AgentConfig) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.BaseAgent.SetConfig(config)
 }
 
@@ -834,7 +834,7 @@ func (d *ConsequenceDirector) SetConfig(config core.AgentConfig) {
 func (d *ConsequenceDirector) SetConsequenceConfig(config ConsequenceConfig) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.config = config
 	d.LogInfo("Consequence configuration updated")
 }
@@ -849,7 +849,7 @@ func (d *ConsequenceDirector) SetHardwareCallback(
 ) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.executeHardwareAction = callback
 	d.LogInfo("Hardware callback set")
 }
@@ -861,31 +861,31 @@ func (d *ConsequenceDirector) SetHardwareCallback(
 // loadDefaultConsequences loads the default consequences
 func (d *ConsequenceDirector) loadDefaultConsequences() {
 	defaultConsequences := DefaultConsequences()
-	
+
 	for i := range defaultConsequences {
 		consequence := &defaultConsequences[i]
 		d.addConsequence(*consequence)
 	}
-	
+
 	d.LogInfo(fmt.Sprintf("Loaded %d default consequences", len(defaultConsequences)))
 }
 
 // addConsequence adds a consequence to the library
 func (d *ConsequenceDirector) addConsequence(consequence Consequence) {
 	d.consequences[consequence.ID] = consequence
-	
+
 	// Add to categories
 	category := string(consequence.Category)
 	if _, ok := d.categories[category]; !ok {
 		d.categories[category] = make([]string, 0)
 	}
 	d.categories[category] = append(d.categories[category], consequence.ID)
-	
+
 	// Reset cooldown
 	consequence.LastUsed = time.Time{}
 	consequence.NextAvailable = time.Time{}
 	consequence.UsageCount = 0
-	
+
 	d.consequences[consequence.ID] = consequence
 }
 
@@ -893,7 +893,7 @@ func (d *ConsequenceDirector) addConsequence(consequence Consequence) {
 func (d *ConsequenceDirector) AddConsequence(consequence Consequence) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	d.addConsequence(consequence)
 	d.LogInfo(fmt.Sprintf("Consequence added: %s", consequence.ID))
 }
@@ -902,7 +902,7 @@ func (d *ConsequenceDirector) AddConsequence(consequence Consequence) {
 func (d *ConsequenceDirector) RemoveConsequence(id string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	if consequence, ok := d.consequences[id]; ok {
 		// Remove from category
 		category := string(consequence.Category)
@@ -914,7 +914,7 @@ func (d *ConsequenceDirector) RemoveConsequence(id string) {
 				}
 			}
 		}
-		
+
 		delete(d.consequences, id)
 		d.LogInfo(fmt.Sprintf("Consequence removed: %s", id))
 	}
@@ -924,7 +924,7 @@ func (d *ConsequenceDirector) RemoveConsequence(id string) {
 func (d *ConsequenceDirector) GetConsequence(id string) (Consequence, bool) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	consequence, ok := d.consequences[id]
 	return consequence, ok
 }
@@ -933,7 +933,7 @@ func (d *ConsequenceDirector) GetConsequence(id string) (Consequence, bool) {
 func (d *ConsequenceDirector) ListConsequences(category string) []Consequence {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	if category != "" {
 		if categoryIds, ok := d.categories[category]; ok {
 			consequences := make([]Consequence, 0)
@@ -946,7 +946,7 @@ func (d *ConsequenceDirector) ListConsequences(category string) []Consequence {
 		}
 		return nil
 	}
-	
+
 	consequences := make([]Consequence, 0)
 	for _, c := range d.consequences {
 		consequences = append(consequences, c)
@@ -958,7 +958,7 @@ func (d *ConsequenceDirector) ListConsequences(category string) []Consequence {
 func (d *ConsequenceDirector) GetConsequencesByType(consequenceType ConsequenceType) []Consequence {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	consequences := make([]Consequence, 0)
 	for _, c := range d.consequences {
 		if c.Type == consequenceType {
@@ -976,41 +976,41 @@ func (d *ConsequenceDirector) GetConsequencesByType(consequenceType ConsequenceT
 func (d *ConsequenceDirector) TriggerConsequence(id string, reason string, context map[string]interface{}) (*ConsequenceResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	consequence, ok := d.consequences[id]
 	if !ok {
 		return nil, fmt.Errorf("consequence not found: %s", id)
 	}
-	
+
 	if !consequence.Enabled {
 		return nil, fmt.Errorf("consequence disabled: %s", id)
 	}
-	
+
 	// Check cooldown
 	if !consequence.NextAvailable.IsZero() && time.Now().Before(consequence.NextAvailable) {
 		return nil, fmt.Errorf("consequence on cooldown: %s", id)
 	}
-	
+
 	// Check max uses
 	if consequence.MaxUses > 0 && consequence.UsageCount >= consequence.MaxUses {
 		return nil, fmt.Errorf("consequence max uses reached: %s", id)
 	}
-	
+
 	// Create execution
 	execution := &ConsequenceExecution{
-		ID:        d.generateExecutionID(),
+		ID:          d.generateExecutionID(),
 		Consequence: consequence,
-		StartTime: time.Now(),
-		State:     ConsequenceStatePending,
-		Context:   context,
+		StartTime:   time.Now(),
+		State:       ConsequenceStatePending,
+		Context:     context,
 	}
-	
+
 	// Store execution
 	d.activeConsequences[execution.ID] = execution
-	
+
 	// Execute asynchronously
 	go d.executeConsequence(execution, reason)
-	
+
 	return nil, nil
 }
 
@@ -1024,14 +1024,14 @@ func (d *ConsequenceDirector) TriggerByCategory(
 ) (*ConsequenceResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	// Get consequences for category
 	categoryStr := string(category)
 	categoryIds, ok := d.categories[categoryStr]
 	if !ok || len(categoryIds) == 0 {
 		return nil, fmt.Errorf("no consequences found for category: %s", category)
 	}
-	
+
 	// Filter by style and severity if specified
 	filtered := make([]string, 0)
 	for _, id := range categoryIds {
@@ -1040,12 +1040,12 @@ func (d *ConsequenceDirector) TriggerByCategory(
 			if !c.NextAvailable.IsZero() && time.Now().Before(c.NextAvailable) {
 				continue
 			}
-			
+
 			// Check max uses
 			if c.MaxUses > 0 && c.UsageCount >= c.MaxUses {
 				continue
 			}
-			
+
 			// Check style
 			if style != "" && c.Style != style {
 				// If we're preferring a style but it's not available, include others
@@ -1055,7 +1055,7 @@ func (d *ConsequenceDirector) TriggerByCategory(
 					continue
 				}
 			}
-			
+
 			// Check severity
 			if severity != "" && c.Severity != severity {
 				// Include if randomness is enabled
@@ -1065,21 +1065,21 @@ func (d *ConsequenceDirector) TriggerByCategory(
 					continue
 				}
 			}
-			
+
 			// Always include if no filtering
 			filtered = append(filtered, id)
 		}
 	}
-	
+
 	if len(filtered) == 0 {
-		return nil, fmt.Errorf("no available consequences for category: %s with style: %s, severity: %s", 
+		return nil, fmt.Errorf("no available consequences for category: %s with style: %s, severity: %s",
 			category, style, severity)
 	}
-	
+
 	// Select random consequence
 	index := rand.Intn(len(filtered))
 	consequenceID := filtered[index]
-	
+
 	// Trigger the selected consequence
 	return d.TriggerConsequence(consequenceID, reason, context)
 }
@@ -1100,7 +1100,7 @@ func (d *ConsequenceDirector) TriggerRandom(
 ) (*ConsequenceResult, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	// Get all enabled consequences
 	available := make([]string, 0)
 	for id, c := range d.consequences {
@@ -1109,20 +1109,20 @@ func (d *ConsequenceDirector) TriggerRandom(
 			if !c.NextAvailable.IsZero() && time.Now().Before(c.NextAvailable) {
 				continue
 			}
-			
+
 			// Check max uses
 			if c.MaxUses > 0 && c.UsageCount >= c.MaxUses {
 				continue
 			}
-			
+
 			available = append(available, id)
 		}
 	}
-	
+
 	if len(available) == 0 {
 		return nil, fmt.Errorf("no available consequences")
 	}
-	
+
 	// Select random
 	index := rand.Intn(len(available))
 	return d.TriggerConsequence(available[index], reason, context)
@@ -1132,32 +1132,32 @@ func (d *ConsequenceDirector) TriggerRandom(
 func (d *ConsequenceDirector) executeConsequence(execution *ConsequenceExecution, reason string) {
 	d.mu.Lock()
 	consequence := execution.Consequence
-	
+
 	// Check if we should proceed
 	if execution.State == ConsequenceStateCancelled {
 		d.mu.Unlock()
 		return
 	}
-	
+
 	execution.State = ConsequenceStateStarting
 	d.mu.Unlock()
-	
+
 	// Emit starting event
 	d.emitConsequenceStarting(consequence, reason)
-	
+
 	// Wait for delay if configured
 	if consequence.DelayMs > 0 {
 		time.Sleep(time.Duration(consequence.DelayMs) * time.Millisecond)
 	}
-	
+
 	d.mu.Lock()
-	
+
 	// Check again
 	if execution.State == ConsequenceStateCancelled {
 		d.mu.Unlock()
 		return
 	}
-	
+
 	execution.State = ConsequenceStateExecuting
 	result := &ConsequenceResult{
 		ConsequenceID: consequence.ID,
@@ -1165,44 +1165,44 @@ func (d *ConsequenceDirector) executeConsequence(execution *ConsequenceExecution
 		Actions:       make([]ConsequenceActionResult, 0),
 		Success:       true,
 	}
-	
+
 	// Execute each action
 	for i, action := range consequence.Actions {
 		d.mu.Unlock()
-		
+
 		// Execute action
 		actionResult := d.executeAction(consequence, action, execution.Context)
-		
+
 		d.mu.Lock()
-		
+
 		// Check if cancelled
 		if execution.State == ConsequenceStateCancelled {
 			result.Success = false
 			result.Message = "Consequence cancelled"
 			break
 		}
-		
+
 		result.Actions = append(result.Actions, actionResult)
-		
+
 		if !actionResult.Success {
 			result.Success = false
 			execution.FailedActions = append(execution.FailedActions, i)
-			
+
 			// Check if we should continue
 			if !consequence.AllowRepeat && action.RepeatCount > 0 {
 				// Continue with next action
 				continue
 			}
-			
+
 			// For critical actions, stop execution
 			if action.Category == CategoryPunishment && consequence.Severity == SeverityCritical {
 				break
 			}
 		}
-		
+
 		execution.CompletedActions = append(execution.CompletedActions, i)
 		execution.CurrentAction = i + 1
-		
+
 		// Add delay between actions if configured
 		if i < len(consequence.Actions)-1 && consequence.DelayMs > 0 {
 			d.mu.Unlock()
@@ -1210,41 +1210,41 @@ func (d *ConsequenceDirector) executeConsequence(execution *ConsequenceExecution
 			d.mu.Lock()
 		}
 	}
-	
+
 	// Mark as complete
 	execution.EndTime = time.Now()
 	execution.State = ConsequenceStateCompleted
 	execution.Result = result
-	
+
 	// Update consequence
 	consequence.LastUsed = time.Now()
 	consequence.UsageCount++
-	
+
 	// Set next available time
 	cooldown := consequence.CooldownMs
 	if cooldown == 0 {
 		cooldown = d.config.DefaultCooldownMs
 	}
-	
+
 	// Apply randomness to cooldown
 	if d.config.EnableRandomness {
 		cooldown = int64(float64(cooldown) * (1.0 + (rand.Float64()-0.5)*d.config.RandomnessFactor))
 	}
-	
+
 	consequence.NextAvailable = time.Now().Add(time.Duration(cooldown) * time.Millisecond)
 	d.consequences[consequence.ID] = consequence
-	
+
 	// Log execution
 	d.logExecution(*execution)
-	
+
 	// Update statistics
 	d.updateStatistics(*execution)
-	
+
 	// Remove from active
 	delete(d.activeConsequences, execution.ID)
-	
+
 	d.mu.Unlock()
-	
+
 	// Emit completion event
 	if result.Success {
 		d.emitConsequenceCompleted(consequence, result, reason)
@@ -1265,7 +1265,7 @@ func (d *ConsequenceDirector) executeAction(
 		Success:    true,
 		StartTime:  time.Now(),
 	}
-	
+
 	// Check if hardware is required but not available
 	if action.RequiresHardware && d.executeHardwareAction == nil {
 		result.Success = false
@@ -1273,10 +1273,10 @@ func (d *ConsequenceDirector) executeAction(
 		result.Error = "no hardware callback"
 		result.EndTime = time.Now()
 		result.DurationMs = result.EndTime.Sub(result.StartTime).Milliseconds()
-		
+
 		return result
 	}
-	
+
 	// Execute based on action type
 	switch action.Type {
 	case TypeTensShock:
@@ -1288,7 +1288,7 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "TENS execution failed"
 			}
 		}
-		
+
 	case TypeIntensityIncrease:
 		// Increase vacuum intensity
 		if d.executeHardwareAction != nil {
@@ -1298,7 +1298,7 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Intensity increase failed"
 			}
 		}
-		
+
 	case TypeIntensityDecrease:
 		// Decrease vacuum intensity
 		if d.executeHardwareAction != nil {
@@ -1308,16 +1308,16 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Intensity decrease failed"
 			}
 		}
-		
+
 	case TypeDenialExtension:
 		// Extend denial period
 		// This would be handled by the game director
 		result.Message = fmt.Sprintf("Denial extended by %dms", action.DurationMs)
-		
+
 	case TypeDenialReduction:
 		// Reduce denial period
 		result.Message = fmt.Sprintf("Denial reduced by %dms", action.DurationMs)
-		
+
 	case TypePleasureBurst:
 		// Execute pleasure burst
 		if d.executeHardwareAction != nil {
@@ -1327,24 +1327,24 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Pleasure burst failed"
 			}
 		}
-		
+
 	case TypeAudioWarning:
 		// Play audio warning
 		// This would be handled by the dialogue agent
 		result.Message = "Audio warning played"
-		
+
 	case TypeAudioReward:
 		// Play audio reward
 		result.Message = "Audio reward played"
-		
+
 	case TypeVisualWarning:
 		// Show visual warning
 		result.Message = "Visual warning shown"
-		
+
 	case TypeVisualReward:
 		// Show visual reward
 		result.Message = "Visual reward shown"
-		
+
 	case TypeHapticPulse:
 		// Execute haptic pulse
 		if d.executeHardwareAction != nil {
@@ -1354,7 +1354,7 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Haptic pulse failed"
 			}
 		}
-		
+
 	case TypeHapticPattern:
 		// Execute haptic pattern
 		if d.executeHardwareAction != nil {
@@ -1364,15 +1364,15 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Haptic pattern failed"
 			}
 		}
-		
+
 	case TypeTimeBonus:
 		// Add time bonus
 		result.Message = fmt.Sprintf("Time bonus: %dms", action.DurationMs)
-		
+
 	case TypeTimePenalty:
 		// Subtract time
 		result.Message = fmt.Sprintf("Time penalty: %dms", action.DurationMs)
-		
+
 	case TypePatternSwitch:
 		// Switch pattern
 		if d.executeHardwareAction != nil {
@@ -1382,41 +1382,41 @@ func (d *ConsequenceDirector) executeAction(
 				result.Error = "Pattern switch failed"
 			}
 		}
-		
+
 	case TypePatternUnlock:
 		// Unlock pattern
 		result.Message = "Pattern unlocked"
-		
+
 	case TypeGameUnlock:
 		// Unlock game
 		result.Message = "Game unlocked"
-		
+
 	case TypeScoreBonus:
 		// Add score
 		result.Message = fmt.Sprintf("Score bonus: %.0f", action.Intensity)
-		
+
 	case TypeScorePenalty:
 		// Subtract score
 		result.Message = fmt.Sprintf("Score penalty: %.0f", action.Intensity)
-		
+
 	case TypeEdgeReward:
 		// Reward for edging
 		result.Message = "Edge reward"
-		
+
 	case TypeEdgePenalty:
 		// Penalty for edging
 		result.Message = "Edge penalty"
-		
+
 	case TypeCustomAction:
 		// Custom action
 		result.Message = "Custom action executed"
-		
+
 	default:
 		result.Success = false
 		result.Message = "Unknown action type"
 		result.Error = fmt.Sprintf("unknown action type: %s", action.Type)
 	}
-	
+
 	// Handle repeats
 	if action.RepeatCount > 0 && result.Success {
 		// Repeat the action
@@ -1424,7 +1424,7 @@ func (d *ConsequenceDirector) executeAction(
 			if action.RepeatDelay > 0 {
 				time.Sleep(time.Duration(action.RepeatDelay) * time.Millisecond)
 			}
-			
+
 			// Execute again
 			actionResult := d.executeAction(consequence, action, context)
 			if !actionResult.Success {
@@ -1433,10 +1433,10 @@ func (d *ConsequenceDirector) executeAction(
 			}
 		}
 	}
-	
+
 	result.EndTime = time.Now()
 	result.DurationMs = result.EndTime.Sub(result.StartTime).Milliseconds()
-	
+
 	return result
 }
 
@@ -1448,7 +1448,7 @@ func (d *ConsequenceDirector) executeAction(
 func (d *ConsequenceDirector) GetActiveConsequences() map[string]*ConsequenceExecution {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	executions := make(map[string]*ConsequenceExecution)
 	for id, execution := range d.activeConsequences {
 		executions[id] = execution
@@ -1460,7 +1460,7 @@ func (d *ConsequenceDirector) GetActiveConsequences() map[string]*ConsequenceExe
 func (d *ConsequenceDirector) GetExecution(id string) (*ConsequenceExecution, bool) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	execution, ok := d.activeConsequences[id]
 	return execution, ok
 }
@@ -1469,17 +1469,17 @@ func (d *ConsequenceDirector) GetExecution(id string) (*ConsequenceExecution, bo
 func (d *ConsequenceDirector) GetHistory(limit int) []ConsequenceHistory {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	history := make([]ConsequenceHistory, 0)
 	start := 0
 	if limit > 0 && len(d.executionHistory) > limit {
 		start = len(d.executionHistory) - limit
 	}
-	
+
 	for i := start; i < len(d.executionHistory); i++ {
 		history = append(history, d.executionHistory[i])
 	}
-	
+
 	return history
 }
 
@@ -1487,7 +1487,7 @@ func (d *ConsequenceDirector) GetHistory(limit int) []ConsequenceHistory {
 func (d *ConsequenceDirector) GetStatistics() ConsequenceStats {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	
+
 	return d.stats
 }
 
@@ -1495,24 +1495,32 @@ func (d *ConsequenceDirector) GetStatistics() ConsequenceStats {
 func (d *ConsequenceDirector) CancelConsequence(executionID string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+	return d.cancelConsequenceLocked(executionID)
+}
+
+// cancelConsequenceLocked is CancelConsequence with the lock already held.
+// CancelAllConsequences holds d.mu while it walks the active map and called
+// the public method, which locks d.mu again; sync.Mutex is not reentrant, so
+// cancelling everything hung as soon as there was anything to cancel - which
+// is exactly when a session is being torn down.
+func (d *ConsequenceDirector) cancelConsequenceLocked(executionID string) bool {
 	execution, ok := d.activeConsequences[executionID]
 	if !ok {
 		return false
 	}
-	
+
 	execution.State = ConsequenceStateCancelled
 	execution.EndTime = time.Now()
-	
+
 	// Log execution
 	d.logExecution(*execution)
-	
+
 	// Remove from active
 	delete(d.activeConsequences, executionID)
-	
+
 	// Update statistics
 	d.stats.TotalExecutions++
-	
+
 	return true
 }
 
@@ -1520,14 +1528,19 @@ func (d *ConsequenceDirector) CancelConsequence(executionID string) bool {
 func (d *ConsequenceDirector) CancelAllConsequences() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	count := 0
+	// Collect first: cancelConsequenceLocked deletes from this map.
+	ids := make([]string, 0, len(d.activeConsequences))
 	for id := range d.activeConsequences {
-		if d.CancelConsequence(id) {
+		ids = append(ids, id)
+	}
+	for _, id := range ids {
+		if d.cancelConsequenceLocked(id) {
 			count++
 		}
 	}
-	
+
 	return count
 }
 
@@ -1549,9 +1562,9 @@ func (d *ConsequenceDirector) logExecution(execution ConsequenceExecution) {
 		GameID:        execution.Consequence.GameID,
 		Context:       execution.Context,
 	}
-	
+
 	d.executionHistory = append(d.executionHistory, history)
-	
+
 	// Keep history size reasonable
 	if len(d.executionHistory) > d.config.MaxHistorySize {
 		d.executionHistory = d.executionHistory[len(d.executionHistory)-d.config.MaxHistorySize:]
@@ -1561,28 +1574,28 @@ func (d *ConsequenceDirector) logExecution(execution ConsequenceExecution) {
 // updateStatistics updates the statistics
 func (d *ConsequenceDirector) updateStatistics(execution ConsequenceExecution) {
 	consequence := execution.Consequence
-	
+
 	d.stats.TotalExecutions++
-	
+
 	// Update by category
 	d.stats.ByCategory[string(consequence.Category)]++
-	
+
 	// Update by type
 	d.stats.ByType[string(consequence.Type)]++
-	
+
 	// Update by severity
 	d.stats.BySeverity[string(consequence.Severity)]++
-	
+
 	// Update by style
 	d.stats.ByStyle[string(consequence.Style)]++
-	
+
 	// Update success rate
 	if execution.State == ConsequenceStateCompleted {
 		d.stats.SuccessRate = (d.stats.SuccessRate*float64(d.stats.TotalExecutions-1) + 1.0) / float64(d.stats.TotalExecutions)
 	} else {
 		d.stats.SuccessRate = (d.stats.SuccessRate*float64(d.stats.TotalExecutions-1) + 0.0) / float64(d.stats.TotalExecutions)
 	}
-	
+
 	// Update timestamps
 	if d.stats.FirstExecution.IsZero() {
 		d.stats.FirstExecution = execution.StartTime
@@ -1598,16 +1611,16 @@ func (d *ConsequenceDirector) emitConsequenceStarting(consequence Consequence, r
 	if d.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
 		"consequence": consequence,
 		"reason":      reason,
 		"timestamp":   time.Now(),
 	}
-	
+
 	msg := core.NewAgentMessage("consequence_starting", d.GetID()).
 		WithPayload(payload)
-	
+
 	d.GetMessageBus().Broadcast(msg)
 }
 
@@ -1619,17 +1632,17 @@ func (d *ConsequenceDirector) emitConsequenceCompleted(
 	if d.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
 		"consequence": consequence,
 		"result":      result,
 		"reason":      reason,
 		"timestamp":   time.Now(),
 	}
-	
+
 	msg := core.NewAgentMessage("consequence_completed", d.GetID()).
 		WithPayload(payload)
-	
+
 	d.GetMessageBus().Broadcast(msg)
 }
 
@@ -1641,17 +1654,17 @@ func (d *ConsequenceDirector) emitConsequenceFailed(
 	if d.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
 		"consequence": consequence,
 		"result":      result,
 		"reason":      reason,
 		"timestamp":   time.Now(),
 	}
-	
+
 	msg := core.NewAgentMessage("consequence_failed", d.GetID()).
 		WithPayload(payload)
-	
+
 	d.GetMessageBus().Broadcast(msg)
 }
 
@@ -1670,15 +1683,15 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 			Reason   string                 `json:"reason"`
 			Context  map[string]interface{} `json:"context,omitempty"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err != nil {
 			d.LogError(fmt.Sprintf("Failed to parse trigger consequence: %v", err))
 			return
 		}
-		
+
 		var result *ConsequenceResult
 		var err error
-		
+
 		if data.ID != "" {
 			result, err = d.TriggerByID(data.ID, data.Reason, data.Context)
 		} else if data.Category != "" {
@@ -1689,26 +1702,26 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 		} else {
 			result, err = d.TriggerRandom(data.Reason, data.Context)
 		}
-		
+
 		if err != nil {
 			d.LogError(fmt.Sprintf("Failed to trigger consequence: %v", err))
 			return
 		}
-		
+
 		if result != nil {
 			// Emit result
 			payload := map[string]interface{}{
 				"result": result,
 				"reason": data.Reason,
 			}
-			
+
 			resultMsg := core.NewAgentMessage("consequence_executed", d.GetID()).
 				WithPayload(payload)
-			
+
 			d.GetMessageBus().Broadcast(resultMsg)
 		}
 	})
-	
+
 	// Handle edge detected
 	d.OnMessage(core.MessageEdgeDetected, func(msg *core.AgentMessage) {
 		var data struct {
@@ -1716,7 +1729,7 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 			EdgeNumber int     `json:"edgeNumber"`
 			Intensity  float64 `json:"intensity"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			// Trigger a reward for edging
 			context := map[string]interface{}{
@@ -1725,22 +1738,22 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 				"intensity":  data.Intensity,
 				"trigger":    "edge_detected",
 			}
-			
+
 			// Choose a reward consequence
 			if _, ok := d.TriggerByCategory(CategoryReward, "", SeverityLow, "edge detected", context); ok != nil {
 				// Log or handle result
 			}
 		}
 	})
-	
+
 	// Handle motion violation
 	d.OnMessage(core.MessageMotionViolation, func(msg *core.AgentMessage) {
 		var data struct {
-			SessionID string `json:"sessionId"`
-			Severity  string `json:"severity"`
-			ViolationCount int `json:"violationCount"`
+			SessionID      string `json:"sessionId"`
+			Severity       string `json:"severity"`
+			ViolationCount int    `json:"violationCount"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			// Determine severity
 			var severity ConsequenceSeverity
@@ -1754,28 +1767,28 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 			default:
 				severity = SeverityLow
 			}
-			
+
 			// Trigger a punishment
 			context := map[string]interface{}{
 				"sessionId":      data.SessionID,
 				"violationCount": data.ViolationCount,
 				"trigger":        "motion_violation",
 			}
-			
+
 			if _, err := d.TriggerByCategory(CategoryPunishment, d.config.DefaultStyle, severity, "motion violation", context); err != nil {
 				d.LogError(fmt.Sprintf("Failed to trigger punishment: %v", err))
 			}
 		}
 	})
-	
+
 	// Handle orgasm detected
 	d.OnMessage(core.MessageOrgasmDetected, func(msg *core.AgentMessage) {
 		var data struct {
-			SessionID string  `json:"sessionId"`
-			VolumeMl  float64 `json:"volumeMl"`
+			SessionID  string  `json:"sessionId"`
+			VolumeMl   float64 `json:"volumeMl"`
 			Confidence float64 `json:"confidence"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			// Determine severity based on volume
 			var severity ConsequenceSeverity
@@ -1788,34 +1801,34 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 			} else {
 				severity = SeverityLow
 			}
-			
+
 			// Trigger a punishment
 			context := map[string]interface{}{
-				"sessionId": data.SessionID,
-				"volumeMl":  data.VolumeMl,
+				"sessionId":  data.SessionID,
+				"volumeMl":   data.VolumeMl,
 				"confidence": data.Confidence,
-				"trigger":   "orgasm_detected",
+				"trigger":    "orgasm_detected",
 			}
-			
+
 			if _, err := d.TriggerByCategory(CategoryPunishment, d.config.DefaultStyle, severity, "unauthorized orgasm", context); err != nil {
 				d.LogError(fmt.Sprintf("Failed to trigger orgasm punishment: %v", err))
 			}
 		}
 	})
-	
+
 	// Handle fluid detected
 	d.OnMessage(core.MessageFluidDetected, func(msg *core.AgentMessage) {
 		var data struct {
 			SessionID string  `json:"sessionId"`
 			VolumeMl  float64 `json:"volumeMl"`
-			Type     string  `json:"type"`
+			Type      string  `json:"type"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			// Trigger a warning or punishment based on type
 			var category ConsequenceCategory
 			var reason string
-			
+
 			switch data.Type {
 			case "semen":
 				category = CategoryPunishment
@@ -1827,33 +1840,33 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 				category = CategoryNeutral
 				reason = "fluid detected"
 			}
-			
+
 			context := map[string]interface{}{
 				"sessionId": data.SessionID,
 				"volumeMl":  data.VolumeMl,
 				"type":      data.Type,
 				"trigger":   "fluid_detected",
 			}
-			
+
 			if _, err := d.TriggerByCategory(category, d.config.DefaultStyle, SeverityMedium, reason, context); err != nil {
 				d.LogError(fmt.Sprintf("Failed to trigger fluid consequence: %v", err))
 			}
 		}
 	})
-	
+
 	// Handle game events
 	d.OnMessage(core.MessageGameStarted, func(msg *core.AgentMessage) {
 		var data struct {
-			GameID   string `json:"gameId"`
+			GameID    string `json:"gameId"`
 			SessionID string `json:"sessionId"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			// Reset cooldowns for new game
 			d.resetCooldowns()
 		}
 	})
-	
+
 	// Handle ping
 	d.OnMessage(core.MessagePing, func(msg *core.AgentMessage) {
 		pong := core.NewAgentMessage(core.MessagePong, d.GetID())
@@ -1865,12 +1878,12 @@ func (d *ConsequenceDirector) setupMessageHandlers() {
 func (d *ConsequenceDirector) resetCooldowns() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	
+
 	for id, consequence := range d.consequences {
 		consequence.NextAvailable = time.Time{}
 		d.consequences[id] = consequence
 	}
-	
+
 	d.LogInfo("All consequence cooldowns reset")
 }
 

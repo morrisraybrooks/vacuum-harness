@@ -17,49 +17,49 @@ type MessageType string
 
 const (
 	// Game events
-	MessageGameCreated   MessageType = "game_created"
-	MessageCreateGame    MessageType = "create_game"
-	MessageGameStarted   MessageType = "game_started"
-	MessageStartGame     MessageType = "start_game"
-	MessageGameEnded     MessageType = "game_ended"
-	MessageEndGame       MessageType = "end_game"
-	MessageGamePaused    MessageType = "game_paused"
-	MessageGameResumed   MessageType = "game_resumed"
-	MessageEdgeDetected  MessageType = "edge_detected"
+	MessageGameCreated    MessageType = "game_created"
+	MessageCreateGame     MessageType = "create_game"
+	MessageGameStarted    MessageType = "game_started"
+	MessageStartGame      MessageType = "start_game"
+	MessageGameEnded      MessageType = "game_ended"
+	MessageEndGame        MessageType = "end_game"
+	MessageGamePaused     MessageType = "game_paused"
+	MessageGameResumed    MessageType = "game_resumed"
+	MessageEdgeDetected   MessageType = "edge_detected"
 	MessageOrgasmDetected MessageType = "orgasm_detected"
-	
+
 	// Agent events
 	MessageConsequenceRequest MessageType = "consequence_request"
 	MessageRewardRequest      MessageType = "reward_request"
 	MessagePunishmentRequest  MessageType = "punishment_request"
 	MessageDialogueSpeak      MessageType = "dialogue_speak"
 	MessageUserSpeech         MessageType = "user_speech"
-	
+
 	// Motion events
-	MessageMotionData     MessageType = "motion_data"
+	MessageMotionData      MessageType = "motion_data"
 	MessageMotionViolation MessageType = "motion_violation"
-	
+
 	// Fluid events
-	MessageFluidData        MessageType = "fluid_data"
-	MessageFluidDetected    MessageType = "fluid_detected"
+	MessageFluidData           MessageType = "fluid_data"
+	MessageFluidDetected       MessageType = "fluid_detected"
 	MessageEjaculationDetected MessageType = "ejaculation_detected"
-	MessageLeakageDetected MessageType = "leakage_detected"
-	
+	MessageLeakageDetected     MessageType = "leakage_detected"
+
 	// System events
 	MessageSystemWarning  MessageType = "system_warning"
 	MessageSystemError    MessageType = "system_error"
 	MessageSystemCritical MessageType = "system_critical"
 	MessageEmergencyStop  MessageType = "emergency_stop"
 	MessageSafetyVeto     MessageType = "safety_veto"
-	
+
 	// Calibration events
 	MessageCalibrationStart    MessageType = "calibration_start"
 	MessageCalibrationComplete MessageType = "calibration_complete"
-	
+
 	// Monitoring events
 	MessageAgentHeartbeat MessageType = "agent_heartbeat"
-	MessageAgentError      MessageType = "agent_error"
-	
+	MessageAgentError     MessageType = "agent_error"
+
 	// Generic
 	MessagePing MessageType = "ping"
 	MessagePong MessageType = "pong"
@@ -97,13 +97,13 @@ func (p MessagePriority) String() string {
 
 // AgentMessage represents a message passed between agents
 type AgentMessage struct {
-	ID        string          `json:"id"`
-	Type      MessageType     `json:"type"`
-	Sender    string          `json:"sender"`
-	Receiver  string          `json:"receiver,omitempty"` // Empty = broadcast
-	Priority  MessagePriority `json:"priority"`
-	Timestamp time.Time       `json:"timestamp"`
-	Payload   json.RawMessage `json:"payload,omitempty"`
+	ID        string                 `json:"id"`
+	Type      MessageType            `json:"type"`
+	Sender    string                 `json:"sender"`
+	Receiver  string                 `json:"receiver,omitempty"` // Empty = broadcast
+	Priority  MessagePriority        `json:"priority"`
+	Timestamp time.Time              `json:"timestamp"`
+	Payload   json.RawMessage        `json:"payload,omitempty"`
 	Metadata  map[string]interface{} `json:"metadata,omitempty"`
 }
 
@@ -239,35 +239,35 @@ func (p AgentPriority) String() string {
 
 // AgentConfig represents the configuration for an agent
 type AgentConfig struct {
-	AgentID     string        `json:"agentId"`
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Priority    AgentPriority `json:"priority"`
-	Enabled     bool          `json:"enabled"`
-	AutoStart   bool          `json:"autoStart"`
-	UpdateIntervalMs int      `json:"updateIntervalMs"`
-	MessageBufferSize int     `json:"messageBufferSize"`
-	MaxRetries  int           `json:"maxRetries"`
-	TimeoutMs   int           `json:"timeoutMs"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
-	GameID      string        `json:"gameId"`
-	SessionID   string        `json:"sessionId"`
+	AgentID           string                 `json:"agentId"`
+	Name              string                 `json:"name"`
+	Description       string                 `json:"description"`
+	Priority          AgentPriority          `json:"priority"`
+	Enabled           bool                   `json:"enabled"`
+	AutoStart         bool                   `json:"autoStart"`
+	UpdateIntervalMs  int                    `json:"updateIntervalMs"`
+	MessageBufferSize int                    `json:"messageBufferSize"`
+	MaxRetries        int                    `json:"maxRetries"`
+	TimeoutMs         int                    `json:"timeoutMs"`
+	Metadata          map[string]interface{} `json:"metadata,omitempty"`
+	GameID            string                 `json:"gameId"`
+	SessionID         string                 `json:"sessionId"`
 }
 
 // DefaultAgentConfig returns a default agent configuration
 func DefaultAgentConfig(agentID, name, description string) AgentConfig {
 	return AgentConfig{
-		AgentID:          agentID,
-		Name:             name,
-		Description:      description,
-		Priority:         AgentPriorityMedium,
-		Enabled:          true,
-		AutoStart:        false,
-		UpdateIntervalMs: 100,
+		AgentID:           agentID,
+		Name:              name,
+		Description:       description,
+		Priority:          AgentPriorityMedium,
+		Enabled:           true,
+		AutoStart:         false,
+		UpdateIntervalMs:  100,
 		MessageBufferSize: 100,
-		MaxRetries:       3,
-		TimeoutMs:        5000,
-		Metadata:         make(map[string]interface{}),
+		MaxRetries:        3,
+		TimeoutMs:         5000,
+		Metadata:          make(map[string]interface{}),
 	}
 }
 
@@ -278,10 +278,10 @@ func DefaultAgentConfig(agentID, name, description string) AgentConfig {
 // AgentCapabilities represents what an agent can do
 type AgentCapabilities struct {
 	SupportedMessageTypes []MessageType `json:"supportedMessageTypes"`
-	ProvidedServices       []string      `json:"providedServices"`
-	RequiredServices       []string      `json:"requiredServices"`
+	ProvidedServices      []string      `json:"providedServices"`
+	RequiredServices      []string      `json:"requiredServices"`
 	Dependencies          []string      `json:"dependencies"`
-	IsSingleton           bool         `json:"isSingleton"`
+	IsSingleton           bool          `json:"isSingleton"`
 }
 
 // =============================================================================
@@ -303,24 +303,24 @@ const (
 type GameState string
 
 const (
-	GameStateUnknown    GameState = "unknown"
-	GameStateWaiting    GameState = "waiting"
-	GameStateRunning    GameState = "running"
-	GameStatePaused     GameState = "paused"
-	GameStateCompleted  GameState = "completed"
-	GameStateFailed     GameState = "failed"
-	GameStateCancelled  GameState = "cancelled"
-	GameStatePostGame   GameState = "post_game"
+	GameStateUnknown   GameState = "unknown"
+	GameStateWaiting   GameState = "waiting"
+	GameStateRunning   GameState = "running"
+	GameStatePaused    GameState = "paused"
+	GameStateCompleted GameState = "completed"
+	GameStateFailed    GameState = "failed"
+	GameStateCancelled GameState = "cancelled"
+	GameStatePostGame  GameState = "post_game"
 )
 
 // GameResult represents the result of a game
 type GameResult string
 
 const (
-	GameResultNone     GameResult = "none"
-	GameResultVictory  GameResult = "victory"
-	GameResultFailure  GameResult = "failure"
-	GameResultTimeout  GameResult = "timeout"
+	GameResultNone      GameResult = "none"
+	GameResultVictory   GameResult = "victory"
+	GameResultFailure   GameResult = "failure"
+	GameResultTimeout   GameResult = "timeout"
 	GameResultCancelled GameResult = "cancelled"
 )
 
@@ -328,10 +328,10 @@ const (
 type SubscriptionTier string
 
 const (
-	TierFree      SubscriptionTier = "free"
-	TierBasic     SubscriptionTier = "basic"
-	TierPremium   SubscriptionTier = "premium"
-	TierElite     SubscriptionTier = "elite"
+	TierFree    SubscriptionTier = "free"
+	TierBasic   SubscriptionTier = "basic"
+	TierPremium SubscriptionTier = "premium"
+	TierElite   SubscriptionTier = "elite"
 )
 
 // =============================================================================

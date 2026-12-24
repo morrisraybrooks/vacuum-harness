@@ -87,6 +87,27 @@ type MessageBus struct {
 
 	// Agent registration
 	registeredAgents map[string]bool
+
+	// How to reach each agent. deliverMessage used to call only
+	// globalHandlers, and nothing in the codebase ever called
+	// AddGlobalHandler, so the bus delivered every message to nobody: each
+	// agent's OnMessage handlers were unreachable and BaseAgent.HandleMessage
+	// was never called at all. The agents could not hear one another.
+	agentHandlers map[string]MessageHandler
+}
+
+// delivery is one handler and the message to hand it. Collected under the
+// bus lock, run outside it: a handler may broadcast in response, and Send
+// holds b.mu, so calling handlers in place would deadlock the bus.
+type delivery struct {
+	handler MessageHandler
+	msg     *AgentMessage
+}
+
+func runDeliveries(ds []delivery) {
+	for _, d := range ds {
+		d.handler(d.msg)
+	}
 }
 
 // MessageBusConfig holds configuration for the message bus
@@ -124,6 +145,7 @@ func NewMessageBus(config MessageBusConfig) *MessageBus {
 		stopChan:            make(chan struct{}),
 		processorDone:       make(chan struct{}),
 		registeredAgents:    make(map[string]bool),
+		agentHandlers:       make(map[string]MessageHandler),
 	}
 
 	// Start the message processor
@@ -152,72 +174,93 @@ func (b *MessageBus) processMessages() {
 // processAll processes messages for all agents
 func (b *MessageBus) processAll() {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-
+	var ds []delivery
 	for agentID, queue := range b.queues {
 		if queue.Len() > 0 {
-			b.processAgentQueue(agentID, queue)
+			ds = append(ds, b.collectAgentQueueLocked(agentID, queue)...)
 		}
 	}
+	b.mu.Unlock()
+
+	// Outside the lock, for the same reason as Send.
+	runDeliveries(ds)
 }
 
 // processAgentQueue processes messages for a specific agent
-func (b *MessageBus) processAgentQueue(agentID string, queue *messageQueue) {
+func (b *MessageBus) collectAgentQueueLocked(agentID string, queue *messageQueue) []delivery {
+	var ds []delivery
 	// Process up to maxQueueSize messages at once
 	for i := 0; i < b.maxQueueSize && queue.Len() > 0; i++ {
 		item := heap.Pop(queue).(*messageItem)
-		msg := item.message
-
-		// Deliver the message
-		b.deliverMessage(msg)
-
-		// Increment stats
+		ds = append(ds, b.collectDeliveriesLocked(item.message)...)
 		b.messagesReceived++
 	}
+	return ds
 }
 
 // deliverMessage delivers a message to its intended recipients
-func (b *MessageBus) deliverMessage(msg *AgentMessage) {
-	// If message has a specific receiver, deliver to that agent
+// collectDeliveriesLocked works out who should receive msg. It only builds
+// the list; runDeliveries calls the handlers once b.mu is released.
+func (b *MessageBus) collectDeliveriesLocked(msg *AgentMessage) []delivery {
+	var out []delivery
+
+	addFor := func(agentID string) {
+		if !b.isAgentRegistered(agentID) {
+			return
+		}
+		// Never hand a broadcast back to whoever sent it. Agents emit an
+		// event and subscribe to the same type so that OTHER agents can ask
+		// for that action; the game director emits MessageGamePaused from
+		// inside PauseGame and handles MessageGamePaused by calling
+		// PauseGame. Delivering its own emission re-entered the method that
+		// was still holding the lock, and the session hung.
+		if agentID == msg.Sender {
+			return
+		}
+		msgCopy := *msg
+		msgCopy.Receiver = agentID
+		if h, ok := b.agentHandlers[agentID]; ok && h != nil {
+			out = append(out, delivery{handler: h, msg: &msgCopy})
+		}
+		for _, h := range b.globalHandlers {
+			out = append(out, delivery{handler: h, msg: &msgCopy})
+		}
+	}
+
+	// A message addressed to one agent goes only to that agent.
 	if msg.Receiver != "" {
-		if b.isAgentRegistered(msg.Receiver) {
-			// In a real implementation, we'd have a callback or channel for each agent
-			// For now, we'll use global handlers
-			for _, handler := range b.globalHandlers {
-				handler(msg)
-			}
-		} else {
+		if !b.isAgentRegistered(msg.Receiver) {
 			b.messagesDropped++
+			return nil
 		}
-		return
+		if h, ok := b.agentHandlers[msg.Receiver]; ok && h != nil {
+			out = append(out, delivery{handler: h, msg: msg})
+		}
+		for _, h := range b.globalHandlers {
+			out = append(out, delivery{handler: h, msg: msg})
+		}
+		return out
 	}
 
-	// Broadcast to all subscribers
-
-	// 1. Type-specific subscribers
-	if subscribers, ok := b.subscribers[msg.Type]; ok {
-		for _, agentID := range subscribers {
-			if b.isAgentRegistered(agentID) {
-				// Deliver to subscriber
-				msgCopy := *msg
-				msgCopy.Receiver = agentID
-				for _, handler := range b.globalHandlers {
-					handler(&msgCopy)
-				}
-			}
+	// Broadcast: everyone subscribed to this type, then wildcards. An agent
+	// that is both gets it once.
+	seen := make(map[string]bool)
+	for _, agentID := range b.subscribers[msg.Type] {
+		if seen[agentID] {
+			continue
 		}
+		seen[agentID] = true
+		addFor(agentID)
 	}
-
-	// 2. Wildcard subscribers
 	for _, agentID := range b.wildcardSubscribers {
-		if b.isAgentRegistered(agentID) {
-			msgCopy := *msg
-			msgCopy.Receiver = agentID
-			for _, handler := range b.globalHandlers {
-				handler(&msgCopy)
-			}
+		if seen[agentID] {
+			continue
 		}
+		seen[agentID] = true
+		addFor(agentID)
 	}
+
+	return out
 }
 
 // =============================================================================
@@ -227,22 +270,23 @@ func (b *MessageBus) deliverMessage(msg *AgentMessage) {
 // Send sends a message to a specific agent or broadcasts to all
 func (b *MessageBus) Send(msg *AgentMessage) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 
 	b.messagesSent++
 
 	// If broadcast
 	if msg.Receiver == "" {
-		// Add to wildcard delivery
-		// In a real implementation, we'd queue this differently
-		// For now, we'll just deliver immediately
-		b.deliverMessage(msg)
+		ds := b.collectDeliveriesLocked(msg)
+		b.messagesReceived += uint64(len(ds))
+		b.mu.Unlock()
+		// Outside the lock: a handler may broadcast in reply.
+		runDeliveries(ds)
 		return nil
 	}
 
 	// If specific receiver
 	if !b.isAgentRegistered(msg.Receiver) {
 		b.messagesDropped++
+		b.mu.Unlock()
 		return nil
 	}
 
@@ -272,6 +316,7 @@ func (b *MessageBus) Send(msg *AgentMessage) error {
 		}
 	}
 
+	b.mu.Unlock()
 	return nil
 }
 
@@ -376,6 +421,17 @@ func (b *MessageBus) unsubscribeAll(agentID string) {
 // Global Handlers
 // =============================================================================
 
+// RegisterAgentHandler tells the bus how to reach an agent. BaseAgent calls
+// this when it is given a bus; without it the bus has an agent's id but no
+// way to hand it a message.
+func (b *MessageBus) RegisterAgentHandler(agentID string, handler MessageHandler) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.registerAgent(agentID)
+	b.agentHandlers[agentID] = handler
+}
+
 // AddGlobalHandler adds a global message handler
 func (b *MessageBus) AddGlobalHandler(handler MessageHandler) {
 	b.mu.Lock()
@@ -412,12 +468,17 @@ func (b *MessageBus) RegisterAgent(agentID string) {
 }
 
 // UnregisterAgent unregisters an agent from the bus
+func (b *MessageBus) unregisterAgentHandler(agentID string) {
+	delete(b.agentHandlers, agentID)
+}
+
 func (b *MessageBus) UnregisterAgent(agentID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	delete(b.registeredAgents, agentID)
 	b.unsubscribeAll(agentID)
+	b.unregisterAgentHandler(agentID)
 
 	// Remove the agent's queue
 	if _, ok := b.queues[agentID]; ok {

@@ -21,28 +21,28 @@ import (
 type ArousalLevel string
 
 const (
-	ArousalLevelNone      ArousalLevel = "none"
-	ArousalLevelMinimal   ArousalLevel = "minimal"
-	ArousalLevelLow       ArousalLevel = "low"
-	ArousalLevelModerate  ArousalLevel = "moderate"
-	ArousalLevelHigh      ArousalLevel = "high"
-	ArousalLevelVeryHigh  ArousalLevel = "very_high"
-	ArousalLevelExtreme   ArousalLevel = "extreme"
-	ArousalLevelPlateau   ArousalLevel = "plateau"
-	ArousalLevelPeak      ArousalLevel = "peak"
-	ArousalLevelRecovery  ArousalLevel = "recovery"
+	ArousalLevelNone     ArousalLevel = "none"
+	ArousalLevelMinimal  ArousalLevel = "minimal"
+	ArousalLevelLow      ArousalLevel = "low"
+	ArousalLevelModerate ArousalLevel = "moderate"
+	ArousalLevelHigh     ArousalLevel = "high"
+	ArousalLevelVeryHigh ArousalLevel = "very_high"
+	ArousalLevelExtreme  ArousalLevel = "extreme"
+	ArousalLevelPlateau  ArousalLevel = "plateau"
+	ArousalLevelPeak     ArousalLevel = "peak"
+	ArousalLevelRecovery ArousalLevel = "recovery"
 )
 
 // ArousalState represents the arousal state
 type ArousalState string
 
 const (
-	ArousalStateIdle      ArousalState = "idle"
-	ArousalStateRising    ArousalState = "rising"
-	ArousalStateStable    ArousalState = "stable"
-	ArousalStateFalling   ArousalState = "falling"
+	ArousalStateIdle       ArousalState = "idle"
+	ArousalStateRising     ArousalState = "rising"
+	ArousalStateStable     ArousalState = "stable"
+	ArousalStateFalling    ArousalState = "falling"
 	ArousalStatePlateauing ArousalState = "plateauing"
-	ArousalStatePeaking   ArousalState = "peaking"
+	ArousalStatePeaking    ArousalState = "peaking"
 	ArousalStateRecovering ArousalState = "recovering"
 	ArousalStateRefractory ArousalState = "refractory"
 )
@@ -51,86 +51,86 @@ const (
 type ArousalPhase string
 
 const (
-	PhaseFlatline    ArousalPhase = "flatline"
-	PhaseExcitation  ArousalPhase = "excitation"
-	PhasePlateau     ArousalPhase = "plateau"
-	PhaseOrgasm      ArousalPhase = "orgasm"
-	PhaseResolution  ArousalPhase = "resolution"
-	PhaseRefractory  ArousalPhase = "refractory"
+	PhaseFlatline   ArousalPhase = "flatline"
+	PhaseExcitation ArousalPhase = "excitation"
+	PhasePlateau    ArousalPhase = "plateau"
+	PhaseOrgasm     ArousalPhase = "orgasm"
+	PhaseResolution ArousalPhase = "resolution"
+	PhaseRefractory ArousalPhase = "refractory"
 )
 
 // ArousalSource represents the source of arousal data
 type ArousalSource string
 
 const (
-	SourceNone       ArousalSource = "none"
-	SourceSensor     ArousalSource = "sensor"
-	SourceHeartRate  ArousalSource = "heart_rate"
-	SourceBreathing  ArousalSource = "breathing"
-	SourceMotion     ArousalSource = "motion"
+	SourceNone        ArousalSource = "none"
+	SourceSensor      ArousalSource = "sensor"
+	SourceHeartRate   ArousalSource = "heart_rate"
+	SourceBreathing   ArousalSource = "breathing"
+	SourceMotion      ArousalSource = "motion"
 	SourceTemperature ArousalSource = "temperature"
-	SourcePressure   ArousalSource = "pressure"
-	SourceUserInput  ArousalSource = "user_input"
-	SourceInference  ArousalSource = "inference"
-	SourceCombined   ArousalSource = "combined"
+	SourcePressure    ArousalSource = "pressure"
+	SourceUserInput   ArousalSource = "user_input"
+	SourceInference   ArousalSource = "inference"
+	SourceCombined    ArousalSource = "combined"
 )
 
 // ArousalMetric represents a single arousal metric
 type ArousalMetric struct {
-	Name        string  `json:"name"`
-	Value       float64 `json:"value"`
-	Unit        string  `json:"unit"`
-	Min         float64 `json:"min"`
-	Max         float64 `json:"max"`
-	Normalized  float64 `json:"normalized"`
-	Weight      float64 `json:"weight"`
-	Timestamp   time.Time `json:"timestamp"`
-	Source      ArousalSource `json:"source"`
-	Trend       float64 `json:"trend"` // -1 to 1, negative=decreasing, positive=increasing
-	Confidence  float64 `json:"confidence"`
+	Name       string        `json:"name"`
+	Value      float64       `json:"value"`
+	Unit       string        `json:"unit"`
+	Min        float64       `json:"min"`
+	Max        float64       `json:"max"`
+	Normalized float64       `json:"normalized"`
+	Weight     float64       `json:"weight"`
+	Timestamp  time.Time     `json:"timestamp"`
+	Source     ArousalSource `json:"source"`
+	Trend      float64       `json:"trend"` // -1 to 1, negative=decreasing, positive=increasing
+	Confidence float64       `json:"confidence"`
 }
 
 // ArousalTrend represents the trend of arousal
 type ArousalTrend string
 
 const (
-	TrendUnknown       ArousalTrend = "unknown"
-	TrendStable        ArousalTrend = "stable"
-	TrendIncreasing    ArousalTrend = "increasing"
+	TrendUnknown        ArousalTrend = "unknown"
+	TrendStable         ArousalTrend = "stable"
+	TrendIncreasing     ArousalTrend = "increasing"
 	TrendIncreasingFast ArousalTrend = "increasing_fast"
-	TrendDecreasing    ArousalTrend = "decreasing"
+	TrendDecreasing     ArousalTrend = "decreasing"
 	TrendDecreasingFast ArousalTrend = "decreasing_fast"
-	TrendPeaking       ArousalTrend = "peaking"
-	TrendBottoming     ArousalTrend = "bottoming"
+	TrendPeaking        ArousalTrend = "peaking"
+	TrendBottoming      ArousalTrend = "bottoming"
 )
 
 // ArousalPrediction represents a prediction of future arousal
 type ArousalPrediction struct {
-	Timestamp     time.Time     `json:"timestamp"`
-	PredictedTime time.Time     `json:"predictedTime"`
+	Timestamp      time.Time    `json:"timestamp"`
+	PredictedTime  time.Time    `json:"predictedTime"`
 	PredictedLevel ArousalLevel `json:"predictedLevel"`
 	PredictedValue float64      `json:"predictedValue"`
-	Confidence    float64      `json:"confidence"`
-	TimeToPeakMs  int64        `json:"timeToPeakMs"`
-	TimeToDropMs  int64        `json:"timeToDropMs"`
-	RiskOfOrgasm  float64      `json:"riskOfOrgasm"`
-	RiskOfDrop    float64      `json:"riskOfDrop"`
+	Confidence     float64      `json:"confidence"`
+	TimeToPeakMs   int64        `json:"timeToPeakMs"`
+	TimeToDropMs   int64        `json:"timeToDropMs"`
+	RiskOfOrgasm   float64      `json:"riskOfOrgasm"`
+	RiskOfDrop     float64      `json:"riskOfDrop"`
 }
 
 // ArousalCycle represents a complete arousal cycle
 type ArousalCycle struct {
-	ID               string    `json:"id"`
-	StartTime        time.Time `json:"startTime"`
-	EndTime          time.Time `json:"endTime"`
-	DurationMs       int64     `json:"durationMs"`
-	PeakLevel        float64   `json:"peakLevel"`
-	PeakTime         time.Time `json:"peakTime"`
-	AverageLevel     float64   `json:"averageLevel"`
-	Phases           []ArousalPhaseData `json:"phases"`
-	HadOrgasm        bool      `json:"hadOrgasm"`
-	OrgasmTime       time.Time `json:"orgasmTime,omitempty"`
-	IsComplete       bool      `json:"isComplete"`
-	Notes            string    `json:"notes"`
+	ID           string             `json:"id"`
+	StartTime    time.Time          `json:"startTime"`
+	EndTime      time.Time          `json:"endTime"`
+	DurationMs   int64              `json:"durationMs"`
+	PeakLevel    float64            `json:"peakLevel"`
+	PeakTime     time.Time          `json:"peakTime"`
+	AverageLevel float64            `json:"averageLevel"`
+	Phases       []ArousalPhaseData `json:"phases"`
+	HadOrgasm    bool               `json:"hadOrgasm"`
+	OrgasmTime   time.Time          `json:"orgasmTime,omitempty"`
+	IsComplete   bool               `json:"isComplete"`
+	Notes        string             `json:"notes"`
 }
 
 // ArousalPhaseData represents data for a specific phase
@@ -147,26 +147,26 @@ type ArousalPhaseData struct {
 
 // ArousalPattern represents an identified arousal pattern
 type ArousalPattern struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	Description  string          `json:"description"`
-	Type         string          `json:"type"`
-	Matches      int             `json:"matches"`
-	LastMatchTime time.Time      `json:"lastMatchTime"`
-	Confidence   float64         `json:"confidence"`
-	Pattern      []ArousalMetric `json:"pattern"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Description   string          `json:"description"`
+	Type          string          `json:"type"`
+	Matches       int             `json:"matches"`
+	LastMatchTime time.Time       `json:"lastMatchTime"`
+	Confidence    float64         `json:"confidence"`
+	Pattern       []ArousalMetric `json:"pattern"`
 }
 
 // ArousalThreshold represents an arousal threshold
 type ArousalThreshold struct {
-	Name         string    `json:"name"`
-	Value        float64   `json:"value"` // 0.0 to 1.0
-	Description  string    `json:"description"`
-	Enabled      bool      `json:"enabled"`
-	Triggered    bool      `json:"triggered"`
-	TriggerTime  time.Time `json:"triggerTime"`
-	CooldownMs   int64     `json:"cooldownMs"`
-	Action       string    `json:"action"`
+	Name        string    `json:"name"`
+	Value       float64   `json:"value"` // 0.0 to 1.0
+	Description string    `json:"description"`
+	Enabled     bool      `json:"enabled"`
+	Triggered   bool      `json:"triggered"`
+	TriggerTime time.Time `json:"triggerTime"`
+	CooldownMs  int64     `json:"cooldownMs"`
+	Action      string    `json:"action"`
 }
 
 // ArousalStatistics represents arousal statistics
@@ -181,43 +181,43 @@ type ArousalStatistics struct {
 	AveragePeakLevel     float64 `json:"averagePeakLevel"`
 	TotalOrgasms         int     `json:"totalOrgasms"`
 	OrgasmsPerCycle      float64 `json:"orgasmsPerCycle"`
-	
+
 	LevelDistribution map[string]int `json:"levelDistribution"`
 	PhaseDistribution map[string]int `json:"phaseDistribution"`
-	
-	LongestCycleMs     int64   `json:"longestCycleMs"`
-	ShortestCycleMs    int64   `json:"shortestCycleMs"`
-	LongestPeakLevel    float64 `json:"longestPeakLevel"`
-	
+
+	LongestCycleMs   int64   `json:"longestCycleMs"`
+	ShortestCycleMs  int64   `json:"shortestCycleMs"`
+	LongestPeakLevel float64 `json:"longestPeakLevel"`
+
 	FirstMeasurementTime time.Time `json:"firstMeasurementTime"`
 	LastMeasurementTime  time.Time `json:"lastMeasurementTime"`
 }
 
 // ArousalDetection represents a single arousal detection
 type ArousalDetection struct {
-	ID             string    `json:"id"`
-	Timestamp      time.Time `json:"timestamp"`
-	Level          float64   `json:"level"`    // 0.0 to 1.0
-	ArousalLevel   ArousalLevel `json:"arousalLevel"`
-	State          ArousalState `json:"state"`
-	Phase          ArousalPhase `json:"phase"`
-	Trend          ArousalTrend `json:"trend"`
-	Value          float64   `json:"value"`    // Raw value
-	Normalized     float64   `json:"normalized"` // 0.0 to 1.0
-	Sources        []ArousalSource `json:"sources"`
-	Metrics        []ArousalMetric `json:"metrics"`
-	Confidence     float64   `json:"confidence"`
-	ThresholdsCrossed []string `json:"thresholdsCrossed"`
-	Predictions    []ArousalPrediction `json:"predictions"`
-	CycleID        string    `json:"cycleId"`
-	IsOrgasm       bool      `json:"isOrgasm"`
-	IsPeak         bool      `json:"isPeak"`
-	IsTrough       bool      `json:"isTrough"`
-	
+	ID                string              `json:"id"`
+	Timestamp         time.Time           `json:"timestamp"`
+	Level             float64             `json:"level"` // 0.0 to 1.0
+	ArousalLevel      ArousalLevel        `json:"arousalLevel"`
+	State             ArousalState        `json:"state"`
+	Phase             ArousalPhase        `json:"phase"`
+	Trend             ArousalTrend        `json:"trend"`
+	Value             float64             `json:"value"`      // Raw value
+	Normalized        float64             `json:"normalized"` // 0.0 to 1.0
+	Sources           []ArousalSource     `json:"sources"`
+	Metrics           []ArousalMetric     `json:"metrics"`
+	Confidence        float64             `json:"confidence"`
+	ThresholdsCrossed []string            `json:"thresholdsCrossed"`
+	Predictions       []ArousalPrediction `json:"predictions"`
+	CycleID           string              `json:"cycleId"`
+	IsOrgasm          bool                `json:"isOrgasm"`
+	IsPeak            bool                `json:"isPeak"`
+	IsTrough          bool                `json:"isTrough"`
+
 	// Context
 	GameID    string `json:"gameId"`
 	SessionID string `json:"sessionId"`
-	
+
 	// Metadata
 	Notes string `json:"notes"`
 }
@@ -229,53 +229,53 @@ type ArousalDetection struct {
 // ArousalConfig holds configuration for the ArousalAnalyst
 type ArousalConfig struct {
 	// Analysis settings
-	AnalysisIntervalMs      int     `json:"analysisIntervalMs"`
-	MinConfidence           float64 `json:"minConfidence"`
-	SmoothingFactor         float64 `json:"smoothingFactor"`
-	UseMovingAverage        bool    `json:"useMovingAverage"`
-	MovingAverageWindow     int     `json:"movingAverageWindow"`
-	
+	AnalysisIntervalMs  int     `json:"analysisIntervalMs"`
+	MinConfidence       float64 `json:"minConfidence"`
+	SmoothingFactor     float64 `json:"smoothingFactor"`
+	UseMovingAverage    bool    `json:"useMovingAverage"`
+	MovingAverageWindow int     `json:"movingAverageWindow"`
+
 	// Threshold settings
-	EnableThresholds       bool    `json:"enableThresholds"`
-	EdgeDetectionThreshold float64 `json:"edgeDetectionThreshold"`
+	EnableThresholds         bool    `json:"enableThresholds"`
+	EdgeDetectionThreshold   float64 `json:"edgeDetectionThreshold"`
 	OrgasmDetectionThreshold float64 `json:"orgasmDetectionThreshold"`
-	PlateauThreshold        float64 `json:"plateauThreshold"`
-	RecoveryThreshold       float64 `json:"recoveryThreshold"`
-	
+	PlateauThreshold         float64 `json:"plateauThreshold"`
+	RecoveryThreshold        float64 `json:"recoveryThreshold"`
+
 	// Detection settings
-	EnableEdgeDetection    bool    `json:"enableEdgeDetection"`
-	EnableOrgasmDetection  bool    `json:"enableOrgasmDetection"`
-	EnablePatternDetection bool    `json:"enablePatternDetection"`
-	EnableCycleDetection   bool    `json:"enableCycleDetection"`
-	EnablePrediction       bool    `json:"enablePrediction"`
-	
+	EnableEdgeDetection    bool `json:"enableEdgeDetection"`
+	EnableOrgasmDetection  bool `json:"enableOrgasmDetection"`
+	EnablePatternDetection bool `json:"enablePatternDetection"`
+	EnableCycleDetection   bool `json:"enableCycleDetection"`
+	EnablePrediction       bool `json:"enablePrediction"`
+
 	// Metric weights
-	HeartRateWeight        float64 `json:"heartRateWeight"`
-	BreathingWeight        float64 `json:"breathingWeight"`
-	MotionWeight          float64 `json:"motionWeight"`
-	TemperatureWeight     float64 `json:"temperatureWeight"`
-	PressureWeight        float64 `json:"pressureWeight"`
-	SensorWeight          float64 `json:"sensorWeight"`
-	
+	HeartRateWeight   float64 `json:"heartRateWeight"`
+	BreathingWeight   float64 `json:"breathingWeight"`
+	MotionWeight      float64 `json:"motionWeight"`
+	TemperatureWeight float64 `json:"temperatureWeight"`
+	PressureWeight    float64 `json:"pressureWeight"`
+	SensorWeight      float64 `json:"sensorWeight"`
+
 	// Cycle detection
-	MinCycleDurationMs    int64   `json:"minCycleDurationMs"`
-	MaxCycleDurationMs    int64   `json:"maxCycleDurationMs"`
-	CycleSensitivity      float64 `json:"cycleSensitivity"`
-	
+	MinCycleDurationMs int64   `json:"minCycleDurationMs"`
+	MaxCycleDurationMs int64   `json:"maxCycleDurationMs"`
+	CycleSensitivity   float64 `json:"cycleSensitivity"`
+
 	// Pattern detection
-	PatternMinLength      int     `json:"patternMinLength"`
-	PatternMaxLength      int     `json:"patternMaxLength"`
+	PatternMinLength           int     `json:"patternMinLength"`
+	PatternMaxLength           int     `json:"patternMaxLength"`
 	PatternSimilarityThreshold float64 `json:"patternSimilarityThreshold"`
-	
+
 	// Behavior
-	NotifyOnEdge          bool    `json:"notifyOnEdge"`
-	NotifyOnOrgasm        bool    `json:"notifyOnOrgasm"`
-	NotifyOnThreshold     bool    `json:"notifyOnThreshold"`
-	TrackStatistics       bool    `json:"trackStatistics"`
-	
+	NotifyOnEdge      bool `json:"notifyOnEdge"`
+	NotifyOnOrgasm    bool `json:"notifyOnOrgasm"`
+	NotifyOnThreshold bool `json:"notifyOnThreshold"`
+	TrackStatistics   bool `json:"trackStatistics"`
+
 	// Defaults
-	DefaultSessionDurationMs int64   `json:"defaultSessionDurationMs"`
-	
+	DefaultSessionDurationMs int64 `json:"defaultSessionDurationMs"`
+
 	// Context
 	GameID    string `json:"gameId"`
 	SessionID string `json:"sessionId"`
@@ -284,44 +284,44 @@ type ArousalConfig struct {
 // DefaultArousalConfig returns a default configuration
 func DefaultArousalConfig() ArousalConfig {
 	return ArousalConfig{
-		AnalysisIntervalMs:      100,
-		MinConfidence:           0.6,
-		SmoothingFactor:         0.3,
-		UseMovingAverage:        true,
-		MovingAverageWindow:     10,
-		
-		EnableThresholds:       true,
-		EdgeDetectionThreshold: 0.85,
+		AnalysisIntervalMs:  100,
+		MinConfidence:       0.6,
+		SmoothingFactor:     0.3,
+		UseMovingAverage:    true,
+		MovingAverageWindow: 10,
+
+		EnableThresholds:         true,
+		EdgeDetectionThreshold:   0.85,
 		OrgasmDetectionThreshold: 0.95,
-		PlateauThreshold:        0.90,
-		RecoveryThreshold:       0.30,
-		
+		PlateauThreshold:         0.90,
+		RecoveryThreshold:        0.30,
+
 		EnableEdgeDetection:    true,
 		EnableOrgasmDetection:  true,
 		EnablePatternDetection: true,
 		EnableCycleDetection:   true,
 		EnablePrediction:       true,
-		
-		HeartRateWeight:        0.25,
-		BreathingWeight:        0.20,
-		MotionWeight:          0.15,
-		TemperatureWeight:     0.10,
-		PressureWeight:        0.15,
-		SensorWeight:          0.15,
-		
-		MinCycleDurationMs:    30000,  // 30 seconds
-		MaxCycleDurationMs:    1800000, // 30 minutes
-		CycleSensitivity:      0.75,
-		
-		PatternMinLength:      5,
-		PatternMaxLength:      50,
+
+		HeartRateWeight:   0.25,
+		BreathingWeight:   0.20,
+		MotionWeight:      0.15,
+		TemperatureWeight: 0.10,
+		PressureWeight:    0.15,
+		SensorWeight:      0.15,
+
+		MinCycleDurationMs: 30000,   // 30 seconds
+		MaxCycleDurationMs: 1800000, // 30 minutes
+		CycleSensitivity:   0.75,
+
+		PatternMinLength:           5,
+		PatternMaxLength:           50,
 		PatternSimilarityThreshold: 0.85,
-		
-		NotifyOnEdge:          true,
-		NotifyOnOrgasm:        true,
-		NotifyOnThreshold:     true,
-		TrackStatistics:       true,
-		
+
+		NotifyOnEdge:      true,
+		NotifyOnOrgasm:    true,
+		NotifyOnThreshold: true,
+		TrackStatistics:   true,
+
 		DefaultSessionDurationMs: 3600000, // 1 hour
 	}
 }
@@ -333,57 +333,57 @@ func DefaultArousalConfig() ArousalConfig {
 // ArousalAnalyst analyzes arousal levels and patterns
 type ArousalAnalyst struct {
 	*core.BaseAgent
-	
+
 	mu sync.RWMutex
-	
+
 	// Configuration
 	config ArousalConfig
-	
+
 	// State
-	isActive bool
-	currentLevel float64
+	isActive            bool
+	currentLevel        float64
 	currentArousalLevel ArousalLevel
-	currentState ArousalState
-	currentPhase ArousalPhase
-	currentTrend ArousalTrend
-	
+	currentState        ArousalState
+	currentPhase        ArousalPhase
+	currentTrend        ArousalTrend
+
 	// Metrics
-	metrics []ArousalMetric
+	metrics     []ArousalMetric
 	lastMetrics map[string]ArousalMetric
-	
+
 	// History
 	detectionHistory []ArousalDetection
-	levelHistory []float64
-	
+	levelHistory     []float64
+
 	// Cycle tracking
 	currentCycle *ArousalCycle
 	cycleHistory []ArousalCycle
-	
+
 	// Pattern tracking
-	patterns map[string]ArousalPattern
+	patterns       map[string]ArousalPattern
 	activePatterns map[string]ArousalPattern
-	
+
 	// Thresholds
 	thresholds map[string]ArousalThreshold
-	
+
 	// Statistics
 	stats ArousalStatistics
-	
+
 	// Prediction
 	lastPredictions []ArousalPrediction
-	
+
 	// Hardware callbacks (to be set by integration)
-	readHeartRateSensor func() (float64, error)
-	readBreathingSensor func() (float64, error)
-	readMotionSensor func() (float64, error)
+	readHeartRateSensor   func() (float64, error)
+	readBreathingSensor   func() (float64, error)
+	readMotionSensor      func() (float64, error)
 	readTemperatureSensor func() (float64, error)
-	readPressureSensor func() (float64, error)
-	readGenericSensor func(name string) (float64, error)
-	
+	readPressureSensor    func() (float64, error)
+	readGenericSensor     func(name string) (float64, error)
+
 	// Counters
 	detectionCounter int
-	cycleCounter int
-	patternCounter int
+	cycleCounter     int
+	patternCounter   int
 }
 
 // NewArousalAnalyst creates a new ArousalAnalyst
@@ -394,38 +394,38 @@ func NewArousalAnalyst() *ArousalAnalyst {
 			"Arousal Analyst",
 			"Analyzes arousal levels, patterns, and predicts orgasms",
 		),
-		config:           DefaultArousalConfig(),
-		isActive:         false,
-		currentLevel:     0.0,
+		config:              DefaultArousalConfig(),
+		isActive:            false,
+		currentLevel:        0.0,
 		currentArousalLevel: ArousalLevelNone,
-		currentState:     ArousalStateIdle,
-		currentPhase:     PhaseFlatline,
-		currentTrend:     TrendUnknown,
-		metrics:          make([]ArousalMetric, 0),
-		lastMetrics:      make(map[string]ArousalMetric),
-		detectionHistory: make([]ArousalDetection, 0),
-		levelHistory:     make([]float64, 0),
-		cycleHistory:     make([]ArousalCycle, 0),
-		patterns:         make(map[string]ArousalPattern),
-		activePatterns:   make(map[string]ArousalPattern),
-		thresholds:       make(map[string]ArousalThreshold),
+		currentState:        ArousalStateIdle,
+		currentPhase:        PhaseFlatline,
+		currentTrend:        TrendUnknown,
+		metrics:             make([]ArousalMetric, 0),
+		lastMetrics:         make(map[string]ArousalMetric),
+		detectionHistory:    make([]ArousalDetection, 0),
+		levelHistory:        make([]float64, 0),
+		cycleHistory:        make([]ArousalCycle, 0),
+		patterns:            make(map[string]ArousalPattern),
+		activePatterns:      make(map[string]ArousalPattern),
+		thresholds:          make(map[string]ArousalThreshold),
 		stats: ArousalStatistics{
 			LevelDistribution: make(map[string]int),
 			PhaseDistribution: make(map[string]int),
 		},
-		lastPredictions:  make([]ArousalPrediction, 0),
+		lastPredictions: make([]ArousalPrediction, 0),
 	}
-	
+
 	// Set agent properties
 	config := analyst.GetConfig()
 	config.Priority = core.AgentPriorityHigh
 	config.Enabled = true
 	config.AutoStart = true
 	analyst.SetConfig(config)
-	
+
 	// Initialize thresholds
 	analyst.initializeThresholds()
-	
+
 	return analyst
 }
 
@@ -438,10 +438,10 @@ func (a *ArousalAnalyst) Initialize(config core.AgentConfig) error {
 	if err := a.BaseAgent.Initialize(config); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.isActive = false
 	a.metrics = make([]ArousalMetric, 0)
 	a.lastMetrics = make(map[string]ArousalMetric)
@@ -457,16 +457,16 @@ func (a *ArousalAnalyst) Initialize(config core.AgentConfig) error {
 		LevelDistribution: make(map[string]int),
 		PhaseDistribution: make(map[string]int),
 	}
-	
+
 	// Initialize thresholds
 	a.initializeThresholds()
-	
+
 	// Set up message handlers
 	a.setupMessageHandlers()
-	
+
 	// Start analysis loop
 	go a.startAnalysisLoop()
-	
+
 	a.LogInfo("ArousalAnalyst initialized")
 	return nil
 }
@@ -476,10 +476,10 @@ func (a *ArousalAnalyst) Start() error {
 	if err := a.BaseAgent.Start(); err != nil {
 		return err
 	}
-	
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.isActive = true
 	a.LogInfo("ArousalAnalyst started - arousal analysis active")
 	return nil
@@ -489,9 +489,9 @@ func (a *ArousalAnalyst) Start() error {
 func (a *ArousalAnalyst) Stop() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.isActive = false
-	
+
 	// End current cycle if active
 	if a.currentCycle != nil {
 		a.currentCycle.EndTime = time.Now()
@@ -500,7 +500,7 @@ func (a *ArousalAnalyst) Stop() error {
 		a.cycleHistory = append(a.cycleHistory, *a.currentCycle)
 		a.currentCycle = nil
 	}
-	
+
 	return a.BaseAgent.Stop()
 }
 
@@ -512,7 +512,7 @@ func (a *ArousalAnalyst) Stop() error {
 func (a *ArousalAnalyst) SetConfig(config core.AgentConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.BaseAgent.SetConfig(config)
 }
 
@@ -520,7 +520,7 @@ func (a *ArousalAnalyst) SetConfig(config core.AgentConfig) {
 func (a *ArousalAnalyst) SetArousalConfig(config ArousalConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.config = config
 	a.LogInfo("Arousal configuration updated")
 }
@@ -540,14 +540,14 @@ func (a *ArousalAnalyst) SetSensorCallbacks(
 ) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.readHeartRateSensor = heartRateFunc
 	a.readBreathingSensor = breathingFunc
 	a.readMotionSensor = motionFunc
 	a.readTemperatureSensor = tempFunc
 	a.readPressureSensor = pressureFunc
 	a.readGenericSensor = genericFunc
-	
+
 	a.LogInfo("Sensor callbacks set")
 }
 
@@ -565,7 +565,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  5000,
 		Action:      "notify",
 	}
-	
+
 	// Orgasm detection threshold
 	a.thresholds["orgasm"] = ArousalThreshold{
 		Name:        "Orgasm Detection",
@@ -575,7 +575,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  10000,
 		Action:      "notify",
 	}
-	
+
 	// Plateau threshold
 	a.thresholds["plateau"] = ArousalThreshold{
 		Name:        "Plateau",
@@ -585,7 +585,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  0,
 		Action:      "log",
 	}
-	
+
 	// Recovery threshold
 	a.thresholds["recovery"] = ArousalThreshold{
 		Name:        "Recovery",
@@ -595,7 +595,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  0,
 		Action:      "log",
 	}
-	
+
 	// Custom thresholds
 	a.thresholds["high"] = ArousalThreshold{
 		Name:        "High Arousal",
@@ -605,7 +605,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  0,
 		Action:      "log",
 	}
-	
+
 	a.thresholds["moderate"] = ArousalThreshold{
 		Name:        "Moderate Arousal",
 		Value:       0.5,
@@ -614,7 +614,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 		CooldownMs:  0,
 		Action:      "log",
 	}
-	
+
 	a.thresholds["low"] = ArousalThreshold{
 		Name:        "Low Arousal",
 		Value:       0.25,
@@ -632,7 +632,7 @@ func (a *ArousalAnalyst) initializeThresholds() {
 func (a *ArousalAnalyst) startAnalysisLoop() {
 	ticker := time.NewTicker(time.Duration(a.config.AnalysisIntervalMs) * time.Millisecond)
 	defer ticker.Stop()
-	
+
 	for {
 		select {
 		case <-ticker.C:
@@ -645,91 +645,91 @@ func (a *ArousalAnalyst) analyze() {
 	if !a.isActive {
 		return
 	}
-	
+
 	// Read all sensors
 	a.readSensors()
-	
+
 	// Calculate arousal level
 	level, normalized, confidence := a.calculateArousalLevel()
-	
+
 	// Classify level
 	arousalLevel := a.classifyArousalLevel(normalized)
-	
+
 	// Determine state
 	state := a.determineArousalState(normalized, level)
-	
+
 	// Determine phase
 	phase := a.determineArousalPhase(normalized, state)
-	
+
 	// Determine trend
 	trend := a.determineTrend()
-	
+
 	// Create detection
 	detection := a.createDetection(level, normalized, confidence, arousalLevel, state, phase, trend)
-	
+
 	// Check thresholds
 	detection.ThresholdsCrossed = a.checkThresholds(normalized)
-	
+
 	// Make predictions
 	if a.config.EnablePrediction {
 		detection.Predictions = a.predictArousal(normalized, trend)
 	}
-	
+
 	// Check for edge
 	if a.config.EnableEdgeDetection && !a.currentArousalLevel.IsCrossingEdge(arousalLevel) {
 		if normalized >= a.config.EdgeDetectionThreshold {
 			detection.IsPeak = true
 			detection.IsOrgasm = false
-			
+
 			// Emit edge detected
 			go a.emitEdgeDetected(detection)
-			
+
 			// Start cycle if not already started
 			if a.currentCycle == nil {
 				a.startNewCycle(detection)
 			}
 		}
 	}
-	
+
 	// Check for orgasm
 	if a.config.EnableOrgasmDetection && normalized >= a.config.OrgasmDetectionThreshold {
 		detection.IsOrgasm = true
 		detection.IsPeak = true
-		
+
 		// Emit orgasm detected
 		go a.emitOrgasmDetected(detection)
-		
+
 		// End current cycle
 		if a.currentCycle != nil {
 			a.endCurrentCycle(detection, true)
 		}
 	}
-	
+
 	// Update current state
 	a.currentLevel = normalized
 	a.currentArousalLevel = arousalLevel
 	a.currentState = state
 	a.currentPhase = phase
 	a.currentTrend = trend
-	
+
 	// Store detection
 	a.storeDetection(detection)
-	
+
 	// Update history
 	a.levelHistory = append(a.levelHistory, normalized)
 	if len(a.levelHistory) > 1000 {
 		a.levelHistory = a.levelHistory[1:]
 	}
-	
+
 	// Update statistics
 	a.updateStatistics(detection)
-	
+
 	// Store last metrics
 	a.storeLastMetrics()
-	
+
 	// Check for cycle transitions
 	a.checkCycleTransitions(detection)
-	
+
 	// Emit detection
 	a.emitArousalDetected(detection)
 }
@@ -741,10 +741,10 @@ func (a *ArousalAnalyst) analyze() {
 func (a *ArousalAnalyst) readSensors() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Clear current metrics
 	a.metrics = make([]ArousalMetric, 0)
-	
+
 	// Read heart rate
 	if a.readHeartRateSensor != nil {
 		value, err := a.readHeartRateSensor()
@@ -753,7 +753,7 @@ func (a *ArousalAnalyst) readSensors() {
 			a.metrics = append(a.metrics, metric)
 		}
 	}
-	
+
 	// Read breathing
 	if a.readBreathingSensor != nil {
 		value, err := a.readBreathingSensor()
@@ -762,7 +762,7 @@ func (a *ArousalAnalyst) readSensors() {
 			a.metrics = append(a.metrics, metric)
 		}
 	}
-	
+
 	// Read motion
 	if a.readMotionSensor != nil {
 		value, err := a.readMotionSensor()
@@ -771,7 +771,7 @@ func (a *ArousalAnalyst) readSensors() {
 			a.metrics = append(a.metrics, metric)
 		}
 	}
-	
+
 	// Read temperature
 	if a.readTemperatureSensor != nil {
 		value, err := a.readTemperatureSensor()
@@ -780,7 +780,7 @@ func (a *ArousalAnalyst) readSensors() {
 			a.metrics = append(a.metrics, metric)
 		}
 	}
-	
+
 	// Read pressure
 	if a.readPressureSensor != nil {
 		value, err := a.readPressureSensor()
@@ -789,7 +789,7 @@ func (a *ArousalAnalyst) readSensors() {
 			a.metrics = append(a.metrics, metric)
 		}
 	}
-	
+
 	// Add timestamp
 	timestamp := time.Now()
 	for i := range a.metrics {
@@ -801,16 +801,16 @@ func (a *ArousalAnalyst) readSensors() {
 func (a *ArousalAnalyst) createMetric(name string, value float64, unit string, source ArousalSource, min, max float64) ArousalMetric {
 	// Normalize value
 	normalized := a.normalizeValue(value, min, max)
-	
+
 	// Get weight
 	weight := a.getMetricWeight(name)
-	
+
 	// Calculate trend (simplified)
 	trend := 0.0
 	if lastMetric, ok := a.lastMetrics[name]; ok {
 		trend = normalized - lastMetric.Normalized
 	}
-	
+
 	return ArousalMetric{
 		Name:       name,
 		Value:      value,
@@ -831,7 +831,7 @@ func (a *ArousalAnalyst) normalizeValue(value, min, max float64) float64 {
 	if max <= min {
 		return 0.5
 	}
-	
+
 	// Clamp value
 	if value < min {
 		value = min
@@ -839,7 +839,7 @@ func (a *ArousalAnalyst) normalizeValue(value, min, max float64) float64 {
 	if value > max {
 		value = max
 	}
-	
+
 	// Normalize
 	return (value - min) / (max - min)
 }
@@ -879,28 +879,28 @@ func (a *ArousalAnalyst) calculateArousalLevel() (float64, float64, float64) {
 	if len(a.metrics) == 0 {
 		return 0, 0, 0
 	}
-	
+
 	// Calculate weighted sum
 	totalWeight := 0.0
 	weightedSum := 0.0
-	
+
 	for _, metric := range a.metrics {
 		weightedSum += metric.Normalized * metric.Weight
 		totalWeight += metric.Weight
 	}
-	
+
 	// Normalize
 	level := 0.0
 	if totalWeight > 0 {
 		level = weightedSum / totalWeight
 	}
-	
+
 	// Apply smoothing
 	if len(a.levelHistory) > 0 && a.config.SmoothingFactor > 0 {
 		lastLevel := a.levelHistory[len(a.levelHistory)-1]
 		level = lastLevel*(1-a.config.SmoothingFactor) + level*a.config.SmoothingFactor
 	}
-	
+
 	// Apply moving average if enabled
 	if a.config.UseMovingAverage && len(a.levelHistory) >= a.config.MovingAverageWindow {
 		sum := 0.0
@@ -910,7 +910,7 @@ func (a *ArousalAnalyst) calculateArousalLevel() (float64, float64, float64) {
 		}
 		level = sum / float64(a.config.MovingAverageWindow)
 	}
-	
+
 	// Clamp to 0-1
 	if level < 0 {
 		level = 0
@@ -918,10 +918,10 @@ func (a *ArousalAnalyst) calculateArousalLevel() (float64, float64, float64) {
 	if level > 1 {
 		level = 1
 	}
-	
+
 	// Confidence based on number of metrics
 	confidence := a.calculateConfidence()
-	
+
 	return level, level, confidence
 }
 
@@ -930,20 +930,20 @@ func (a *ArousalAnalyst) calculateConfidence() float64 {
 	if len(a.metrics) == 0 {
 		return 0
 	}
-	
+
 	// Base confidence on number of metrics
 	confidence := float64(len(a.metrics)) / 6.0 // 6 possible sensors
-	
+
 	// Reduce confidence if smoothing is high
 	if a.config.SmoothingFactor > 0.5 {
 		confidence *= (1 - a.config.SmoothingFactor) * 2
 	}
-	
+
 	// Ensure minimum confidence
 	if confidence < a.config.MinConfidence {
 		confidence = a.config.MinConfidence
 	}
-	
+
 	return confidence
 }
 
@@ -979,16 +979,16 @@ func (a *ArousalAnalyst) determineArousalState(normalized float64, level float64
 	if len(a.levelHistory) < 2 {
 		return ArousalStateStable
 	}
-	
+
 	// Get trend
 	lastLevel := a.levelHistory[len(a.levelHistory)-2]
 	trend := normalized - lastLevel
-	
+
 	// Determine state based on level and trend
 	if normalized >= a.config.OrgasmDetectionThreshold {
 		return ArousalStatePeaking
 	}
-	
+
 	if normalized >= a.config.PlateauThreshold {
 		if math.Abs(trend) < 0.01 {
 			return ArousalStatePlateauing
@@ -998,25 +998,25 @@ func (a *ArousalAnalyst) determineArousalState(normalized float64, level float64
 		}
 		return ArousalStateFalling
 	}
-	
+
 	if normalized >= a.config.EdgeDetectionThreshold {
 		if trend > 0.01 {
 			return ArousalStateRising
 		}
 		return ArousalStateFalling
 	}
-	
+
 	if normalized < a.config.RecoveryThreshold {
 		return ArousalStateRecovering
 	}
-	
+
 	if trend > 0.01 {
 		return ArousalStateRising
 	}
 	if trend < -0.01 {
 		return ArousalStateFalling
 	}
-	
+
 	return ArousalStateStable
 }
 
@@ -1057,32 +1057,32 @@ func (a *ArousalAnalyst) determineTrend() ArousalTrend {
 	if len(a.levelHistory) < 2 {
 		return TrendUnknown
 	}
-	
+
 	// Get last few levels for trend analysis
 	window := 5
 	if len(a.levelHistory) < window {
 		window = len(a.levelHistory)
 	}
-	
+
 	start := len(a.levelHistory) - window
 	levels := a.levelHistory[start:]
-	
+
 	// Calculate slope
 	sumX := 0.0
 	sumY := 0.0
 	sumXY := 0.0
 	sumX2 := 0.0
-	
+
 	for i, level := range levels {
 		sumX += float64(i)
 		sumY += level
 		sumXY += float64(i) * level
 		sumX2 += float64(i) * float64(i)
 	}
-	
+
 	n := float64(window)
 	slope := (n*sumXY - sumX*sumY) / (n*sumX2 - sumX*sumX)
-	
+
 	// Classify trend
 	if slope > 0.05 {
 		return TrendIncreasingFast
@@ -1096,7 +1096,7 @@ func (a *ArousalAnalyst) determineTrend() ArousalTrend {
 	if slope < -0.01 {
 		return TrendDecreasing
 	}
-	
+
 	return TrendStable
 }
 
@@ -1107,49 +1107,49 @@ func (a *ArousalAnalyst) determineTrend() ArousalTrend {
 // checkThresholds checks which thresholds have been crossed
 func (a *ArousalAnalyst) checkThresholds(normalized float64) []string {
 	crossed := make([]string, 0)
-	
+
 	for id, threshold := range a.thresholds {
 		if !threshold.Enabled {
 			continue
 		}
-		
+
 		// Check cooldown
 		if threshold.CooldownMs > 0 {
 			if time.Since(threshold.TriggerTime).Milliseconds() < threshold.CooldownMs {
 				continue
 			}
 		}
-		
+
 		// Check if crossed
 		prevNormalized := 0.0
 		if len(a.levelHistory) > 0 {
 			prevNormalized = a.levelHistory[len(a.levelHistory)-1]
 		}
-		
+
 		// Crossing up
 		if prevNormalized < threshold.Value && normalized >= threshold.Value {
 			threshold.Triggered = true
 			threshold.TriggerTime = time.Now()
 			crossed = append(crossed, id)
-			
+
 			// Emit threshold crossed
 			go a.emitThresholdCrossed(id, threshold, normalized, true)
 		}
-		
+
 		// Crossing down
 		if prevNormalized >= threshold.Value && normalized < threshold.Value {
 			threshold.Triggered = false
 			threshold.TriggerTime = time.Now()
 			crossed = append(crossed, id+"_down")
-			
+
 			// Emit threshold crossed
 			go a.emitThresholdCrossed(id, threshold, normalized, false)
 		}
-		
+
 		// Update threshold
 		a.thresholds[id] = threshold
 	}
-	
+
 	return crossed
 }
 
@@ -1170,16 +1170,16 @@ func (a *ArousalAnalyst) createDetection(
 	for _, metric := range a.metrics {
 		sources = append(sources, metric.Source)
 	}
-	
+
 	// Remove duplicates
 	sources = removeDuplicates(sources)
-	
+
 	// Get cycle ID
 	cycleID := ""
 	if a.currentCycle != nil {
 		cycleID = a.currentCycle.ID
 	}
-	
+
 	return ArousalDetection{
 		ID:           a.generateDetectionID(),
 		Timestamp:    time.Now(),
@@ -1202,7 +1202,7 @@ func (a *ArousalAnalyst) createDetection(
 // storeDetection stores a detection
 func (a *ArousalAnalyst) storeDetection(detection ArousalDetection) {
 	a.detectionHistory = append(a.detectionHistory, detection)
-	
+
 	// Keep history size reasonable
 	if len(a.detectionHistory) > 10000 {
 		a.detectionHistory = a.detectionHistory[len(a.detectionHistory)-10000:]
@@ -1216,14 +1216,14 @@ func (a *ArousalAnalyst) storeDetection(detection ArousalDetection) {
 // startNewCycle starts a new arousal cycle
 func (a *ArousalAnalyst) startNewCycle(detection ArousalDetection) {
 	cycle := &ArousalCycle{
-		ID:        a.generateCycleID(),
-		StartTime: time.Now(),
-		PeakLevel: 0,
-		Phases:    make([]ArousalPhaseData, 0),
-		HadOrgasm: false,
+		ID:         a.generateCycleID(),
+		StartTime:  time.Now(),
+		PeakLevel:  0,
+		Phases:     make([]ArousalPhaseData, 0),
+		HadOrgasm:  false,
 		IsComplete: false,
 	}
-	
+
 	// Add initial phase
 	phase := ArousalPhaseData{
 		Phase:      detection.Phase,
@@ -1234,10 +1234,10 @@ func (a *ArousalAnalyst) startNewCycle(detection ArousalDetection) {
 		Average:    detection.Normalized,
 	}
 	cycle.Phases = append(cycle.Phases, phase)
-	
+
 	a.currentCycle = cycle
 	a.cycleHistory = append(a.cycleHistory, *cycle)
-	
+
 	a.emitCycleStarted(*cycle)
 	a.LogInfo(fmt.Sprintf("New arousal cycle started: %s", cycle.ID))
 }
@@ -1247,48 +1247,48 @@ func (a *ArousalAnalyst) endCurrentCycle(detection ArousalDetection, hadOrgasm b
 	if a.currentCycle == nil {
 		return
 	}
-	
+
 	cycle := a.currentCycle
 	cycle.EndTime = time.Now()
 	cycle.DurationMs = cycle.EndTime.Sub(cycle.StartTime).Milliseconds()
 	cycle.HadOrgasm = hadOrgasm
-	
+
 	// Update last phase
 	if len(cycle.Phases) > 0 {
 		lastPhase := &cycle.Phases[len(cycle.Phases)-1]
 		lastPhase.EndTime = time.Now()
 		lastPhase.EndLevel = detection.Normalized
 		lastPhase.DurationMs = lastPhase.EndTime.Sub(lastPhase.StartTime).Milliseconds()
-		
+
 		// Update average
 		lastPhase.Average = (lastPhase.StartLevel + lastPhase.EndLevel) / 2
 		if lastPhase.PeakLevel < detection.Normalized {
 			lastPhase.PeakLevel = detection.Normalized
 		}
-		
+
 		// Update cycle peak
 		if cycle.PeakLevel < lastPhase.PeakLevel {
 			cycle.PeakLevel = lastPhase.PeakLevel
 		}
 	}
-	
+
 	// Calculate cycle statistics
 	cycle.IsComplete = true
-	
+
 	// Update statistics
 	a.stats.TotalCycles++
 	a.stats.TotalTimeMs += cycle.DurationMs
-	
+
 	if hadOrgasm {
 		a.stats.TotalOrgasms++
 	}
-	
+
 	// Emit cycle ended
 	a.emitCycleEnded(*cycle)
-	
-	a.LogInfo(fmt.Sprintf("Arousal cycle ended: %s (duration: %dms, peak: %.2f, orgasm: %v)", 
+
+	a.LogInfo(fmt.Sprintf("Arousal cycle ended: %s (duration: %dms, peak: %.2f, orgasm: %v)",
 		cycle.ID, cycle.DurationMs, cycle.PeakLevel, hadOrgasm))
-	
+
 	// Start new cycle after refractory period
 	go func() {
 		time.Sleep(10 * time.Second)
@@ -1301,10 +1301,10 @@ func (a *ArousalAnalyst) checkCycleTransitions(detection ArousalDetection) {
 	if a.currentCycle == nil {
 		return
 	}
-	
+
 	cycle := a.currentCycle
 	lastPhase := &cycle.Phases[len(cycle.Phases)-1]
-	
+
 	// Check if phase has changed
 	if detection.Phase != lastPhase.Phase {
 		// End current phase
@@ -1312,7 +1312,7 @@ func (a *ArousalAnalyst) checkCycleTransitions(detection ArousalDetection) {
 		lastPhase.EndLevel = detection.Normalized
 		lastPhase.DurationMs = lastPhase.EndTime.Sub(lastPhase.StartTime).Milliseconds()
 		lastPhase.Average = (lastPhase.StartLevel + lastPhase.EndLevel) / 2
-		
+
 		// Start new phase
 		newPhase := ArousalPhaseData{
 			Phase:      detection.Phase,
@@ -1322,15 +1322,15 @@ func (a *ArousalAnalyst) checkCycleTransitions(detection ArousalDetection) {
 			PeakLevel:  detection.Normalized,
 			Average:    detection.Normalized,
 		}
-		
+
 		cycle.Phases = append(cycle.Phases, newPhase)
-		
+
 		// Update cycle peak
 		if cycle.PeakLevel < detection.Normalized {
 			cycle.PeakLevel = detection.Normalized
 			cycle.PeakTime = detection.Timestamp
 		}
-		
+
 		a.emitCyclePhaseChanged(*cycle, detection.Phase)
 	}
 }
@@ -1342,10 +1342,10 @@ func (a *ArousalAnalyst) checkCycleTransitions(detection ArousalDetection) {
 // predictArousal makes predictions about future arousal
 func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) []ArousalPrediction {
 	predictions := make([]ArousalPrediction, 0)
-	
+
 	// Simple linear prediction
 	currentTime := time.Now()
-	
+
 	// Predict next 10 seconds
 	var slope float64
 	switch trend {
@@ -1360,7 +1360,7 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 	default:
 		slope = 0
 	}
-	
+
 	// Predict 5 seconds ahead
 	predictedLevel := normalized + slope*0.5
 	if predictedLevel > 1.0 {
@@ -1369,17 +1369,17 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 	if predictedLevel < 0.0 {
 		predictedLevel = 0.0
 	}
-	
+
 	prediction := ArousalPrediction{
-		Timestamp:     currentTime,
-		PredictedTime: currentTime.Add(5 * time.Second),
+		Timestamp:      currentTime,
+		PredictedTime:  currentTime.Add(5 * time.Second),
 		PredictedLevel: a.classifyArousalLevel(predictedLevel),
 		PredictedValue: predictedLevel,
-		Confidence:    0.7,
-		RiskOfOrgasm:  0,
-		RiskOfDrop:    0,
+		Confidence:     0.7,
+		RiskOfOrgasm:   0,
+		RiskOfDrop:     0,
 	}
-	
+
 	// Calculate risk of orgasm
 	if slope > 0 && normalized > 0.8 {
 		timeToPeak := (1.0 - normalized) / slope
@@ -1388,7 +1388,7 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 			prediction.RiskOfOrgasm = math.Min(timeToPeak/10.0, 1.0)
 		}
 	}
-	
+
 	// Calculate risk of drop
 	if slope < 0 && normalized > 0.3 {
 		timeToRecovery := (normalized - 0.3) / -slope
@@ -1397,9 +1397,9 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 			prediction.RiskOfDrop = math.Min(timeToRecovery/15.0, 1.0)
 		}
 	}
-	
+
 	predictions = append(predictions, prediction)
-	
+
 	// Predict 10 seconds ahead
 	predictedLevel10 := normalized + slope*1.0
 	if predictedLevel10 > 1.0 {
@@ -1408,19 +1408,19 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 	if predictedLevel10 < 0.0 {
 		predictedLevel10 = 0.0
 	}
-	
+
 	prediction10 := ArousalPrediction{
-		Timestamp:     currentTime,
-		PredictedTime: currentTime.Add(10 * time.Second),
+		Timestamp:      currentTime,
+		PredictedTime:  currentTime.Add(10 * time.Second),
 		PredictedLevel: a.classifyArousalLevel(predictedLevel10),
 		PredictedValue: predictedLevel10,
-		Confidence:    0.6,
+		Confidence:     0.6,
 	}
-	
+
 	predictions = append(predictions, prediction10)
-	
+
 	a.lastPredictions = predictions
-	
+
 	return predictions
 }
 
@@ -1432,53 +1432,53 @@ func (a *ArousalAnalyst) predictArousal(normalized float64, trend ArousalTrend) 
 func (a *ArousalAnalyst) detectPatterns() []ArousalPattern {
 	// This is a simplified pattern detection
 	// In a real implementation, this would use more sophisticated algorithms
-	
+
 	patterns := make([]ArousalPattern, 0)
-	
+
 	// Check for rising pattern
 	if a.currentTrend == TrendIncreasing || a.currentTrend == TrendIncreasingFast {
 		if a.currentArousalLevel == ArousalLevelModerate || a.currentArousalLevel == ArousalLevelHigh {
 			pattern := ArousalPattern{
-				ID:          "pattern_rising_" + a.generatePatternID(),
-				Name:        "Rising Arousal",
-				Description: "Arousal is rising steadily",
-				Type:        "rising",
-				Matches:     1,
+				ID:            "pattern_rising_" + a.generatePatternID(),
+				Name:          "Rising Arousal",
+				Description:   "Arousal is rising steadily",
+				Type:          "rising",
+				Matches:       1,
 				LastMatchTime: time.Now(),
-				Confidence:  0.8,
+				Confidence:    0.8,
 			}
 			patterns = append(patterns, pattern)
 		}
 	}
-	
+
 	// Check for plateau pattern
 	if a.currentState == ArousalStatePlateauing {
 		pattern := ArousalPattern{
-			ID:          "pattern_plateau_" + a.generatePatternID(),
-			Name:        "Plateau",
-			Description: "Arousal has reached a plateau",
-			Type:        "plateau",
-			Matches:     1,
+			ID:            "pattern_plateau_" + a.generatePatternID(),
+			Name:          "Plateau",
+			Description:   "Arousal has reached a plateau",
+			Type:          "plateau",
+			Matches:       1,
 			LastMatchTime: time.Now(),
-			Confidence:  0.9,
+			Confidence:    0.9,
 		}
 		patterns = append(patterns, pattern)
 	}
-	
+
 	// Check for edging pattern
 	if a.currentArousalLevel >= ArousalLevelVeryHigh && a.currentTrend == TrendDecreasing {
 		pattern := ArousalPattern{
-			ID:          "pattern_edging_" + a.generatePatternID(),
-			Name:        "Edging",
-			Description: "Arousal is dropping from a high level",
-			Type:        "edging",
-			Matches:     1,
+			ID:            "pattern_edging_" + a.generatePatternID(),
+			Name:          "Edging",
+			Description:   "Arousal is dropping from a high level",
+			Type:          "edging",
+			Matches:       1,
 			LastMatchTime: time.Now(),
-			Confidence:  0.85,
+			Confidence:    0.85,
 		}
 		patterns = append(patterns, pattern)
 	}
-	
+
 	return patterns
 }
 
@@ -1489,19 +1489,19 @@ func (a *ArousalAnalyst) detectPatterns() []ArousalPattern {
 // updateStatistics updates the statistics
 func (a *ArousalAnalyst) updateStatistics(detection ArousalDetection) {
 	a.stats.TotalMeasurements++
-	
+
 	// Update level distribution
 	a.stats.LevelDistribution[string(detection.ArousalLevel)]++
-	
+
 	// Update phase distribution
 	a.stats.PhaseDistribution[string(detection.Phase)]++
-	
+
 	// Update time
 	if a.stats.FirstMeasurementTime.IsZero() {
 		a.stats.FirstMeasurementTime = detection.Timestamp
 	}
 	a.stats.LastMeasurementTime = detection.Timestamp
-	
+
 	// Update peak and lowest
 	if detection.Normalized > a.stats.PeakLevel {
 		a.stats.PeakLevel = detection.Normalized
@@ -1509,24 +1509,24 @@ func (a *ArousalAnalyst) updateStatistics(detection ArousalDetection) {
 	if a.stats.LowestLevel == 0 || detection.Normalized < a.stats.LowestLevel {
 		a.stats.LowestLevel = detection.Normalized
 	}
-	
+
 	// Update average
 	if a.stats.TotalMeasurements > 0 {
 		a.stats.AverageLevel = (a.stats.AverageLevel*float64(a.stats.TotalMeasurements-1) + detection.Normalized) / float64(a.stats.TotalMeasurements)
 	}
-	
+
 	// Update cycle statistics
 	if detection.CycleID != "" {
 		for i := range a.cycleHistory {
 			if a.cycleHistory[i].ID == detection.CycleID {
 				cycle := &a.cycleHistory[i]
 				cycle.DurationMs = detection.Timestamp.Sub(cycle.StartTime).Milliseconds()
-				
+
 				if cycle.PeakLevel < detection.Normalized {
 					cycle.PeakLevel = detection.Normalized
 					cycle.PeakTime = detection.Timestamp
 				}
-				
+
 				// Calculate average
 				if len(cycle.Phases) > 0 {
 					var sum float64
@@ -1549,7 +1549,7 @@ func (a *ArousalAnalyst) updateStatistics(detection ArousalDetection) {
 func (a *ArousalAnalyst) GetCurrentLevel() float64 {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.currentLevel
 }
 
@@ -1557,7 +1557,7 @@ func (a *ArousalAnalyst) GetCurrentLevel() float64 {
 func (a *ArousalAnalyst) GetCurrentArousalLevel() ArousalLevel {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.currentArousalLevel
 }
 
@@ -1565,7 +1565,7 @@ func (a *ArousalAnalyst) GetCurrentArousalLevel() ArousalLevel {
 func (a *ArousalAnalyst) GetCurrentState() ArousalState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.currentState
 }
 
@@ -1573,7 +1573,7 @@ func (a *ArousalAnalyst) GetCurrentState() ArousalState {
 func (a *ArousalAnalyst) GetCurrentPhase() ArousalPhase {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.currentPhase
 }
 
@@ -1581,7 +1581,7 @@ func (a *ArousalAnalyst) GetCurrentPhase() ArousalPhase {
 func (a *ArousalAnalyst) GetCurrentTrend() ArousalTrend {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.currentTrend
 }
 
@@ -1589,7 +1589,7 @@ func (a *ArousalAnalyst) GetCurrentTrend() ArousalTrend {
 func (a *ArousalAnalyst) GetCurrentMetrics() []ArousalMetric {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	metrics := make([]ArousalMetric, len(a.metrics))
 	copy(metrics, a.metrics)
 	return metrics
@@ -1599,11 +1599,11 @@ func (a *ArousalAnalyst) GetCurrentMetrics() []ArousalMetric {
 func (a *ArousalAnalyst) GetLastDetection() *ArousalDetection {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	if len(a.detectionHistory) == 0 {
 		return nil
 	}
-	
+
 	detection := a.detectionHistory[len(a.detectionHistory)-1]
 	return &detection
 }
@@ -1612,17 +1612,17 @@ func (a *ArousalAnalyst) GetLastDetection() *ArousalDetection {
 func (a *ArousalAnalyst) GetDetectionHistory(limit int) []ArousalDetection {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	history := make([]ArousalDetection, 0)
 	start := 0
 	if limit > 0 && len(a.detectionHistory) > limit {
 		start = len(a.detectionHistory) - limit
 	}
-	
+
 	for i := start; i < len(a.detectionHistory); i++ {
 		history = append(history, a.detectionHistory[i])
 	}
-	
+
 	return history
 }
 
@@ -1630,11 +1630,11 @@ func (a *ArousalAnalyst) GetDetectionHistory(limit int) []ArousalDetection {
 func (a *ArousalAnalyst) GetCurrentCycle() *ArousalCycle {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	if a.currentCycle == nil {
 		return nil
 	}
-	
+
 	cycle := *a.currentCycle
 	return &cycle
 }
@@ -1643,17 +1643,17 @@ func (a *ArousalAnalyst) GetCurrentCycle() *ArousalCycle {
 func (a *ArousalAnalyst) GetCycleHistory(limit int) []ArousalCycle {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	history := make([]ArousalCycle, 0)
 	start := 0
 	if limit > 0 && len(a.cycleHistory) > limit {
 		start = len(a.cycleHistory) - limit
 	}
-	
+
 	for i := start; i < len(a.cycleHistory); i++ {
 		history = append(history, a.cycleHistory[i])
 	}
-	
+
 	return history
 }
 
@@ -1661,7 +1661,7 @@ func (a *ArousalAnalyst) GetCycleHistory(limit int) []ArousalCycle {
 func (a *ArousalAnalyst) GetStatistics() ArousalStatistics {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	return a.stats
 }
 
@@ -1669,7 +1669,7 @@ func (a *ArousalAnalyst) GetStatistics() ArousalStatistics {
 func (a *ArousalAnalyst) GetPredictions() []ArousalPrediction {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	predictions := make([]ArousalPrediction, len(a.lastPredictions))
 	copy(predictions, a.lastPredictions)
 	return predictions
@@ -1679,7 +1679,7 @@ func (a *ArousalAnalyst) GetPredictions() []ArousalPrediction {
 func (a *ArousalAnalyst) GetThresholds() map[string]ArousalThreshold {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	thresholds := make(map[string]ArousalThreshold)
 	for id, threshold := range a.thresholds {
 		thresholds[id] = threshold
@@ -1695,10 +1695,10 @@ func (a *ArousalAnalyst) emitArousalDetected(detection ArousalDetection) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("arousal_detected", a.GetID()).
 		WithPayload(detection)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1706,10 +1706,10 @@ func (a *ArousalAnalyst) emitEdgeDetected(detection ArousalDetection) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageEdgeDetected, a.GetID()).
 		WithPayload(detection)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1717,10 +1717,10 @@ func (a *ArousalAnalyst) emitOrgasmDetected(detection ArousalDetection) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage(core.MessageOrgasmDetected, a.GetID()).
 		WithPayload(detection)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1728,17 +1728,17 @@ func (a *ArousalAnalyst) emitThresholdCrossed(id string, threshold ArousalThresh
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
 		"thresholdId": id,
 		"threshold":   threshold,
 		"value":       value,
 		"crossedUp":   crossedUp,
 	}
-	
+
 	msg := core.NewAgentMessage("arousal_threshold_crossed", a.GetID()).
 		WithPayload(payload)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1746,10 +1746,10 @@ func (a *ArousalAnalyst) emitCycleStarted(cycle ArousalCycle) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("arousal_cycle_started", a.GetID()).
 		WithPayload(cycle)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1757,10 +1757,10 @@ func (a *ArousalAnalyst) emitCycleEnded(cycle ArousalCycle) {
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	msg := core.NewAgentMessage("arousal_cycle_ended", a.GetID()).
 		WithPayload(cycle)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1768,15 +1768,15 @@ func (a *ArousalAnalyst) emitCyclePhaseChanged(cycle ArousalCycle, newPhase Arou
 	if a.GetMessageBus() == nil {
 		return
 	}
-	
+
 	payload := map[string]interface{}{
 		"cycle":    cycle,
 		"newPhase": newPhase,
 	}
-	
+
 	msg := core.NewAgentMessage("arousal_cycle_phase_changed", a.GetID()).
 		WithPayload(payload)
-	
+
 	a.GetMessageBus().Broadcast(msg)
 }
 
@@ -1791,67 +1791,67 @@ func (a *ArousalAnalyst) setupMessageHandlers() {
 			Value float64 `json:"value"`
 			Unit  string  `json:"unit"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.processHeartRateData(data.Value)
 		}
 	})
-	
+
 	a.OnMessage("sensor_breathing", func(msg *core.AgentMessage) {
 		var data struct {
 			Value float64 `json:"value"`
 			Unit  string  `json:"unit"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.processBreathingData(data.Value)
 		}
 	})
-	
+
 	a.OnMessage("sensor_motion", func(msg *core.AgentMessage) {
 		var data struct {
 			Value float64 `json:"value"`
 			Unit  string  `json:"unit"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.processMotionData(data.Value)
 		}
 	})
-	
+
 	a.OnMessage("sensor_temperature", func(msg *core.AgentMessage) {
 		var data struct {
 			Value float64 `json:"value"`
 			Unit  string  `json:"unit"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.processTemperatureData(data.Value)
 		}
 	})
-	
+
 	a.OnMessage("sensor_pressure", func(msg *core.AgentMessage) {
 		var data struct {
 			Value float64 `json:"value"`
 			Unit  string  `json:"unit"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.processPressureData(data.Value)
 		}
 	})
-	
+
 	// Handle game events
 	a.OnMessage(core.MessageGameStarted, func(msg *core.AgentMessage) {
 		var data struct {
-			GameID   string `json:"gameId"`
+			GameID    string `json:"gameId"`
 			SessionID string `json:"sessionId"`
 		}
-		
+
 		if err := msg.GetPayload(&data); err == nil {
 			a.config.GameID = data.GameID
 			a.config.SessionID = data.SessionID
-			
+
 			// Reset statistics for new game
 			if a.config.TrackStatistics {
 				a.stats = ArousalStatistics{
@@ -1859,19 +1859,19 @@ func (a *ArousalAnalyst) setupMessageHandlers() {
 					PhaseDistribution: make(map[string]int),
 				}
 			}
-			
+
 			a.LogInfo(fmt.Sprintf("Game started: %s, %s", data.GameID, data.SessionID))
 		}
 	})
-	
+
 	a.OnMessage(core.MessageGameEnded, func(msg *core.AgentMessage) {
 		// Clear game context
 		a.config.GameID = ""
 		a.config.SessionID = ""
-		
+
 		a.LogInfo("Game ended")
 	})
-	
+
 	// Handle ping
 	a.OnMessage(core.MessagePing, func(msg *core.AgentMessage) {
 		pong := core.NewAgentMessage(core.MessagePong, a.GetID())
@@ -1883,7 +1883,7 @@ func (a *ArousalAnalyst) setupMessageHandlers() {
 func (a *ArousalAnalyst) processHeartRateData(value float64) {
 	// Normalize heart rate (40-220 bpm)
 	normalized := a.normalizeValue(value, 40, 220)
-	
+
 	metric := ArousalMetric{
 		Name:       "heart_rate",
 		Value:      value,
@@ -1896,11 +1896,11 @@ func (a *ArousalAnalyst) processHeartRateData(value float64) {
 		Source:     SourceHeartRate,
 		Confidence: 1.0,
 	}
-	
+
 	a.mu.Lock()
 	a.metrics = append(a.metrics, metric)
 	a.mu.Unlock()
-	
+
 	// Trigger analysis
 	a.analyze()
 }
@@ -1909,7 +1909,7 @@ func (a *ArousalAnalyst) processHeartRateData(value float64) {
 func (a *ArousalAnalyst) processBreathingData(value float64) {
 	// Normalize breathing rate (8-60 bpm)
 	normalized := a.normalizeValue(value, 8, 60)
-	
+
 	metric := ArousalMetric{
 		Name:       "breathing_rate",
 		Value:      value,
@@ -1922,11 +1922,11 @@ func (a *ArousalAnalyst) processBreathingData(value float64) {
 		Source:     SourceBreathing,
 		Confidence: 1.0,
 	}
-	
+
 	a.mu.Lock()
 	a.metrics = append(a.metrics, metric)
 	a.mu.Unlock()
-	
+
 	// Trigger analysis
 	a.analyze()
 }
@@ -1935,7 +1935,7 @@ func (a *ArousalAnalyst) processBreathingData(value float64) {
 func (a *ArousalAnalyst) processMotionData(value float64) {
 	// Normalize motion (0-100 mm)
 	normalized := a.normalizeValue(value, 0, 100)
-	
+
 	metric := ArousalMetric{
 		Name:       "motion",
 		Value:      value,
@@ -1948,11 +1948,11 @@ func (a *ArousalAnalyst) processMotionData(value float64) {
 		Source:     SourceMotion,
 		Confidence: 1.0,
 	}
-	
+
 	a.mu.Lock()
 	a.metrics = append(a.metrics, metric)
 	a.mu.Unlock()
-	
+
 	// Trigger analysis
 	a.analyze()
 }
@@ -1961,7 +1961,7 @@ func (a *ArousalAnalyst) processMotionData(value float64) {
 func (a *ArousalAnalyst) processTemperatureData(value float64) {
 	// Normalize temperature (35-42 C)
 	normalized := a.normalizeValue(value, 35, 42)
-	
+
 	metric := ArousalMetric{
 		Name:       "temperature",
 		Value:      value,
@@ -1974,11 +1974,11 @@ func (a *ArousalAnalyst) processTemperatureData(value float64) {
 		Source:     SourceTemperature,
 		Confidence: 1.0,
 	}
-	
+
 	a.mu.Lock()
 	a.metrics = append(a.metrics, metric)
 	a.mu.Unlock()
-	
+
 	// Trigger analysis
 	a.analyze()
 }
@@ -1987,7 +1987,7 @@ func (a *ArousalAnalyst) processTemperatureData(value float64) {
 func (a *ArousalAnalyst) processPressureData(value float64) {
 	// Normalize pressure (0-1000 hPa)
 	normalized := a.normalizeValue(value, 0, 1000)
-	
+
 	metric := ArousalMetric{
 		Name:       "pressure",
 		Value:      value,
@@ -2000,11 +2000,11 @@ func (a *ArousalAnalyst) processPressureData(value float64) {
 		Source:     SourcePressure,
 		Confidence: 1.0,
 	}
-	
+
 	a.mu.Lock()
 	a.metrics = append(a.metrics, metric)
 	a.mu.Unlock()
-	
+
 	// Trigger analysis
 	a.analyze()
 }
@@ -2032,14 +2032,14 @@ func (a *ArousalAnalyst) generatePatternID() string {
 func removeDuplicates(sources []ArousalSource) []ArousalSource {
 	unique := make(map[string]bool)
 	result := make([]ArousalSource, 0)
-	
+
 	for _, source := range sources {
 		if !unique[string(source)] {
 			unique[string(source)] = true
 			result = append(result, source)
 		}
 	}
-	
+
 	return result
 }
 
@@ -2102,10 +2102,10 @@ func (al ArousalLevel) IsCrossingEdge(newLevel ArousalLevel) bool {
 	// Check if crossing from below to above edge threshold
 	currentIndex := getArousalLevelIndex(al)
 	newIndex := getArousalLevelIndex(newLevel)
-	
+
 	// Edge threshold is around VeryHigh (index 4)
 	edgeIndex := 4
-	
+
 	return currentIndex < edgeIndex && newIndex >= edgeIndex
 }
 

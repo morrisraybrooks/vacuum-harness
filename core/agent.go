@@ -17,7 +17,7 @@ type Agent interface {
 	Stop() error
 	Pause() error
 	Resume() error
-	
+
 	// State
 	GetID() string
 	GetName() string
@@ -25,13 +25,13 @@ type Agent interface {
 	GetState() AgentState
 	GetPriority() AgentPriority
 	GetCapabilities() AgentCapabilities
-	
+
 	// Message handling
 	GetMessageBus() *MessageBus
 	SetMessageBus(bus *MessageBus)
 	HandleMessage(msg *AgentMessage)
 	SendMessage(msg *AgentMessage) error
-	
+
 	// Configuration
 	GetConfig() AgentConfig
 	SetConfig(config AgentConfig)
@@ -47,38 +47,38 @@ type AgentHandler func(*AgentMessage)
 // BaseAgent provides the common functionality for all agents
 type BaseAgent struct {
 	mu sync.RWMutex
-	
+
 	// Identity
 	id          string
 	name        string
 	description string
-	
+
 	// State
-	state       AgentState
-	priority    AgentPriority
-	enabled     bool
-	autoStart   bool
-	
+	state     AgentState
+	priority  AgentPriority
+	enabled   bool
+	autoStart bool
+
 	// Configuration
 	config AgentConfig
-	
+
 	// Dependencies
 	messageBus *MessageBus
-	
+
 	// Message handling
 	messageHandlers map[MessageType]AgentHandler
 	defaultHandler  AgentHandler
-	
+
 	// Context
 	context context.Context
 	cancel  context.CancelFunc
-	
+
 	// Lifecycle
-	startedAt   time.Time
-	stoppedAt   time.Time
+	startedAt       time.Time
+	stoppedAt       time.Time
 	initializeCount int
-	startCount     int
-	
+	startCount      int
+
 	// Logging
 	logger *log.Logger
 }
@@ -86,16 +86,16 @@ type BaseAgent struct {
 // NewBaseAgent creates a new base agent
 func NewBaseAgent(id, name, description string) *BaseAgent {
 	return &BaseAgent{
-		id:          id,
-		name:        name,
-		description: description,
-		state:       StateUninitialized,
-		priority:    AgentPriorityMedium,
-		enabled:     true,
-		autoStart:   false,
-		config:      DefaultAgentConfig(id, name, description),
+		id:              id,
+		name:            name,
+		description:     description,
+		state:           StateUninitialized,
+		priority:        AgentPriorityMedium,
+		enabled:         true,
+		autoStart:       false,
+		config:          DefaultAgentConfig(id, name, description),
 		messageHandlers: make(map[MessageType]AgentHandler),
-		logger:      log.Default(),
+		logger:          log.Default(),
 	}
 }
 
@@ -107,11 +107,11 @@ func NewBaseAgent(id, name, description string) *BaseAgent {
 func (a *BaseAgent) Initialize(config AgentConfig) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.state != StateUninitialized && a.state != StateStopped {
 		return fmt.Errorf("agent %s is not in a state that can be initialized (current: %s)", a.id, a.state)
 	}
-	
+
 	// Merge configuration
 	if config.AgentID != "" {
 		a.id = config.AgentID
@@ -123,21 +123,21 @@ func (a *BaseAgent) Initialize(config AgentConfig) error {
 		a.description = config.Description
 	}
 	a.config = config
-	
+
 	// Set priority
 	if config.Priority != 0 {
 		a.priority = config.Priority
 	}
-	
+
 	a.enabled = config.Enabled
 	a.autoStart = config.AutoStart
-	
+
 	// Update state
 	a.state = StateInitialized
 	a.initializeCount++
-	
+
 	a.LogInfo("Agent initialized")
-	
+
 	return nil
 }
 
@@ -145,34 +145,34 @@ func (a *BaseAgent) Initialize(config AgentConfig) error {
 func (a *BaseAgent) Start() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.state == StateRunning || a.state == StateStarting {
 		return fmt.Errorf("agent %s is already running", a.id)
 	}
-	
+
 	if a.state != StateInitialized && a.state != StatePaused {
 		return fmt.Errorf("agent %s must be initialized before starting (current: %s)", a.id, a.state)
 	}
-	
+
 	// Create context
 	a.context, a.cancel = context.WithCancel(context.Background())
-	
+
 	// Register with message bus if available
 	if a.messageBus != nil {
 		a.messageBus.RegisterAgent(a.id)
 	}
-	
+
 	// Update state
 	a.state = StateStarting
 	a.startedAt = time.Now()
-	
+
 	// Subclass-specific start logic would go here
 	// For base agent, we just transition to running
 	a.state = StateRunning
 	a.startCount++
-	
+
 	a.LogInfo("Agent started")
-	
+
 	return nil
 }
 
@@ -180,30 +180,30 @@ func (a *BaseAgent) Start() error {
 func (a *BaseAgent) Stop() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.state == StateStopped || a.state == StateStopping {
 		return fmt.Errorf("agent %s is already stopped", a.id)
 	}
-	
+
 	// Cancel context
 	if a.cancel != nil {
 		a.cancel()
 	}
-	
+
 	// Unregister from message bus
 	if a.messageBus != nil {
 		a.messageBus.UnregisterAgent(a.id)
 	}
-	
+
 	// Update state
 	a.state = StateStopping
 	a.stoppedAt = time.Now()
-	
+
 	// Subclass-specific stop logic would go here
 	a.state = StateStopped
-	
+
 	a.LogInfo("Agent stopped")
-	
+
 	return nil
 }
 
@@ -211,14 +211,14 @@ func (a *BaseAgent) Stop() error {
 func (a *BaseAgent) Pause() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.state != StateRunning {
 		return fmt.Errorf("agent %s must be running to pause (current: %s)", a.id, a.state)
 	}
-	
+
 	a.state = StatePaused
 	a.LogInfo("Agent paused")
-	
+
 	return nil
 }
 
@@ -226,14 +226,14 @@ func (a *BaseAgent) Pause() error {
 func (a *BaseAgent) Resume() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if a.state != StatePaused {
 		return fmt.Errorf("agent %s must be paused to resume (current: %s)", a.id, a.state)
 	}
-	
+
 	a.state = StateRunning
 	a.LogInfo("Agent resumed")
-	
+
 	return nil
 }
 
@@ -282,8 +282,8 @@ func (a *BaseAgent) GetCapabilities() AgentCapabilities {
 		SupportedMessageTypes: []MessageType{},
 		ProvidedServices:      []string{},
 		RequiredServices:      []string{},
-		Dependencies:         []string{},
-		IsSingleton:          true,
+		Dependencies:          []string{},
+		IsSingleton:           true,
 	}
 }
 
@@ -302,42 +302,54 @@ func (a *BaseAgent) GetMessageBus() *MessageBus {
 func (a *BaseAgent) SetMessageBus(bus *MessageBus) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	// Unregister from old bus
 	if a.messageBus != nil {
 		a.messageBus.UnregisterAgent(a.id)
 	}
-	
+
 	a.messageBus = bus
-	
-	// Register with new bus
-	if bus != nil && a.state == StateRunning {
-		bus.RegisterAgent(a.id)
+
+	// Register with the new bus, and carry over every type this agent
+	// already has a handler for - handlers are usually installed during
+	// Initialize, before the bus is attached.
+	if bus != nil {
+		bus.RegisterAgentHandler(a.id, a.HandleMessage)
+		for msgType := range a.messageHandlers {
+			bus.Subscribe(a.id, msgType)
+		}
 	}
 }
 
 // HandleMessage handles an incoming message
 func (a *BaseAgent) HandleMessage(msg *AgentMessage) {
+	// Take the handler under the lock, then release it before running the
+	// handler. Handlers reach back into their own agent - the dialogue
+	// agent's call Speak, which takes the write lock - so holding a read
+	// lock across the call would deadlock on the first message delivered.
 	a.mu.RLock()
-	defer a.mu.RUnlock()
-	
+	id := a.id
+	handler, ok := a.messageHandlers[msg.Type]
+	fallback := a.defaultHandler
+	a.mu.RUnlock()
+
 	// Check if this message is for us
-	if msg.Receiver != "" && msg.Receiver != a.id {
+	if msg.Receiver != "" && msg.Receiver != id {
 		return
 	}
-	
+
 	// Log the message
 	a.LogDebug(fmt.Sprintf("Received message: %s from %s", msg.Type, msg.Sender))
-	
+
 	// Try to find a specific handler
-	if handler, ok := a.messageHandlers[msg.Type]; ok {
+	if ok {
 		handler(msg)
 		return
 	}
-	
+
 	// Use default handler
-	if a.defaultHandler != nil {
-		a.defaultHandler(msg)
+	if fallback != nil {
+		fallback(msg)
 	}
 }
 
@@ -345,32 +357,41 @@ func (a *BaseAgent) HandleMessage(msg *AgentMessage) {
 func (a *BaseAgent) SendMessage(msg *AgentMessage) error {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	if a.messageBus == nil {
 		return fmt.Errorf("no message bus configured")
 	}
-	
+
 	// Set sender if not already set
 	if msg.Sender == "" {
 		msg.Sender = a.id
 	}
-	
+
 	return a.messageBus.Send(msg)
 }
 
 // OnMessage registers a handler for a specific message type
 func (a *BaseAgent) OnMessage(msgType MessageType, handler AgentHandler) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	
 	a.messageHandlers[msgType] = handler
+	bus := a.messageBus
+	id := a.id
+	a.mu.Unlock()
+
+	// Registering a handler is also a statement of interest: without the
+	// subscription the bus has no reason to route this type here, and the
+	// handler would never run.
+	if bus != nil {
+		bus.RegisterAgentHandler(id, a.HandleMessage)
+		bus.Subscribe(id, msgType)
+	}
 }
 
 // OnDefault sets the default message handler
 func (a *BaseAgent) OnDefault(handler AgentHandler) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	a.defaultHandler = handler
 }
 
@@ -411,7 +432,7 @@ func (a *BaseAgent) GetConfig() AgentConfig {
 func (a *BaseAgent) SetConfig(config AgentConfig) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	
+
 	if config.AgentID != "" {
 		a.id = config.AgentID
 	}
@@ -421,15 +442,15 @@ func (a *BaseAgent) SetConfig(config AgentConfig) {
 	if config.Description != "" {
 		a.description = config.Description
 	}
-	
+
 	if config.Priority != 0 {
 		a.priority = config.Priority
 	}
-	
+
 	a.enabled = config.Enabled
 	a.autoStart = config.AutoStart
 	a.config = config
-	
+
 	a.LogInfo("Configuration updated")
 }
 
@@ -455,15 +476,15 @@ func (a *BaseAgent) IsEnabled() bool {
 func (a *BaseAgent) Uptime() time.Duration {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	
+
 	if a.startedAt.IsZero() {
 		return 0
 	}
-	
+
 	if a.stoppedAt.After(a.startedAt) {
 		return a.stoppedAt.Sub(a.startedAt)
 	}
-	
+
 	return time.Since(a.startedAt)
 }
 

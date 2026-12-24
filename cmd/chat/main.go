@@ -75,11 +75,11 @@ func llmClientFromSettings(s Settings) (*llm.Client, error) {
 	if s.Model == "" {
 		s.Model = "mistral-small-latest"
 	}
-	
+
 	cfg := llm.Config{
 		BaseURL:     s.BaseURL,
 		Model:       s.Model,
-		APIKey:      s.MistralAPIKey, // Direct key takes precedence
+		APIKey:      s.MistralAPIKey,   // Direct key takes precedence
 		APIKeyEnv:   "MISTRAL_API_KEY", // Fallback to env var
 		Temperature: s.Temperature,
 		MaxTokens:   s.MaxTokens,

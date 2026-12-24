@@ -12,9 +12,13 @@ import (
 // interface here lets the harness build and test with no hardware present.
 //
 // Levels are 0..1. SafeState drives the machine to its vented/stimulation-off
-// state and is the one capability that exists on hardware today; the
-// stimulation methods are placeholders until the PWM amplitude layer is built,
-// and a real implementation may return ErrNotImplemented for them.
+// state. SetIntensity and Pulse drive pump amplitude through a hardware PWM
+// channel and are implemented; Tens, SetPattern and Speak are not, and a real
+// implementation returns ErrNotImplemented for them.
+//
+// The live implementation has never run on hardware: pump amplitude needs
+// dtoverlay=pwm and a Raspberry Pi, neither of which exists on the machine
+// this was written on.
 type Machine interface {
 	SetIntensity(level float64) error
 	Pulse(intensity float64, d time.Duration) error

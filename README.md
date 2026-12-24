@@ -2,6 +2,35 @@
 
 A **Go-based agent harness** for the vacuum controller system, designed to run on Raspberry Pi. This provides an AI-powered erotic gaming system with autonomous agents that can detect motion, analyze fluid dynamics, manage dialogue, and apply consequences.
 
+## Hardware status
+
+What actually drives pins today, and what does not:
+
+| Capability | Status |
+|---|---|
+| Full-vent safe state (`SafeState`) | Real. GPIO, exclusive line claims. |
+| Pump amplitude (`SetIntensity`, `Pulse`) | Real. Hardware PWM on pin 18 plus the L293D enable pin. |
+| TENS amplitude | **Not implemented.** Returns `ErrNotImplemented`; drives no pins. |
+| Urethral amplitude | **Not implemented.** Returns `ErrNotImplemented`; drives no pins. |
+| Pulser channel (pin 15) | **Not implemented.** `Pulse` works the pump instead. |
+
+**The live path has never run on hardware.** There is no GPIO chip and no PWM
+peripheral on the machine this was developed on, so every hardware binding is
+exercised against fakes only. Treat the first run on a real controller as
+untested code.
+
+Pump amplitude additionally requires `dtoverlay=pwm` in `/boot/config.txt` and
+is **Raspberry Pi only** — `pwmchip` numbering and BCM pin numbers do not
+carry to the ODROID target described in `ODROIDREADME.md`.
+
+Hardware is dry-run unless `HARDWARE_LIVE` is set *and* both the GPIO chip and
+the PWM channel open. If either is missing the process logs loudly and falls
+back to dry-run; it never reports itself live when it is not.
+
+There is no runtime pressure supervision during a live chat session. `cmd/estop`
+holds the pressure monitor, and because it claims every output line
+exclusively, it and a live chat session cannot run at the same time.
+
 ## Overview
 
 This is a **complete rewrite in Go** of the agent system, optimized for:

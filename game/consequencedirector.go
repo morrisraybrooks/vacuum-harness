@@ -976,7 +976,18 @@ func (d *ConsequenceDirector) GetConsequencesByType(consequenceType ConsequenceT
 func (d *ConsequenceDirector) TriggerConsequence(id string, reason string, context map[string]interface{}) (*ConsequenceResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.triggerConsequenceLocked(id, reason, context)
+}
 
+// triggerConsequenceLocked is TriggerConsequence with the lock already held.
+//
+// TriggerByCategory holds d.mu while it picks a consequence and then called
+// the public method, which locks d.mu again. sync.Mutex is not reentrant, so
+// the consequence director wedged the first time anything triggered a
+// consequence by category - and its edge_detected handler does exactly that,
+// so one edge during a session was enough. Because delivery is synchronous,
+// the wedged director then blocked whoever broadcast the edge.
+func (d *ConsequenceDirector) triggerConsequenceLocked(id string, reason string, context map[string]interface{}) (*ConsequenceResult, error) {
 	consequence, ok := d.consequences[id]
 	if !ok {
 		return nil, fmt.Errorf("consequence not found: %s", id)
@@ -1080,8 +1091,8 @@ func (d *ConsequenceDirector) TriggerByCategory(
 	index := rand.Intn(len(filtered))
 	consequenceID := filtered[index]
 
-	// Trigger the selected consequence
-	return d.TriggerConsequence(consequenceID, reason, context)
+	// Trigger the selected consequence. Locked variant: d.mu is already held.
+	return d.triggerConsequenceLocked(consequenceID, reason, context)
 }
 
 // TriggerByID triggers a consequence by ID (public method)
@@ -1098,8 +1109,12 @@ func (d *ConsequenceDirector) TriggerRandom(
 	reason string,
 	context map[string]interface{},
 ) (*ConsequenceResult, error) {
-	d.mu.RLock()
-	defer d.mu.RUnlock()
+	// The write lock, not the read lock: this ends by triggering, which
+	// mutates. It previously took RLock and then called the public
+	// TriggerConsequence, which wants the write lock - a read lock held while
+	// asking for the write lock on the same RWMutex is a deadlock.
+	d.mu.Lock()
+	defer d.mu.Unlock()
 
 	// Get all enabled consequences
 	available := make([]string, 0)
@@ -1123,9 +1138,9 @@ func (d *ConsequenceDirector) TriggerRandom(
 		return nil, fmt.Errorf("no available consequences")
 	}
 
-	// Select random
+	// Select random. Locked variant: d.mu is already held.
 	index := rand.Intn(len(available))
-	return d.TriggerConsequence(available[index], reason, context)
+	return d.triggerConsequenceLocked(available[index], reason, context)
 }
 
 // executeConsequence executes a consequence

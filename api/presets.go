@@ -24,6 +24,7 @@ type preset struct {
 var knownPresets = []struct {
 	name, label, description string
 }{
+	{"easy", "Easy / Open", "Beginner training, rules off, low ceiling, no finish"},
 	{"edge_training", "Edge Training", "Repeated approach and back off, no finish"},
 	{"denial_training", "Denial", "Arousal held up, release withheld"},
 	{"orgasm_control", "Orgasm Control", "Finish permitted, on cue"},

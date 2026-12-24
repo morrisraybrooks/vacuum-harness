@@ -40,6 +40,8 @@ type Server struct {
 
 	listener net.Listener
 	httpSrv  *http.Server
+
+	hub *streamHub
 }
 
 // NewServer creates a new API server bound to the loopback interface.
@@ -49,6 +51,7 @@ func NewServer(port int) *Server {
 		port:      port,
 		bindHost:  defaultBindHost,
 		startTime: time.Now(),
+		hub:       newStreamHub(),
 	}
 }
 
@@ -70,8 +73,15 @@ func (s *Server) SetBindHost(host string) {
 // SetMessageBus sets the message bus reference.
 func (s *Server) SetMessageBus(bus *core.MessageBus) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.messageBus = bus
+	if s.hub == nil {
+		s.hub = newStreamHub()
+	}
+	s.mu.Unlock()
+
+	// Tap the bus outside the lock: RegisterAgentHandler takes the bus lock,
+	// and holding both is how deadlocks start.
+	s.attachStream(bus)
 }
 
 // SetOrchestrator sets the orchestrator reference so the API can report agent
@@ -235,6 +245,12 @@ func (s *Server) routerLocked() *mux.Router {
 	// Session state.
 	router.HandleFunc("/api/v1/session", s.handleSession).Methods("GET")
 	router.HandleFunc("/api/v1/presets", s.handlePresets).Methods("GET")
+
+	// The live view: a page, the feed it reads, and the one button that
+	// stands in for hardware.
+	router.HandleFunc("/live", s.handleLivePage).Methods("GET")
+	router.HandleFunc("/api/v1/stream", s.handleStream).Methods("GET")
+	router.HandleFunc("/api/v1/emit/edge", s.handleEmitEdge).Methods("POST", "OPTIONS")
 
 	// Session control. None of these touches the e-stop.
 	router.HandleFunc("/api/v1/session/create", s.handleCreateSession).Methods("POST")

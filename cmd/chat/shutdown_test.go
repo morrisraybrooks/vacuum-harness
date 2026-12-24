@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -218,5 +219,35 @@ func TestMainExitsCleanlyOnSignal(t *testing.T) {
 				t.Fatalf("child did not exit after %s", sig)
 			}
 		})
+	}
+}
+
+// countingVenter records how many times each half of shutdown actually ran.
+type countingVenter struct{ safes, closes int32 }
+
+func (c *countingVenter) SafeState() error { atomic.AddInt32(&c.safes, 1); return nil }
+func (c *countingVenter) Close() error     { atomic.AddInt32(&c.closes, 1); return nil }
+
+// The hazard Review Focus 3 names is two Close() calls racing on the same
+// GPIO lines. The guarantee has to live with the machine, not with one
+// caller's control flow, so it must hold however many times — and from
+// however many goroutines — the cleanup is invoked.
+func TestVentOnceVentsExactlyOnceUnderConcurrentCalls(t *testing.T) {
+	var m countingVenter
+	cleanup := ventOnce(&m)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); cleanup() }()
+	}
+	wg.Wait()
+	cleanup() // and again, long after the others finished
+
+	if got := atomic.LoadInt32(&m.safes); got != 1 {
+		t.Errorf("SafeState ran %d times, want exactly 1", got)
+	}
+	if got := atomic.LoadInt32(&m.closes); got != 1 {
+		t.Errorf("Close ran %d times, want exactly 1 (a second Close races the GPIO lines)", got)
 	}
 }

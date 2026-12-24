@@ -124,12 +124,16 @@ func serve(ctx context.Context, srv *http.Server) error {
 //
 // This is the whole fix: a deferred call in a function that RETURNS does
 // run, where the old defer above log.Fatal(ListenAndServe(...)) never did,
-// because log.Fatal exits via os.Exit and os.Exit skips defers. sync.Once
-// keeps a signal and a listen error racing each other from venting twice
-// and closing the same GPIO lines from two goroutines.
+// because log.Fatal exits via os.Exit and os.Exit skips defers.
+//
+// `defer` is the whole of the once-per-call guarantee — serve has one
+// return per call, so cleanup runs exactly once here. It is deliberately
+// NOT wrapped in a sync.Once local to this function: a local Once has no
+// second caller to contend with, so it would read as a concurrency
+// safeguard while guaranteeing nothing. Not-venting-twice is the machine's
+// invariant, and it is enforced where the machine is, by ventOnce.
 func serveWithCleanup(ctx context.Context, srv *http.Server, cleanup func()) error {
-	var once sync.Once
-	defer once.Do(cleanup)
+	defer cleanup()
 	return serve(ctx, srv)
 }
 
@@ -181,7 +185,7 @@ func selectExecutor() (func() harness.Executor, string, func()) {
 	// One machine owns the GPIO lines; every session shares it (single-user
 	// device). Vent and release on shutdown.
 	exec := harness.NewHardwareExecutor(m)
-	cleanup := func() { ventAndRelease(m) }
+	cleanup := ventOnce(m)
 	return func() harness.Executor { return exec }, "LIVE hardware", cleanup
 }
 
@@ -199,6 +203,19 @@ type venter interface {
 // may still be running. Close is attempted even when the vent fails —
 // ActuatorMachine.Close vents again on its way out, so it is a second chance
 // at safe, not a reason to give up on one.
+// ventOnce returns a cleanup func that vents and releases m exactly once,
+// however often and from however many goroutines it is called.
+//
+// The guarantee belongs here rather than at a call site because it is about
+// the hardware, not about control flow: releasing the same GPIO lines twice,
+// or venting while a release is in flight, races the device. Holding it next
+// to the machine means a second caller added later cannot reintroduce the
+// race by forgetting to guard its own path.
+func ventOnce(m venter) func() {
+	var once sync.Once
+	return func() { once.Do(func() { ventAndRelease(m) }) }
+}
+
 func ventAndRelease(m venter) {
 	if err := m.SafeState(); err != nil {
 		log.Printf("chat: VENT FAILED on shutdown: %v -- check the machine", err)

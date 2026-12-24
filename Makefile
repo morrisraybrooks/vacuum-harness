@@ -363,3 +363,19 @@ help:
 
 # Phony targets (to prevent conflicts with directories)
 .PHONY: cmd/server/main.go
+
+# ---------------------------------------------------------------- deploy ----
+.PHONY: dist-pi
+dist-pi:  ## Cross-compile chat+estop for a 64-bit Pi into dist/
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/chat  ./cmd/chat
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/estop ./cmd/estop
+	@echo "built dist/chat and dist/estop (linux/arm64)"
+	@ls -lh dist/chat dist/estop
+
+.PHONY: dist-pi32
+dist-pi32:  ## Same, for 32-bit Raspberry Pi OS (armv7)
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/chat  ./cmd/chat
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/estop ./cmd/estop
+	@echo "built dist/chat and dist/estop (linux/arm, v7)"

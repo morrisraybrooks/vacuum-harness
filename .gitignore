@@ -22,3 +22,6 @@ package-lock.json
 
 # Local chat settings (holds the Mistral API key)
 .vacuum-harness-settings.json
+
+# Cross-compiled Pi binaries
+dist/

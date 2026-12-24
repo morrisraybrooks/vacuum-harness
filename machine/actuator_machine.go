@@ -71,7 +71,14 @@ func Open(chipPath string) (*ActuatorMachine, error) {
 		return nil, err
 	}
 
-	pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
+	// The pwmchip index is not the same on every Pi, so it is discovered (or
+	// set explicitly) rather than hardcoded.
+	pwmChip, pwmCh, err := gpio.PumpPWMFromEnv(actuator.PumpPWMChannel)
+	if err != nil {
+		_ = chip.Close()
+		return nil, err
+	}
+	pump, err := gpio.OpenSysfsPWM(pwmChip, pwmCh, gpio.DefaultPWMPeriod)
 	if err != nil {
 		_ = chip.Close()
 		return nil, err

@@ -3,6 +3,8 @@ package gpio_test
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,5 +159,64 @@ func TestSysfsPWMReopenAlreadyExportedChannel(t *testing.T) {
 	}
 	if p.Duty() != 0 {
 		t.Errorf("Duty() = %v after reopen, want 0", p.Duty())
+	}
+}
+
+func mkchip(t *testing.T, root, name, device string, npwm int) {
+	t.Helper()
+	d := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Join(d, "device"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "npwm"), []byte(strconv.Itoa(npwm)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "device", "of_node_name"), []byte(device), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFindPWMChipPicksTheOnlyChip(t *testing.T) {
+	root := t.TempDir()
+	mkchip(t, root, "pwmchip0", "pwm@7e20c000", 2)
+	n, err := gpio.FindPWMChipAt(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("FindPWMChipAt = %d, want 0", n)
+	}
+}
+
+// A Pi 5 exposes several pwmchips and the GPIO one is not index 0.
+func TestFindPWMChipRefusesToGuessBetweenChips(t *testing.T) {
+	root := t.TempDir()
+	mkchip(t, root, "pwmchip0", "pwm@1f00098000", 4)
+	mkchip(t, root, "pwmchip2", "pwm@1f0009c000", 4)
+	_, err := gpio.FindPWMChipAt(root)
+	if err == nil {
+		t.Fatal("FindPWMChipAt with several chips = nil error; it must refuse to guess")
+	}
+	if !strings.Contains(err.Error(), "PUMP_PWM_CHIP") {
+		t.Fatalf("error does not tell the user how to resolve it: %v", err)
+	}
+}
+
+func TestFindPWMChipErrorsWhenNoneExist(t *testing.T) {
+	if _, err := gpio.FindPWMChipAt(t.TempDir()); err == nil {
+		t.Fatal("FindPWMChipAt with no chips = nil error")
+	}
+}
+
+func TestFindPWMChipSkipsChipsWithNoChannels(t *testing.T) {
+	root := t.TempDir()
+	mkchip(t, root, "pwmchip0", "some-other-pwm", 0)
+	mkchip(t, root, "pwmchip1", "pwm@7e20c000", 2)
+	n, err := gpio.FindPWMChipAt(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("FindPWMChipAt = %d, want 1 (the chip with channels)", n)
 	}
 }

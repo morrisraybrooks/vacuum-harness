@@ -147,7 +147,7 @@ func build(cfg config) (*system, error) {
 	if cfg.simulate {
 		s.pump = gpio.NewFakePWM()
 	} else {
-		pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
+		pump, err := openPumpPWM()
 		if err != nil {
 			log.Printf("estop: pump PWM channel unavailable (%v); continuing with enable-low only, which is the authoritative cut", err)
 		} else {

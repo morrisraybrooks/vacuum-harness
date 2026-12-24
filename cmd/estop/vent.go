@@ -25,7 +25,7 @@ func ventNow(cfg config) error {
 	// The PWM channel first and on its own: sysfs enforces no exclusivity, so
 	// this works even when another process holds the GPIO lines, and it is
 	// the half that outlives a dead process.
-	pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
+	pump, err := openPumpPWM()
 	if err != nil {
 		log.Printf("estop: no pump PWM channel (%v); venting GPIO only", err)
 		pump = nil
@@ -73,4 +73,15 @@ func ventWith(chip gpio.Chip, pump gpio.PWMLine) error {
 	}
 	log.Printf("estop: machine vented")
 	return nil
+}
+
+// openPumpPWM resolves and opens the pump's PWM channel. The chip index
+// differs between Pi models, so it is discovered unless PUMP_PWM_CHIP says
+// otherwise.
+func openPumpPWM() (gpio.PWMLine, error) {
+	chip, channel, err := gpio.PumpPWMFromEnv(actuator.PumpPWMChannel)
+	if err != nil {
+		return nil, err
+	}
+	return gpio.OpenSysfsPWM(chip, channel, gpio.DefaultPWMPeriod)
 }

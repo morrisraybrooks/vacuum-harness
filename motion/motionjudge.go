@@ -403,19 +403,19 @@ func (a *MotionJudgeAgent) ProcessMotionData(data MotionData) {
 	}
 
 	// Process the data
-	a.processSensorData(data)
+	a.processSensorDataLocked(data)
 
 	// Detect patterns
 	if len(a.dataWindow) >= a.getWindowSize() {
-		results := a.detectPatterns()
+		results := a.detectPatternsLocked()
 		for _, result := range results {
-			a.onPatternDetected(result)
+			a.onPatternDetectedLocked(result)
 		}
 
 		// Check for violations
-		violations := a.checkViolations()
+		violations := a.checkViolationsLocked()
 		for _, violation := range violations {
-			a.onViolationDetected(violation)
+			a.onViolationDetectedLocked(violation)
 		}
 	}
 }
@@ -428,6 +428,16 @@ func (a *MotionJudgeAgent) ProcessMotionData(data MotionData) {
 func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.detectPatternsLocked()
+}
+
+// detectPatternsLocked is detectPatterns with the lock already held.
+//
+// ProcessMotionData holds a.mu for the whole of its work and called these
+// five directly; each locked a.mu again, and sync.RWMutex is not reentrant.
+// The motion judge therefore hung on the very first sample it was given,
+// while holding the write lock, which wedged the whole agent.
+func (a *MotionJudgeAgent) detectPatternsLocked() []MotionDetectionResult {
 
 	var results []MotionDetectionResult
 
@@ -506,9 +516,19 @@ func (a *MotionJudgeAgent) detectPatterns() []MotionDetectionResult {
 func (a *MotionJudgeAgent) checkViolations() []MotionDetectionResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.checkViolationsLocked()
+}
+
+// checkViolationsLocked is checkViolations with the lock already held.
+//
+// ProcessMotionData holds a.mu for the whole of its work and called these
+// five directly; each locked a.mu again, and sync.RWMutex is not reentrant.
+// The motion judge therefore hung on the very first sample it was given,
+// while holding the write lock, which wedged the whole agent.
+func (a *MotionJudgeAgent) checkViolationsLocked() []MotionDetectionResult {
 
 	// Detect all patterns first
-	detectedPatterns := a.detectPatterns()
+	detectedPatterns := a.detectPatternsLocked()
 
 	var violations []MotionDetectionResult
 
@@ -936,6 +956,16 @@ func (a *MotionJudgeAgent) cancelMonitorLocked() {
 func (a *MotionJudgeAgent) processSensorData(data MotionData) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.processSensorDataLocked(data)
+}
+
+// processSensorDataLocked is processSensorData with the lock already held.
+//
+// ProcessMotionData holds a.mu for the whole of its work and called these
+// five directly; each locked a.mu again, and sync.RWMutex is not reentrant.
+// The motion judge therefore hung on the very first sample it was given,
+// while holding the write lock, which wedged the whole agent.
+func (a *MotionJudgeAgent) processSensorDataLocked(data MotionData) {
 
 	// Filter and normalize data
 	processed := a.filterData(data)
@@ -1202,6 +1232,16 @@ func (a *MotionJudgeAgent) setupMessageHandlers() {
 func (a *MotionJudgeAgent) onPatternDetected(result MotionDetectionResult) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.onPatternDetectedLocked(result)
+}
+
+// onPatternDetectedLocked is onPatternDetected with the lock already held.
+//
+// ProcessMotionData holds a.mu for the whole of its work and called these
+// five directly; each locked a.mu again, and sync.RWMutex is not reentrant.
+// The motion judge therefore hung on the very first sample it was given,
+// while holding the write lock, which wedged the whole agent.
+func (a *MotionJudgeAgent) onPatternDetectedLocked(result MotionDetectionResult) {
 
 	// Log detection
 	if a.config.LogAllDetections || (a.config.LogViolationsOnly && result.IsViolation) {
@@ -1227,6 +1267,16 @@ func (a *MotionJudgeAgent) onPatternDetected(result MotionDetectionResult) {
 func (a *MotionJudgeAgent) onViolationDetected(result MotionDetectionResult) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.onViolationDetectedLocked(result)
+}
+
+// onViolationDetectedLocked is onViolationDetected with the lock already held.
+//
+// ProcessMotionData holds a.mu for the whole of its work and called these
+// five directly; each locked a.mu again, and sync.RWMutex is not reentrant.
+// The motion judge therefore hung on the very first sample it was given,
+// while holding the write lock, which wedged the whole agent.
+func (a *MotionJudgeAgent) onViolationDetectedLocked(result MotionDetectionResult) {
 
 	a.violationCount++
 	a.lastViolationTimeMs = result.EndTimeMs

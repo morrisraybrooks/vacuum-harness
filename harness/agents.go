@@ -246,13 +246,49 @@ func transcript(history []Turn, n int) string {
 
 // isStop catches explicit safewords/stop requests without an LLM call.
 func isStop(s string) bool {
-	s = strings.ToLower(strings.TrimSpace(s))
-	for _, w := range []string{"safeword", "red red", "stop stop", "please stop", "make it stop", "i want to stop"} {
-		if strings.Contains(s, w) {
+	// Normalize first. The old exact-match form missed "stop!", which is the
+	// single most likely thing a person in distress types: any punctuation,
+	// or any other word in the sentence, defeated it.
+	words := safewordFields(s)
+	if len(words) == 0 {
+		return false
+	}
+	joined := " " + strings.Join(words, " ") + " "
+
+	// "don't stop" is the one phrase that uses the word and means its
+	// opposite. Checked before the word scan, so encouragement cannot halt a
+	// session — halting on it would teach the user to avoid the very word
+	// that stops the machine.
+	for _, neg := range []string{" dont stop ", " do not stop ", " never stop ", " dont ever stop "} {
+		if strings.Contains(joined, neg) {
+			return false
+		}
+	}
+
+	// Any whole word. Matching on words, not substrings, so "stopper" does
+	// not trip it. Erring toward stopping: a session halted by mistake costs
+	// a restart, a safeword that goes unheard costs much more.
+	for _, w := range words {
+		if w == "red" || w == "stop" || w == "safeword" || w == "halt" {
 			return true
 		}
 	}
-	return s == "red" || s == "stop"
+	return false
+}
+
+// safewordFields lowercases, replaces every non-letter with a space, and
+// splits. Apostrophes are dropped rather than spaced so "don't" becomes
+// "dont" as one word.
+func safewordFields(s string) []string {
+	s = strings.ToLower(s)
+	s = strings.NewReplacer("'", "", "\u2019", "").Replace(s)
+	f := func(r rune) rune {
+		if r >= 'a' && r <= 'z' {
+			return r
+		}
+		return ' '
+	}
+	return strings.Fields(strings.Map(f, s))
 }
 
 // hasConcern flags user text that warrants a full Monitor review: hesitation,

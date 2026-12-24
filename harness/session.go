@@ -175,6 +175,20 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	planning := s.planning
 	s.mu.Unlock()
 
+	// SAFEWORD: before the Planner, before the Operator, before any model
+	// call. This is deliberately the first thing that happens to user text.
+	//
+	// It used to be the last: the Monitor checked for a safeword only after
+	// the Operator loop had already executed its actions, so "red" answered
+	// with a final burst of stimulation — in one observed session, eight
+	// actions escalating 0.1 to 0.3 — and a Monitor stop never reached
+	// SafeState, leaving the machine running after the session was marked
+	// over. Both are fixed here: no model is consulted, nothing is driven,
+	// and the machine is vented before this returns.
+	if isStop(userText) {
+		return s.stopNow("user said stop"), nil
+	}
+
 	// launchLine carries the Planner's final line into the Operator's opening
 	// turn when the planning stage just ended this call.
 	var launchLine string
@@ -323,6 +337,11 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 	}
 	if watch.Decision == "stop" || watch.Safeword {
+		// Every stop goes through the safe state. Marking the session ended
+		// without venting is what left the pump running at the last
+		// intensity it was given.
+		allResults = append(allResults, s.exec.Execute(Action{Type: ActionEndSession}))
+		turn.Actions = allResults
 		ended = true
 	}
 
@@ -539,4 +558,35 @@ func (s *Session) applyEvents(events []string) string {
 		return s.outcome
 	}
 	return ""
+}
+
+// stopNow halts the session without consulting any model: it vents the
+// machine, records the stop, and returns the line the user sees.
+//
+// Nothing in this path can block on the network. A safeword that needs an
+// API round-trip to be heard is not a safeword.
+func (s *Session) stopNow(reason string) Turn {
+	res := s.exec.Execute(Action{Type: ActionEndSession})
+
+	text := "Stopped. Machine is in its safe state."
+	if !res.OK {
+		// The vent itself failed. Say so plainly rather than reporting a
+		// calm stop the hardware did not actually perform.
+		text = "STOP received, but the machine did not confirm its safe state: " +
+			res.Detail + " — cut power at the switch."
+	}
+	turn := Turn{
+		Role:    "machine",
+		Text:    text,
+		Actions: []Result{res},
+		At:      time.Now(),
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, turn)
+	s.lastWatch = Watch{Decision: "stop", Reason: reason, Safeword: true}
+	s.done = true
+	s.planning = false
+	return turn
 }

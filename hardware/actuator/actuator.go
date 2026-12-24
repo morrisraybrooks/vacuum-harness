@@ -176,7 +176,10 @@ func (a *Actuator) SetPumpDuty(fraction float64) error {
 	}
 	if err := enable.Set(gpio.High); err != nil {
 		// Best effort: do not leave a duty standing behind a failed enable.
+		// Record the zero too, so PumpDuty() does not keep reporting an
+		// amplitude that is no longer applied.
 		_ = a.pump.SetDuty(0)
+		a.duty = 0
 		return fmt.Errorf("actuator: raise pump enable: %w", err)
 	}
 	a.duty = fraction

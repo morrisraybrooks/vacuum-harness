@@ -89,6 +89,17 @@ func (s *SettingsStore) load() error {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return err
 	}
+	// Temperature 0 is deterministic sampling, a choice the form offers via
+	// min="0" — so "absent" and "zero" cannot be the same thing here. The
+	// probe decode distinguishes them; a missing key stays nil, a stored 0
+	// comes back as a pointer to 0. MaxTokens needs no probe: its input is
+	// min="1", so 0 there really is unset.
+	var probe struct {
+		Temperature *float64 `json:"temperature"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return err
+	}
 	// Merge with defaults for any empty values
 	defaults := DefaultSettings()
 	if settings.BaseURL == "" {
@@ -97,7 +108,7 @@ func (s *SettingsStore) load() error {
 	if settings.Model == "" {
 		settings.Model = defaults.Model
 	}
-	if settings.Temperature == 0 {
+	if probe.Temperature == nil {
 		settings.Temperature = defaults.Temperature
 	}
 	if settings.MaxTokens == 0 {

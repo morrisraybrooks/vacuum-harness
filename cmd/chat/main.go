@@ -253,12 +253,18 @@ func handleNew(mgr *harness.Manager) http.HandlerFunc {
 			Goal string `json:"goal"`
 			Game string `json:"game"`
 		}
+		// A body that does not parse is refused outright. Folding this into
+		// the "goal or game required" check let a truncated body that had
+		// already set one field fall through to CreateGame, starting a
+		// hardware session from a partial parse.
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
 		// A game or a goal (or both) is required; a game alone is enough.
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || (body.Goal == "" && body.Game == "" && body.Game != "free") {
-			if body.Game == "" && body.Goal == "" {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal or game required"})
-				return
-			}
+		if body.Goal == "" && body.Game == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal or game required"})
+			return
 		}
 		s := mgr.CreateGame(body.Goal, body.Game)
 		// Let the machine take the opening turn from the goal/game.
@@ -304,7 +310,13 @@ func handleSend(mgr *harness.Manager) http.HandlerFunc {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		s, _ := mgr.Get(body.SessionID)
+		// Send succeeded, so the session existed a moment ago; it can still
+		// be gone by now. Report that rather than dereferencing nil.
+		s, ok := mgr.Get(body.SessionID)
+		if !ok {
+			writeJSON(w, http.StatusGone, map[string]string{"error": "session is no longer available"})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"turn":     turn,
 			"plan":     s.Plan(),

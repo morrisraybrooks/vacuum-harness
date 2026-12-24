@@ -169,3 +169,41 @@ func TestVentWithNoPumpChannelStillSucceeds(t *testing.T) {
 		t.Fatal("enable not Low after vent")
 	}
 }
+
+// A failed enable write leaves the pump off, and PumpDuty must say so.
+//
+// The error path zeroes the hardware duty but used to leave a.duty at its
+// previous value, so PumpDuty() went on reporting an amplitude that was no
+// longer applied — a figure the session's duty tracking consumes.
+func TestPumpDutyReportsZeroAfterAFailedEnable(t *testing.T) {
+	c := gpio.NewFakeChip()
+	p := gpio.NewFakePWM()
+	a, err := actuator.NewWithPump(c, p)
+	if err != nil {
+		t.Fatalf("NewWithPump: %v", err)
+	}
+	defer a.Close()
+
+	if err := a.SetPumpDuty(0.7); err != nil {
+		t.Fatalf("SetPumpDuty(0.7): %v", err)
+	}
+	if got := a.PumpDuty(); got != 0.7 {
+		t.Fatalf("PumpDuty = %v, want 0.7", got)
+	}
+
+	boom := errors.New("enable line fault")
+	c.SetWriteError(actuator.PinPumpEnable, boom)
+
+	if err := a.SetPumpDuty(0.4); err == nil {
+		t.Fatal("SetPumpDuty = nil, want the enable write error")
+	} else if !errors.Is(err, boom) {
+		t.Fatalf("error = %v, want it to wrap %v", err, boom)
+	}
+
+	if got := p.Duty(); got != 0 {
+		t.Errorf("hardware duty = %v, want 0 after a failed enable", got)
+	}
+	if got := a.PumpDuty(); got != 0 {
+		t.Errorf("PumpDuty = %v, want 0: it reports an amplitude that is not applied", got)
+	}
+}

@@ -81,10 +81,33 @@ type SystemMonitor struct {
 
 	stopWatch chan struct{}
 
-	// sendInFlight is true while a ping broadcast has not come back. On this
-	// bus a broadcast runs every handler before returning, so a deadlocked
-	// agent keeps it from ever returning; see Ping.
-	sendInFlight bool
+	// sendingTo holds the agents whose ping has not come back yet. It is per
+	// agent, not one flag for the whole round: a broadcast runs every
+	// subscriber's handler before returning, so ONE deadlocked agent used to
+	// swallow the whole ping and every healthy agent was then condemned for
+	// missing a ping it was never sent. Pings go out one per agent now.
+	sendingTo map[string]bool
+
+	// stopOnUnresponsive turns the acting half on. Reporting alone is not
+	// enough on a machine that holds vacuum.
+	stopOnUnresponsive bool
+	// declared records which agents we have already raised a stop for, so one
+	// outage raises one stop rather than one every ping interval.
+	declared map[string]bool
+}
+
+// reasonSoftwareCrash is the EmergencyStopReason the safety guardian parses
+// for "a piece of software stopped working". It is spelled here rather than
+// imported because monitoring must not depend on the safety package: the
+// guardian already imports core, and a cycle would follow.
+const reasonSoftwareCrash = "software_crash"
+
+// SetStopOnUnresponsive controls whether an agent that stops answering raises
+// an emergency stop. On by default.
+func (m *SystemMonitor) SetStopOnUnresponsive(on bool) {
+	m.state.Lock()
+	m.stopOnUnresponsive = on
+	m.state.Unlock()
 }
 
 // NewSystemMonitor creates the monitor.
@@ -97,8 +120,13 @@ func NewSystemMonitor() *SystemMonitor {
 		),
 		watching:   make(map[string]*AgentHealth),
 		pendingAt:  make(map[string]time.Time),
+		declared:   make(map[string]bool),
+		sendingTo:  make(map[string]bool),
 		vitalsRoot: "/",
 		interval:   DefaultPingInterval,
+		// On by default. A watchdog that only writes things down does not
+		// protect anything.
+		stopOnUnresponsive: true,
 	}
 }
 
@@ -206,6 +234,9 @@ func (m *SystemMonitor) Unwatch(agentID string) {
 func (m *SystemMonitor) Ping() error {
 	now := time.Now()
 
+	var newlyDead []string
+	var targets []string
+
 	m.state.Lock()
 	for id, h := range m.watching {
 		// Still owing a reply from last time: that is a miss.
@@ -213,74 +244,105 @@ func (m *SystemMonitor) Ping() error {
 			h.MissedPings++
 			if h.MissedPings >= MissedPingsBeforeUnresponsive {
 				h.Responsive = false
+				// Raise the stop once per outage, not once per ping. The
+				// guardian latches on the first one, and repeating it every
+				// interval would bury everything else on the bus.
+				if m.stopOnUnresponsive && !m.declared[id] {
+					m.declared[id] = true
+					newlyDead = append(newlyDead, id)
+				}
 			}
 		}
 		m.pendingAt[id] = now
+
+		// One ping per agent, and not a second while the last is still stuck
+		// in that agent's handler. Go cannot kill a blocked goroutine, so a
+		// permanent wedge leaks exactly one, not one every interval.
+		if !m.sendingTo[id] {
+			m.sendingTo[id] = true
+			targets = append(targets, id)
+		}
 	}
 	m.state.Unlock()
 
-	// Broadcast outside our own lock. BaseAgent.SendMessage takes the read
-	// lock and holds it through delivery, and the replies arrive inside that
-	// call.
-	if m.GetMessageBus() == nil {
+	bus := m.GetMessageBus()
+	if bus == nil {
 		return fmt.Errorf("monitoring: no message bus configured")
 	}
 
-	// Send the ping WITHOUT waiting for it.
+	// Raise any stop FIRST, before any ping goes out.
 	//
-	// Delivery on this bus is synchronous: Send runs every subscriber's
-	// handler before it returns. An agent deadlocked inside its handler
-	// therefore blocks whoever sent to it - and if that is the monitor, the
-	// monitor hangs on the very agent it is supposed to be reporting. The
-	// watchdog went down with its subject, which made it blind to the one
-	// failure it exists to catch.
-	//
-	// A watchdog must never be stoppable by the thing it watches. The round
-	// is already recorded above, so the send's result tells us nothing the
-	// next round will not: an agent that does not answer is a miss whether
-	// the send returned or not.
-	if !m.beginSend() {
-		// The previous ping is still stuck inside a wedged handler. Starting
-		// another would leak a second blocked goroutine for the same agent
-		// and tell us nothing new, so the miss recorded above stands alone.
-		// Go cannot kill a blocked goroutine, so one per wedge is the floor.
-		return nil
+	// This order is load-bearing. A wedged agent is precisely the case where
+	// its previous ping is still outstanding, and while the raise sat after
+	// the in-flight check it was skipped in the one situation it exists for.
+	// The guardian is what actually vents; the monitor's job is to say so in
+	// the one message the guardian acts on.
+	for _, id := range newlyDead {
+		m.raiseStop(bus, id)
 	}
 
-	// Take the bus now and send on it directly, rather than through
-	// BaseAgent.SendMessage.
+	// Ping each agent separately, on its own goroutine, and do not wait.
 	//
-	// SendMessage holds this agent's read lock for the whole of delivery.
-	// Doing that on a background goroutine means Stop can never get the
-	// write lock while a ping is in flight, and if the ping is in flight
-	// forever - a wedged agent - the monitor can never be stopped at all.
-	// Worse, the pong comes back through this same agent and wants the read
-	// lock again, which a waiting writer blocks: Stop and the reply deadlock
-	// against each other. Sending on the bus holds no lock of ours.
-	bus := m.GetMessageBus()
-	go func() {
-		defer m.endSend()
-		_ = bus.Broadcast(core.NewAgentMessage(core.MessagePing, m.GetID()))
-	}()
+	// Two faults sit behind those choices. Waiting at all means the watchdog
+	// goes down with its subject: delivery here is synchronous, so an agent
+	// deadlocked in its handler blocks whoever sent to it, and the monitor
+	// then hangs on the very agent it exists to report. Sending ONE broadcast
+	// is worse still - a broadcast runs every subscriber's handler before
+	// returning, so a single wedged agent swallowed the whole round and every
+	// healthy agent was then condemned for missing a ping it was never sent.
+	//
+	// The round is already recorded above, so a send's result tells us
+	// nothing the next round will not: an agent that does not answer is a
+	// miss whether its send returned or not.
+	//
+	// These go on the bus directly rather than through BaseAgent.SendMessage,
+	// which holds this agent's read lock for the whole of delivery. On a
+	// background goroutine that lock would keep Stop from ever acquiring the
+	// write lock, and the pong coming back wants the read lock again - which
+	// a waiting writer blocks. Stop and the reply would deadlock on each
+	// other. Sending on the bus holds no lock of ours.
+	for _, id := range targets {
+		id := id
+		go func() {
+			defer m.endSendTo(id)
+			_ = bus.Send(core.NewAgentMessage(core.MessagePing, m.GetID()).WithReceiver(id))
+		}()
+	}
 	return nil
+}
+
+// raiseStop tells the safety guardian that an agent has stopped answering.
+//
+// The monitor does not vent the machine itself. One thing owns the valve and
+// the latch, and it is the safety guardian; a second path to the hardware is
+// a second thing to get wrong. This is a broadcast rather than a directed
+// send so that anything else which needs to know - a log, the live page -
+// hears it too.
+func (m *SystemMonitor) raiseStop(bus *core.MessageBus, agentID string) {
+	if bus == nil {
+		return
+	}
+	m.LogError(fmt.Sprintf("%s stopped answering: raising an emergency stop", agentID))
+	msg := core.NewAgentMessage(core.MessageEmergencyStop, m.GetID()).
+		WithPayload(map[string]interface{}{
+			"reason": reasonSoftwareCrash,
+			"description": fmt.Sprintf(
+				"%s missed %d consecutive pings and is not answering",
+				agentID, MissedPingsBeforeUnresponsive),
+			"agent":     agentID,
+			"timestamp": time.Now().Format(time.RFC3339),
+		})
+	// Broadcast on the bus directly, holding no lock of ours, for the same
+	// reason Ping does: a wedged subscriber must not be able to stop us.
+	go func() { _ = bus.Broadcast(msg) }()
 }
 
 // beginSend claims the right to start a ping broadcast, and reports whether
 // the caller got it. It is false while an earlier broadcast is still blocked
 // inside a wedged agent's handler.
-func (m *SystemMonitor) beginSend() bool {
+func (m *SystemMonitor) endSendTo(agentID string) {
 	m.state.Lock()
-	defer m.state.Unlock()
-	if m.sendInFlight {
-		return false
-	}
-	m.sendInFlight = true
-	return true
-}
-
-func (m *SystemMonitor) endSend() {
-	m.state.Lock()
-	m.sendInFlight = false
+	delete(m.sendingTo, agentID)
 	m.state.Unlock()
 }
 
@@ -311,6 +373,8 @@ func (m *SystemMonitor) recordReply(agentID string, at time.Time) {
 	h.LastReplyAt = at
 	h.MissedPings = 0
 	h.Responsive = true
+	// It answered: a later outage is a new outage and raises its own stop.
+	delete(m.declared, agentID)
 }
 
 // GetHealth reports everything the monitor knows.

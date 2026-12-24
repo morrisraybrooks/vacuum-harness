@@ -166,12 +166,7 @@ func TestMainExitsCleanlyOnSignal(t *testing.T) {
 			}
 
 			cmd := exec.Command(os.Args[0], "-test.run=TestMainExitsCleanlyOnSignal")
-			cmd.Env = append(os.Environ(),
-				"CHAT_SIGNAL_CHILD=1",
-				"CHAT_ADDR=127.0.0.1:0",
-				"CHAT_SETTINGS="+settings,
-				"MISTRAL_API_KEY=test-key-not-real",
-			)
+			cmd.Env = childEnv(settings)
 			stderr, err := cmd.StderrPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -199,6 +194,11 @@ func TestMainExitsCleanlyOnSignal(t *testing.T) {
 			case got := <-listening:
 				if strings.HasPrefix(got, "EOF:") {
 					t.Fatalf("child never listened: %s", got)
+				}
+				// If this ever says LIVE, the env guard has rotted and the test
+				// is about to vent real hardware out from under whoever holds it.
+				if !strings.Contains(got, "DRY-RUN") {
+					t.Fatalf("child is not in dry-run; refusing to signal real hardware. log:\n%s", got)
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatal("child never reported listening")
@@ -249,5 +249,106 @@ func TestVentOnceVentsExactlyOnceUnderConcurrentCalls(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&m.closes); got != 1 {
 		t.Errorf("Close ran %d times, want exactly 1 (a second Close races the GPIO lines)", got)
+	}
+}
+
+// The child must never run live. On the Pi with HARDWARE_LIVE=1 exported --
+// which is exactly how someone runs when they care about this fix -- an
+// unscrubbed child reaches machine.Open, vents real hardware on open, and
+// contends for the GPIO lines with whatever already holds them. Two
+// processes cannot co-own the actuator. This is invisible on a dev laptop
+// (no /dev/gpiochip0, falls back to dry-run) and bites once, on the device.
+func TestChildEnvNeverInheritsLiveHardware(t *testing.T) {
+	t.Setenv("HARDWARE_LIVE", "1")
+	t.Setenv("GPIO_CHIP", "/dev/gpiochip0")
+
+	env := childEnv("/tmp/settings.json")
+
+	// exec.Cmd uses the LAST value for a duplicated key, so scan backwards.
+	last := func(key string) string {
+		for i := len(env) - 1; i >= 0; i-- {
+			if strings.HasPrefix(env[i], key+"=") {
+				return strings.TrimPrefix(env[i], key+"=")
+			}
+		}
+		return "<unset>"
+	}
+	if got := last("HARDWARE_LIVE"); got != "0" {
+		t.Errorf("child HARDWARE_LIVE = %q, want \"0\" -- the child would drive real hardware", got)
+	}
+	if got := last("GPIO_CHIP"); got == "/dev/gpiochip0" {
+		t.Errorf("child GPIO_CHIP = %q, want a path that cannot open", got)
+	}
+}
+
+// childEnv builds the environment for the re-exec'd child. HARDWARE_LIVE
+// and GPIO_CHIP are forced off LAST, so they win over anything the parent
+// shell exported: exec.Cmd uses the last value for a duplicated key.
+func childEnv(settingsPath string) []string {
+	return append(os.Environ(),
+		"CHAT_SIGNAL_CHILD=1",
+		"CHAT_ADDR=127.0.0.1:0",
+		"CHAT_SETTINGS="+settingsPath,
+		"MISTRAL_API_KEY=test-key-not-real",
+		// Never live. See TestChildEnvNeverInheritsLiveHardware.
+		"HARDWARE_LIVE=0",
+		"GPIO_CHIP=/nonexistent/gpiochip-test",
+	)
+}
+
+// A drain that times out is the one condition where an operator wants to
+// know the stop was dirty. It must say so in words, not as a bare error
+// string an operator has to decode.
+func TestDrainTimeoutIsReportedAsADirtyStop(t *testing.T) {
+	// Find a port, then let it go, so serve can bind it itself.
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := probe.Addr().String()
+	probe.Close()
+
+	old := shutdownGrace
+	shutdownGrace = 50 * time.Millisecond
+	defer func() { shutdownGrace = old }()
+
+	started := make(chan struct{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		time.Sleep(2 * time.Second) // still in flight when the grace expires
+	})
+
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, &http.Server{Addr: addr, Handler: mux}) }()
+
+	go func() {
+		c := &http.Client{Timeout: 5 * time.Second}
+		resp, err := c.Get("http://" + addr + "/slow")
+		if err == nil {
+			resp.Body.Close()
+		}
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("slow handler never ran")
+	}
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return")
+	}
+
+	if out := buf.String(); !strings.Contains(out, "drain did not finish") {
+		t.Errorf("dirty stop not reported in plain words; got %q", out)
 	}
 }

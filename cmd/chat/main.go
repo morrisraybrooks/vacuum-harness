@@ -86,8 +86,9 @@ func run(ctx context.Context) error {
 }
 
 // shutdownGrace bounds the graceful drain: in-flight turns get this long to
-// finish before the server is closed out from under them.
-const shutdownGrace = 5 * time.Second
+// finish before the server is closed out from under them. A var, not a
+// const, so a test can shorten it.
+var shutdownGrace = 5 * time.Second
 
 // serve runs srv until ctx is done or listening fails.
 //
@@ -111,9 +112,12 @@ func serve(ctx context.Context, srv *http.Server) error {
 		sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		defer cancel()
 		if err := srv.Shutdown(sctx); err != nil {
-			// Report it, but do not call a requested shutdown a failure:
-			// the caller's cleanup still has to vent either way.
-			log.Printf("chat: graceful shutdown: %v", err)
+			// Say plainly that the stop was dirty. Still not an error to the
+			// caller -- the vent has to happen either way, and refusing to
+			// return would delay it -- but an operator reading the log must
+			// not have to decode "context deadline exceeded" to learn that
+			// requests were cut off.
+			log.Printf("chat: drain did not finish within %s (%v); in-flight requests were cut off", shutdownGrace, err)
 		}
 		return nil
 	}

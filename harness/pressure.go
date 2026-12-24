@@ -19,7 +19,9 @@ package harness
 
 import (
 	"fmt"
+	"time"
 
+	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/safety/limits"
 )
 
@@ -114,4 +116,66 @@ func (t Thresholds) Validate() error {
 		return fmt.Errorf("pressure: hysteresis %.1f mmHg must be below warn %.1f mmHg", t.HysteresisMmHg, t.WarnMmHg)
 	}
 	return nil
+}
+
+// Sample is one pass over the watched channels.
+//
+// MmHg is the worst (highest) reading that could be trusted, and Channel the
+// channel it came from. Fault is non-nil only when no channel could be
+// trusted at all: one dead sensor among three is not a reason to stop, and
+// three are.
+type Sample struct {
+	MmHg    float64
+	Channel int
+	Fault   error
+	At      time.Time
+}
+
+// PressureChannels is the set of channels behind the pressure divider.
+func PressureChannels() []int {
+	out := make([]int, 0, 3)
+	for ch := 0; ch < adc.ChannelCount; ch++ {
+		if adc.IsPressureChannel(ch) {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+// TakeSample reads every channel and returns the worst trustworthy reading.
+//
+// A channel is faulted when the read errors or when ReadPressure returns a
+// negative value, which is how the converter reports a sensor pinned at the
+// rail. A railed channel must never be taken as a low pressure: read that way
+// the machine speeds up exactly when the sensor has failed.
+//
+// Named TakeSample rather than Sample because a package cannot hold a type
+// and a function of the same name.
+func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
+	s := Sample{At: now, Channel: -1, MmHg: -1}
+
+	var lastErr error
+	faulted := 0
+	for _, ch := range channels {
+		v, err := r.ReadPressure(ch)
+		if err != nil {
+			faulted++
+			lastErr = err
+			continue
+		}
+		if v < 0 {
+			faulted++
+			lastErr = fmt.Errorf("channel %d pinned at the rail", ch)
+			continue
+		}
+		if s.Channel < 0 || v > s.MmHg {
+			s.MmHg, s.Channel = v, ch
+		}
+	}
+
+	if s.Channel < 0 {
+		s.MmHg = 0
+		s.Fault = fmt.Errorf("pressure: all %d channels unreadable: %w", faulted, lastErr)
+	}
+	return s
 }

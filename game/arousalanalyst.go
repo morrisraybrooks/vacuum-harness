@@ -340,7 +340,13 @@ type ArousalAnalyst struct {
 	config ArousalConfig
 
 	// State
-	isActive            bool
+	isActive bool
+
+	// stopAnalysis closes when the agent stops, so the analysis goroutine
+	// exits. Without it the loop ran forever: Stop set isActive false and the
+	// goroutine kept ticking and reading it, which is both a leak and a data
+	// race.
+	stopAnalysis        chan struct{}
 	currentLevel        float64
 	currentArousalLevel ArousalLevel
 	currentState        ArousalState
@@ -465,7 +471,8 @@ func (a *ArousalAnalyst) Initialize(config core.AgentConfig) error {
 	a.setupMessageHandlers()
 
 	// Start analysis loop
-	go a.startAnalysisLoop()
+	a.stopAnalysis = make(chan struct{})
+	go a.startAnalysisLoop(a.stopAnalysis)
 
 	a.LogInfo("ArousalAnalyst initialized")
 	return nil
@@ -481,6 +488,14 @@ func (a *ArousalAnalyst) Start() error {
 	defer a.mu.Unlock()
 
 	a.isActive = true
+
+	// Restart the loop if a previous Stop shut it down, so Start after Stop
+	// leaves a working analyst rather than a blind one.
+	if a.stopAnalysis == nil {
+		a.stopAnalysis = make(chan struct{})
+		go a.startAnalysisLoop(a.stopAnalysis)
+	}
+
 	a.LogInfo("ArousalAnalyst started - arousal analysis active")
 	return nil
 }
@@ -491,6 +506,12 @@ func (a *ArousalAnalyst) Stop() error {
 	defer a.mu.Unlock()
 
 	a.isActive = false
+
+	// Stop the analysis goroutine, once.
+	if a.stopAnalysis != nil {
+		close(a.stopAnalysis)
+		a.stopAnalysis = nil
+	}
 
 	// End current cycle if active
 	if a.currentCycle != nil {
@@ -629,12 +650,21 @@ func (a *ArousalAnalyst) initializeThresholds() {
 // Analysis Loop
 // =============================================================================
 
-func (a *ArousalAnalyst) startAnalysisLoop() {
-	ticker := time.NewTicker(time.Duration(a.config.AnalysisIntervalMs) * time.Millisecond)
+func (a *ArousalAnalyst) startAnalysisLoop(stop <-chan struct{}) {
+	a.mu.RLock()
+	interval := a.config.AnalysisIntervalMs
+	a.mu.RUnlock()
+	if interval <= 0 {
+		interval = 100
+	}
+
+	ticker := time.NewTicker(time.Duration(interval) * time.Millisecond)
 	defer ticker.Stop()
 
 	for {
 		select {
+		case <-stop:
+			return
 		case <-ticker.C:
 			a.analyze()
 		}
@@ -642,7 +672,12 @@ func (a *ArousalAnalyst) startAnalysisLoop() {
 }
 
 func (a *ArousalAnalyst) analyze() {
-	if !a.isActive {
+	// Read under the lock: Stop writes this field, and a bare read here
+	// raced the analysis goroutine.
+	a.mu.RLock()
+	active := a.isActive
+	a.mu.RUnlock()
+	if !active {
 		return
 	}
 

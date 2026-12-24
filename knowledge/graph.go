@@ -41,17 +41,17 @@ const (
 type EdgeType string
 
 const (
-	EdgeTypeHas        EdgeType = "has"
-	EdgeTypePlays      EdgeType = "plays"
-	EdgeTypeTriggers   EdgeType = "triggers"
-	EdgeTypeCauses     EdgeType = "causes"
-	EdgeTypeUnlocks    EdgeType = "unlocks"
-	EdgeTypeDetects    EdgeType = "detects"
-	EdgeTypeResultsIn  EdgeType = "results_in"
-	EdgeTypePartOf     EdgeType = "part_of"
-	EdgeTypeFollows    EdgeType = "follows"
-	EdgeTypeRelatedTo  EdgeType = "related_to"
-	EdgeTypeUnknown    EdgeType = "unknown"
+	EdgeTypeHas       EdgeType = "has"
+	EdgeTypePlays     EdgeType = "plays"
+	EdgeTypeTriggers  EdgeType = "triggers"
+	EdgeTypeCauses    EdgeType = "causes"
+	EdgeTypeUnlocks   EdgeType = "unlocks"
+	EdgeTypeDetects   EdgeType = "detects"
+	EdgeTypeResultsIn EdgeType = "results_in"
+	EdgeTypePartOf    EdgeType = "part_of"
+	EdgeTypeFollows   EdgeType = "follows"
+	EdgeTypeRelatedTo EdgeType = "related_to"
+	EdgeTypeUnknown   EdgeType = "unknown"
 )
 
 // =============================================================================
@@ -199,17 +199,17 @@ func (e *Edge) SetData(key string, value interface{}) {
 // KnowledgeGraph provides persistent graph-based storage
 type KnowledgeGraph struct {
 	mu sync.RWMutex
-	
+
 	// Database
 	db *sql.DB
-	
+
 	// In-memory cache
 	nodes map[string]*Node
 	edges map[string][]*Edge // sourceID -> edges
-	
+
 	// Configuration
 	config KnowledgeGraphConfig
-	
+
 	// Statistics
 	nodeCount int
 	edgeCount int
@@ -238,38 +238,38 @@ func NewKnowledgeGraph(config KnowledgeGraphConfig) (*KnowledgeGraph, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
-	
+
 	// Open database
 	db, err := sql.Open("sqlite3", config.DatabasePath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
-	
+
 	// Enable WAL mode for better performance
 	_, err = db.Exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
 	if err != nil {
 		log.Printf("Warning: could not enable WAL mode: %v", err)
 	}
-	
+
 	// Create tables
 	if err := createTables(db); err != nil {
 		return nil, fmt.Errorf("failed to create tables: %w", err)
 	}
-	
+
 	kg := &KnowledgeGraph{
 		db:     db,
 		config: config,
 		nodes:  make(map[string]*Node),
 		edges:  make(map[string][]*Edge),
 	}
-	
+
 	// Load existing data into cache
 	if config.CacheEnabled {
 		if err := kg.loadCache(); err != nil {
 			log.Printf("Warning: could not load cache: %v", err)
 		}
 	}
-	
+
 	return kg, nil
 }
 
@@ -292,7 +292,7 @@ func createTables(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	
+
 	// Create edges table
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS edges (
@@ -308,7 +308,7 @@ func createTables(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	
+
 	// Create events table
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS events (
@@ -322,7 +322,7 @@ func createTables(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	
+
 	// Create indexes
 	_, err = db.Exec(`
 		CREATE INDEX IF NOT EXISTS idx_nodes_type ON nodes(type);
@@ -344,13 +344,13 @@ func (kg *KnowledgeGraph) loadCache() error {
 		return err
 	}
 	defer rows.Close()
-	
+
 	for rows.Next() {
 		var id, nodeType, name, dataStr, createdAtStr, updatedAtStr, sessionID, gameID, userID string
 		if err := rows.Scan(&id, &nodeType, &name, &dataStr, &createdAtStr, &updatedAtStr, &sessionID, &gameID, &userID); err != nil {
 			continue
 		}
-		
+
 		node := &Node{
 			ID:        id,
 			Type:      NodeType(nodeType),
@@ -359,7 +359,7 @@ func (kg *KnowledgeGraph) loadCache() error {
 			GameID:    gameID,
 			UserID:    userID,
 		}
-		
+
 		// Parse data
 		if dataStr != "" {
 			if err := json.Unmarshal([]byte(dataStr), &node.Data); err != nil {
@@ -368,7 +368,7 @@ func (kg *KnowledgeGraph) loadCache() error {
 		} else {
 			node.Data = make(map[string]interface{})
 		}
-		
+
 		// Parse timestamps
 		if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
 			node.CreatedAt = t
@@ -376,18 +376,18 @@ func (kg *KnowledgeGraph) loadCache() error {
 		if t, err := time.Parse(time.RFC3339, updatedAtStr); err == nil {
 			node.UpdatedAt = t
 		}
-		
+
 		kg.nodes[id] = node
 		kg.nodeCount++
 	}
-	
+
 	// Load edges
 	rows, err = kg.db.Query("SELECT id, source_id, target_id, type, data, weight, created_at FROM edges")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	
+
 	for rows.Next() {
 		var id, sourceID, targetID, edgeType, dataStr string
 		var weight float64
@@ -395,7 +395,7 @@ func (kg *KnowledgeGraph) loadCache() error {
 		if err := rows.Scan(&id, &sourceID, &targetID, &edgeType, &dataStr, &weight, &createdAtStr); err != nil {
 			continue
 		}
-		
+
 		edge := &Edge{
 			ID:       id,
 			SourceID: sourceID,
@@ -403,7 +403,7 @@ func (kg *KnowledgeGraph) loadCache() error {
 			Type:     EdgeType(edgeType),
 			Weight:   weight,
 		}
-		
+
 		// Parse data
 		if dataStr != "" {
 			if err := json.Unmarshal([]byte(dataStr), &edge.Data); err != nil {
@@ -412,16 +412,16 @@ func (kg *KnowledgeGraph) loadCache() error {
 		} else {
 			edge.Data = make(map[string]interface{})
 		}
-		
+
 		// Parse timestamp
 		if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
 			edge.CreatedAt = t
 		}
-		
+
 		kg.edges[sourceID] = append(kg.edges[sourceID], edge)
 		kg.edgeCount++
 	}
-	
+
 	return nil
 }
 
@@ -438,22 +438,22 @@ func (kg *KnowledgeGraph) Close() error {
 func (kg *KnowledgeGraph) AddNode(node *Node) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	// Check if node exists
 	if _, exists := kg.nodes[node.ID]; exists {
 		// Update existing node
 		return kg.updateNode(node)
 	}
-	
+
 	// Insert into database
 	tx, err := kg.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	dataJSON, _ := json.Marshal(node.Data)
-	
+
 	_, err = tx.Exec(`
 		INSERT INTO nodes (id, type, name, data, created_at, updated_at, session_id, game_id, user_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -461,15 +461,15 @@ func (kg *KnowledgeGraph) AddNode(node *Node) error {
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
+
 	// Add to cache
 	kg.nodes[node.ID] = node
 	kg.nodeCount++
-	
+
 	return nil
 }
 
@@ -477,7 +477,7 @@ func (kg *KnowledgeGraph) AddNode(node *Node) error {
 func (kg *KnowledgeGraph) GetNode(id string) (*Node, bool) {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	node, exists := kg.nodes[id]
 	return node, exists
 }
@@ -486,7 +486,7 @@ func (kg *KnowledgeGraph) GetNode(id string) (*Node, bool) {
 func (kg *KnowledgeGraph) GetNodesByType(nodeType NodeType) []*Node {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	var result []*Node
 	for _, node := range kg.nodes {
 		if node.Type == nodeType {
@@ -500,7 +500,7 @@ func (kg *KnowledgeGraph) GetNodesByType(nodeType NodeType) []*Node {
 func (kg *KnowledgeGraph) GetNodesBySession(sessionID string) []*Node {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	var result []*Node
 	for _, node := range kg.nodes {
 		if node.SessionID == sessionID {
@@ -514,7 +514,7 @@ func (kg *KnowledgeGraph) GetNodesBySession(sessionID string) []*Node {
 func (kg *KnowledgeGraph) UpdateNode(node *Node) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	return kg.updateNode(node)
 }
 
@@ -524,9 +524,9 @@ func (kg *KnowledgeGraph) updateNode(node *Node) error {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	dataJSON, _ := json.Marshal(node.Data)
-	
+
 	_, err = tx.Exec(`
 		UPDATE nodes SET name = ?, data = ?, updated_at = ?, session_id = ?, game_id = ?, user_id = ?
 		WHERE id = ?
@@ -534,14 +534,14 @@ func (kg *KnowledgeGraph) updateNode(node *Node) error {
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
+
 	// Update cache
 	kg.nodes[node.ID] = node
-	
+
 	return nil
 }
 
@@ -549,34 +549,38 @@ func (kg *KnowledgeGraph) updateNode(node *Node) error {
 func (kg *KnowledgeGraph) DeleteNode(id string) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	tx, err := kg.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	// Delete edges first
 	_, err = tx.Exec("DELETE FROM edges WHERE source_id = ? OR target_id = ?", id, id)
 	if err != nil {
 		return err
 	}
-	
+
 	// Delete node
 	_, err = tx.Exec("DELETE FROM nodes WHERE id = ?", id)
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
-	// Remove from cache
+
+	// Remove from cache. The node's OWN outgoing edges have to come off the
+	// count too: they were deleted from the table and dropped from the cache
+	// here, but only the incoming ones below were ever subtracted, so
+	// GetStats kept reporting edges that no longer exist.
 	delete(kg.nodes, id)
+	kg.edgeCount -= len(kg.edges[id])
 	delete(kg.edges, id)
 	kg.nodeCount--
-	
+
 	// Remove edges pointing to this node
 	for sourceID, edges := range kg.edges {
 		newEdges := make([]*Edge, 0, len(edges))
@@ -588,7 +592,7 @@ func (kg *KnowledgeGraph) DeleteNode(id string) error {
 		kg.edges[sourceID] = newEdges
 		kg.edgeCount -= len(edges) - len(newEdges)
 	}
-	
+
 	return nil
 }
 
@@ -600,15 +604,15 @@ func (kg *KnowledgeGraph) DeleteNode(id string) error {
 func (kg *KnowledgeGraph) AddEdge(edge *Edge) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	tx, err := kg.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	dataJSON, _ := json.Marshal(edge.Data)
-	
+
 	_, err = tx.Exec(`
 		INSERT INTO edges (id, source_id, target_id, type, data, weight, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -616,15 +620,15 @@ func (kg *KnowledgeGraph) AddEdge(edge *Edge) error {
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
+
 	// Add to cache
 	kg.edges[edge.SourceID] = append(kg.edges[edge.SourceID], edge)
 	kg.edgeCount++
-	
+
 	return nil
 }
 
@@ -632,7 +636,7 @@ func (kg *KnowledgeGraph) AddEdge(edge *Edge) error {
 func (kg *KnowledgeGraph) GetEdgesBySource(sourceID string) []*Edge {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	return kg.edges[sourceID]
 }
 
@@ -640,7 +644,7 @@ func (kg *KnowledgeGraph) GetEdgesBySource(sourceID string) []*Edge {
 func (kg *KnowledgeGraph) GetEdgesByTarget(targetID string) []*Edge {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	var result []*Edge
 	for _, edges := range kg.edges {
 		for _, edge := range edges {
@@ -656,7 +660,7 @@ func (kg *KnowledgeGraph) GetEdgesByTarget(targetID string) []*Edge {
 func (kg *KnowledgeGraph) GetEdgesByType(edgeType EdgeType) []*Edge {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	var result []*Edge
 	for _, edges := range kg.edges {
 		for _, edge := range edges {
@@ -672,29 +676,29 @@ func (kg *KnowledgeGraph) GetEdgesByType(edgeType EdgeType) []*Edge {
 func (kg *KnowledgeGraph) DeleteEdge(id string) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	tx, err := kg.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	// Get edge first to find source
 	var sourceID string
 	err = tx.QueryRow("SELECT source_id FROM edges WHERE id = ?", id).Scan(&sourceID)
 	if err != nil {
 		return err
 	}
-	
+
 	_, err = tx.Exec("DELETE FROM edges WHERE id = ?", id)
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
+
 	// Remove from cache
 	if edges, ok := kg.edges[sourceID]; ok {
 		newEdges := make([]*Edge, 0, len(edges))
@@ -706,7 +710,7 @@ func (kg *KnowledgeGraph) DeleteEdge(id string) error {
 		kg.edges[sourceID] = newEdges
 		kg.edgeCount--
 	}
-	
+
 	return nil
 }
 
@@ -748,7 +752,7 @@ func (kg *KnowledgeGraph) AddEvent(category, name string, data map[string]interf
 	for k, v := range data {
 		event.SetData(k, v)
 	}
-	
+
 	return kg.AddEventObj(event)
 }
 
@@ -756,14 +760,14 @@ func (kg *KnowledgeGraph) AddEvent(category, name string, data map[string]interf
 func (kg *KnowledgeGraph) AddEventObj(event *Event) error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	dataJSON, _ := json.Marshal(event.Data)
-	
+
 	_, err := kg.db.Exec(`
 		INSERT INTO events (id, category, name, data, created_at)
 		VALUES (?, ?, ?, ?, ?)
 	`, event.ID, event.Category, event.Name, string(dataJSON), event.CreatedAt)
-	
+
 	return err
 }
 
@@ -771,31 +775,40 @@ func (kg *KnowledgeGraph) AddEventObj(event *Event) error {
 func (kg *KnowledgeGraph) GetEventsByCategory(category string, limit int) ([]*Event, error) {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
-	query := "SELECT id, category, name, data, created_at FROM events WHERE category = ? ORDER BY created_at DESC"
+
+	// An empty category means every category. GetRecentEvents passes "" and
+	// used to land in "WHERE category = ''", which no event matches, so
+	// "recent events across all categories" always came back empty.
+	query := "SELECT id, category, name, data, created_at FROM events"
+	var args []interface{}
+	if category != "" {
+		query += " WHERE category = ?"
+		args = append(args, category)
+	}
+	query += " ORDER BY created_at DESC"
 	if limit > 0 {
 		query += fmt.Sprintf(" LIMIT %d", limit)
 	}
-	
-	rows, err := kg.db.Query(query, category)
+
+	rows, err := kg.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	
+
 	var events []*Event
 	for rows.Next() {
 		var id, category, name, dataStr, createdAtStr string
 		if err := rows.Scan(&id, &category, &name, &dataStr, &createdAtStr); err != nil {
 			continue
 		}
-		
+
 		event := &Event{
 			ID:       id,
 			Category: category,
 			Name:     name,
 		}
-		
+
 		// Parse data
 		if dataStr != "" {
 			if err := json.Unmarshal([]byte(dataStr), &event.Data); err != nil {
@@ -804,15 +817,15 @@ func (kg *KnowledgeGraph) GetEventsByCategory(category string, limit int) ([]*Ev
 		} else {
 			event.Data = make(map[string]interface{})
 		}
-		
+
 		// Parse timestamp
 		if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
 			event.CreatedAt = t
 		}
-		
+
 		events = append(events, event)
 	}
-	
+
 	return events, nil
 }
 
@@ -827,10 +840,10 @@ func (kg *KnowledgeGraph) GetRecentEvents(limit int) ([]*Event, error) {
 
 // QueryParams holds parameters for queries
 type QueryParams struct {
-	Limit  int
-	Offset int
-	Filters map[string]interface{}
-	OrderBy string
+	Limit      int
+	Offset     int
+	Filters    map[string]interface{}
+	OrderBy    string
 	Descending bool
 }
 
@@ -856,26 +869,26 @@ type KnowledgeGraphStats struct {
 func (kg *KnowledgeGraph) GetStats() KnowledgeGraphStats {
 	kg.mu.RLock()
 	defer kg.mu.RUnlock()
-	
+
 	stats := KnowledgeGraphStats{
 		NodeCount:  kg.nodeCount,
 		EdgeCount:  kg.edgeCount,
 		Categories: make(map[string]int),
 		Types:      make(map[string]int),
 	}
-	
+
 	// Count types
 	for _, node := range kg.nodes {
 		stats.Types[string(node.Type)]++
 	}
-	
+
 	// Count edge types
 	for _, edges := range kg.edges {
 		for _, edge := range edges {
 			stats.Types[string(edge.Type)]++
 		}
 	}
-	
+
 	// Count event categories
 	var eventCount int
 	rows, err := kg.db.Query("SELECT COUNT(*) FROM events")
@@ -886,7 +899,7 @@ func (kg *KnowledgeGraph) GetStats() KnowledgeGraphStats {
 		}
 	}
 	stats.EventCount = eventCount
-	
+
 	return stats
 }
 
@@ -898,38 +911,38 @@ func (kg *KnowledgeGraph) GetStats() KnowledgeGraphStats {
 func (kg *KnowledgeGraph) Clear() error {
 	kg.mu.Lock()
 	defer kg.mu.Unlock()
-	
+
 	tx, err := kg.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	
+
 	_, err = tx.Exec("DELETE FROM nodes")
 	if err != nil {
 		return err
 	}
-	
+
 	_, err = tx.Exec("DELETE FROM edges")
 	if err != nil {
 		return err
 	}
-	
+
 	_, err = tx.Exec("DELETE FROM events")
 	if err != nil {
 		return err
 	}
-	
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	
+
 	// Clear cache
 	kg.nodes = make(map[string]*Node)
 	kg.edges = make(map[string][]*Edge)
 	kg.nodeCount = 0
 	kg.edgeCount = 0
-	
+
 	return nil
 }
 
@@ -950,7 +963,7 @@ func (kg *KnowledgeGraph) StartSession(sessionID, userID string, metadata map[st
 	for k, v := range metadata {
 		sessionNode.SetData(k, v)
 	}
-	
+
 	return kg.AddNode(sessionNode)
 }
 

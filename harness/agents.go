@@ -27,6 +27,12 @@ type Plan struct {
 	ApproxSeconds   int     `json:"approx_seconds"`   // rough length of the phase
 	Mood            string  `json:"mood"`             // how the Operator should sound
 	Note            string  `json:"note"`             // one line of guidance
+
+	// LimitIntensity is a hard ceiling the USER set during planning ("never
+	// above 0.4"). Zero means they set none. It binds in code, not only in
+	// the model's goodwill: see Session.cap. It is never raised by a
+	// later turn — only the user lowering it, or a new session, changes it.
+	LimitIntensity float64 `json:"limit_intensity"`
 }
 
 // Watch is the Monitor's verdict on the turn that just happened.
@@ -52,7 +58,7 @@ You do NOT talk to the user. You set the arc for the next stretch of the session
 User's goal: %s
 
 Reply with ONE JSON object and nothing else:
-{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance"}
+{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0-1.0}
 
 Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.`, goal)
 
@@ -124,7 +130,9 @@ Your job this stage:
 - Keep it to one or two sentences a turn. This is foreplay, not a form.
 
 Reply with ONE JSON object and nothing else:
-{"say":"<what you say to the user, in character>","plan":{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator"},"ready":<true|false>}
+{"say":"<what you say to the user, in character>","plan":{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0-1.0},"ready":<true|false>}
+
+If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
 
 No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLine, ceiling, ceiling)
 

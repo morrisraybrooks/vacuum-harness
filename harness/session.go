@@ -215,6 +215,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 		s.mu.Lock()
 		if pt.Plan.Phase != "" {
+			pt.Plan.LimitIntensity = tightest(s.plan.LimitIntensity, pt.Plan.LimitIntensity)
 			s.plan = pt.Plan
 		}
 		if pt.Ready {
@@ -253,6 +254,9 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 			plan.TargetIntensity = s.Game.IntensityCeiling
 		}
 		s.mu.Lock()
+		// A replan may lower the user's limit but never raise it, and never
+		// drop it: otherwise a later phase quietly undoes what they set.
+		plan.LimitIntensity = tightest(s.plan.LimitIntensity, plan.LimitIntensity)
 		s.plan = plan
 		s.needReplan = false
 		s.turnsSincePlan = 0
@@ -278,7 +282,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 		// Run any actions the agent asked for.
 		for _, a := range reply.Actions {
-			res := s.exec.Execute(a)
+			res := s.execCapped(a)
 			allResults = append(allResults, res)
 			if a.Type == ActionEndSession {
 				ended = true
@@ -589,4 +593,77 @@ func (s *Session) stopNow(reason string) Turn {
 	s.done = true
 	s.planning = false
 	return turn
+}
+
+// cap is the highest intensity this session may drive: the lower of the
+// game's ceiling and any limit the user set while planning. Zero means
+// uncapped.
+//
+// Callers must not hold s.mu.
+func (s *Session) cap() float64 {
+	s.mu.Lock()
+	limit := s.plan.LimitIntensity
+	s.mu.Unlock()
+
+	c := s.Game.IntensityCeiling
+	if limit > 0 && (c <= 0 || limit < c) {
+		c = limit
+	}
+	return c
+}
+
+// execCapped clamps an action to the session cap and then executes it.
+//
+// This is the last gate before the hardware, and it is the only one that
+// counts. The ceiling used to be applied to plan.TargetIntensity alone — a
+// planning number — while the actions that actually drive the machine were
+// checked against 0..1 and nothing else, so an Operator could emit a
+// full-power pulse in a game whose ceiling was 0.70.
+//
+// Clamping, not rejecting: a session that continues at a safe level is
+// better than one that errors and leaves the user mid-scene wondering what
+// happened. The clamp is reported in the result so it is visible.
+func (s *Session) execCapped(a Action) Result {
+	c := s.cap()
+	if c <= 0 {
+		return s.exec.Execute(a)
+	}
+
+	var key string
+	switch a.Type {
+	case ActionSetIntensity:
+		key = "level"
+	case ActionPulse, ActionTens:
+		key = "intensity"
+	default:
+		return s.exec.Execute(a)
+	}
+
+	if v := num(a.Params, key); v > c {
+		// Copy the params: the caller's action (and the history) must not be
+		// mutated under them.
+		p := make(map[string]any, len(a.Params))
+		for k, val := range a.Params {
+			p[k] = val
+		}
+		p[key] = c
+		a.Params = p
+
+		res := s.exec.Execute(a)
+		res.Detail = fmt.Sprintf("%s (capped %.2f -> %.2f)", res.Detail, v, c)
+		return res
+	}
+	return s.exec.Execute(a)
+}
+
+// tightest returns the stricter of two intensity limits, treating zero as
+// "no limit set". A user's ceiling ratchets down only.
+func tightest(old, new float64) float64 {
+	if old <= 0 {
+		return new
+	}
+	if new <= 0 || new > old {
+		return old
+	}
+	return new
 }

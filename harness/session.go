@@ -68,8 +68,14 @@ type Session struct {
 
 	// pressureCeiling is the ratchet the spec requires: each back-off
 	// lowers it and nothing raises it, so a session that has backed off
-	// does not return to full power when pressure falls.
+	// does not return to full power when pressure falls. Zero means no
+	// pressure ratchet has been applied yet.
 	pressureCeiling float64
+
+	// wasBackedOff is true while the supervisor is held on the back-off
+	// rung, so that staying there across many actions is one ratchet step
+	// rather than one per action.
+	wasBackedOff bool
 
 	// The strategic agents around the Operator. See agents.go.
 	planner        *Planner
@@ -668,6 +674,45 @@ func (s *Session) pressureCap() (stop bool, zero bool) {
 	}
 }
 
+// ratchetOnBackOff steps the session's pressure ceiling down once per entry
+// into the back-off rung.
+//
+// The spec asks for two things that pull against each other: recovery
+// restores the plan's cap, so a transient does not quietly end the scene, and
+// each back-off lowers a ceiling that never rises. Both hold only if the
+// ratchet is a step rather than a slam — a first back-off that capped the
+// rest of the session at nearly zero would satisfy the second and destroy the
+// first.
+//
+// So each entry multiplies the ceiling by pressureBackoffFactor, from the
+// plan's cap downward, and staying backed off across many actions counts once.
+func (s *Session) ratchetOnBackOff(backedOff bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !backedOff {
+		s.wasBackedOff = false
+		return
+	}
+	if s.wasBackedOff {
+		return // already counted this stay
+	}
+	s.wasBackedOff = true
+
+	base := s.pressureCeiling
+	if base <= 0 {
+		// First back-off: start from whatever the plan and game allow.
+		base = s.plan.LimitIntensity
+		if c := s.Game.IntensityCeiling; c > 0 && (base <= 0 || c < base) {
+			base = c
+		}
+		if base <= 0 {
+			base = 1.0
+		}
+	}
+	s.pressureCeiling = base * pressureBackoffFactor
+}
+
 // SetSupervisor attaches a pressure supervisor. Nil is a session with no
 // supervision, which is dry-run and every test that predates this.
 func (s *Session) SetSupervisor(sup *Supervisor) {
@@ -707,13 +752,7 @@ func (s *Session) execCapped(a Action) Result {
 		s.stopNow(reason, false)
 		return Result{Action: a, OK: false, Detail: reason}
 	}
-	if zero {
-		// Backing off means zero, and it ratchets: pressure that forced a
-		// back-off once caps the rest of the session too.
-		s.mu.Lock()
-		s.pressureCeiling = tightest(s.pressureCeiling, pressureBackoffCeiling)
-		s.mu.Unlock()
-	}
+	s.ratchetOnBackOff(zero)
 
 	defer s.recordDuty(a)
 	c := s.cap()

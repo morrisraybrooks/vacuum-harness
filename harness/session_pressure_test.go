@@ -184,3 +184,84 @@ func TestSupervisorIsNotConsultedAfterTheSessionEnds(t *testing.T) {
 		t.Errorf("executor saw %d more actions after the session ended: %v", len(rec.acts)-before, rec.acts[before:])
 	}
 }
+
+// The spec requires both halves: recovery returns usable power, AND repeated
+// back-offs tighten a ceiling that never rises. A first back-off that caps
+// the rest of the session at nearly zero satisfies the second and destroys
+// the first — the scene is over in all but name.
+func TestRecoveryFromOneBackOffRestoresUsablePower(t *testing.T) {
+	rec := &recExec{}
+	s := NewSession("r1", "goal", nil, rec, "")
+	sup := pinned(t, RungBackedOff, 62)
+	s.SetSupervisor(sup)
+
+	// While backed off: zero.
+	s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 0.8}})
+	if got := num(rec.acts[len(rec.acts)-1].Params, "level"); got != 0 {
+		t.Fatalf("while backed off level = %v, want 0", got)
+	}
+
+	// Pressure falls; the supervisor returns to watching.
+	sup.mu.Lock()
+	sup.rung = RungWatching
+	sup.mu.Unlock()
+
+	s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 0.8}})
+	got := num(rec.acts[len(rec.acts)-1].Params, "level")
+	if got < 0.5 {
+		t.Fatalf("after recovery level = %v; one back-off must not leave the session effectively off", got)
+	}
+}
+
+func TestEachBackOffTightensTheCeilingAndItNeverRises(t *testing.T) {
+	rec := &recExec{}
+	s := NewSession("r2", "goal", nil, rec, "")
+	sup := pinned(t, RungWatching, 20)
+	s.SetSupervisor(sup)
+
+	levelAfterRecovery := func() float64 {
+		sup.mu.Lock()
+		sup.rung = RungBackedOff
+		sup.mu.Unlock()
+		s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 1.0}})
+
+		sup.mu.Lock()
+		sup.rung = RungWatching
+		sup.mu.Unlock()
+		s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 1.0}})
+		return num(rec.acts[len(rec.acts)-1].Params, "level")
+	}
+
+	first := levelAfterRecovery()
+	second := levelAfterRecovery()
+	third := levelAfterRecovery()
+
+	if !(first > second && second > third) {
+		t.Fatalf("ceiling did not tighten across back-offs: %.3f, %.3f, %.3f", first, second, third)
+	}
+	if third >= 1.0 {
+		t.Fatalf("third ceiling = %.3f, want well below full power", third)
+	}
+}
+
+// Staying backed off across many actions is ONE back-off, not twenty: the
+// ratchet counts entering the rung, not each action taken while in it.
+func TestStayingBackedOffIsOneRatchetStep(t *testing.T) {
+	rec := &recExec{}
+	s := NewSession("r3", "goal", nil, rec, "")
+	sup := pinned(t, RungBackedOff, 62)
+	s.SetSupervisor(sup)
+
+	for i := 0; i < 20; i++ {
+		s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 1.0}})
+	}
+	sup.mu.Lock()
+	sup.rung = RungWatching
+	sup.mu.Unlock()
+	s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 1.0}})
+
+	got := num(rec.acts[len(rec.acts)-1].Params, "level")
+	if got < 0.5 {
+		t.Fatalf("after one sustained back-off level = %v; twenty actions were counted as twenty back-offs", got)
+	}
+}

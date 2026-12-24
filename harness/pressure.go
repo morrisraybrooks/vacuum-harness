@@ -180,8 +180,10 @@ func TakeSample(r adc.Reader, channels []int, now time.Time) Sample {
 	return s
 }
 
-// pressureBackoffCeiling is the cap a back-off leaves behind. Zero would be
-// "no limit" to tightest(), so the ratchet carries the smallest meaningful
-// positive cap instead, and execCapped forces the actual zero while the rung
-// is held.
-const pressureBackoffCeiling = 0.01
+// pressureBackoffFactor is how far one back-off lowers the session's
+// ceiling. Three back-offs leave about a third of the original power, which
+// is a session being told plainly to calm down without being ended.
+//
+// The actual zero while the rung is held comes from execCapped, not from
+// here: this is what is left behind after pressure falls again.
+const pressureBackoffFactor = 0.7

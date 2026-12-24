@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -8,8 +9,12 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -101,5 +106,117 @@ func TestVentAndReleaseSaysNothingWhenItWorks(t *testing.T) {
 
 	if out := buf.String(); out != "" {
 		t.Errorf("clean shutdown logged %q, want silence", out)
+	}
+}
+
+func TestSignalTriggersCleanup(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			var ran int32
+			ctx, stop := signal.NotifyContext(context.Background(), sig)
+			defer stop()
+			done := make(chan error, 1)
+			go func() {
+				done <- serveWithCleanup(ctx,
+					&http.Server{Addr: "127.0.0.1:0", Handler: http.NewServeMux()},
+					func() { atomic.AddInt32(&ran, 1) })
+			}()
+			time.Sleep(50 * time.Millisecond)
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("serveWithCleanup = %v, want nil", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("serveWithCleanup did not return after signal")
+			}
+			if got := atomic.LoadInt32(&ran); got != 1 {
+				t.Fatalf("cleanup ran %d times, want 1", got)
+			}
+		})
+	}
+}
+
+// TestMainExitsCleanlyOnSignal is the test that actually drives main's own
+// wiring. TestSignalTriggersCleanup above builds its own NotifyContext, so
+// it passes whatever main does; only a real process can show whether main
+// handles a signal or is killed by it.
+//
+// It re-execs this test binary as a child running main(), waits for the
+// child to report it is listening, signals it, and checks how it died.
+// Unhandled, SIGINT/SIGTERM kill the process and Go reports the signal in
+// the exit status; handled, main returns and exits 0.
+func TestMainExitsCleanlyOnSignal(t *testing.T) {
+	if os.Getenv("CHAT_SIGNAL_CHILD") == "1" {
+		main()
+		return
+	}
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			// A dummy key in a temp file, so the child never reads the real
+			// settings file or needs a live API key.
+			settings := filepath.Join(t.TempDir(), "settings.json")
+			if err := os.WriteFile(settings,
+				[]byte(`{"mistral_api_key":"test-key-not-real"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.Command(os.Args[0], "-test.run=TestMainExitsCleanlyOnSignal")
+			cmd.Env = append(os.Environ(),
+				"CHAT_SIGNAL_CHILD=1",
+				"CHAT_ADDR=127.0.0.1:0",
+				"CHAT_SETTINGS="+settings,
+				"MISTRAL_API_KEY=test-key-not-real",
+			)
+			stderr, err := cmd.StderrPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = cmd.Process.Kill() }()
+
+			// Wait for the child to be serving before signalling it.
+			listening := make(chan string, 1)
+			go func() {
+				sc := bufio.NewScanner(stderr)
+				var all []string
+				for sc.Scan() {
+					all = append(all, sc.Text())
+					if strings.Contains(sc.Text(), "listening on") {
+						listening <- strings.Join(all, "\n")
+						return
+					}
+				}
+				listening <- "EOF: " + strings.Join(all, "\n")
+			}()
+			select {
+			case got := <-listening:
+				if strings.HasPrefix(got, "EOF:") {
+					t.Fatalf("child never listened: %s", got)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("child never reported listening")
+			}
+
+			if err := cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+
+			waited := make(chan error, 1)
+			go func() { waited <- cmd.Wait() }()
+			select {
+			case err := <-waited:
+				if err != nil {
+					t.Fatalf("child exited %v after %s, want a clean exit (an unhandled signal kills the process without venting)", err, sig)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("child did not exit after %s", sig)
+			}
+		})
 	}
 }

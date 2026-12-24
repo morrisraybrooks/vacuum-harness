@@ -14,8 +14,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/morris/vacuum-agents/harness"
@@ -24,7 +26,12 @@ import (
 )
 
 func main() {
-	if err := run(context.Background()); err != nil {
+	// Ctrl-C and systemd's SIGTERM both cancel ctx, which unwinds run()
+	// through serveWithCleanup's deferred vent. Without this, the signal
+	// kills the process outright and nothing vents.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }

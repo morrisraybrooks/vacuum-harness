@@ -41,7 +41,11 @@ func TestEnterFullVentStateFinalPinLevels(t *testing.T) {
 		// Pulser and pump off.
 		{"PULSER_PWM", actuator.PinPulserPWM, gpio.Low},
 		{"PUMP_ENABLE", actuator.PinPumpEnable, gpio.Low},
-		{"PUMP_PWM", actuator.PinPumpPWM, gpio.Low},
+		// PUMP_PWM (pin 18) is deliberately absent: it is no longer a GPIO
+		// line, so asserting its level here would read the fake chip's zero
+		// value and pass without testing anything. What it protected — the
+		// vent zeroing pump amplitude — is covered by
+		// TestVentZeroesDutyAndEnable in pump_test.go, against the PWM channel.
 		// Vents open.
 		{"SOL2_outer_vent", actuator.PinSol2, gpio.High},
 		{"SOL3_tank_vent", actuator.PinSol3, gpio.High},

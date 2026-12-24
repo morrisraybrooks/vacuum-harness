@@ -80,6 +80,11 @@ type SystemMonitor struct {
 	interval   time.Duration
 
 	stopWatch chan struct{}
+
+	// sendInFlight is true while a ping broadcast has not come back. On this
+	// bus a broadcast runs every handler before returning, so a deadlocked
+	// agent keeps it from ever returning; see Ping.
+	sendInFlight bool
 }
 
 // NewSystemMonitor creates the monitor.
@@ -220,7 +225,63 @@ func (m *SystemMonitor) Ping() error {
 	if m.GetMessageBus() == nil {
 		return fmt.Errorf("monitoring: no message bus configured")
 	}
-	return m.SendMessage(core.NewAgentMessage(core.MessagePing, m.GetID()))
+
+	// Send the ping WITHOUT waiting for it.
+	//
+	// Delivery on this bus is synchronous: Send runs every subscriber's
+	// handler before it returns. An agent deadlocked inside its handler
+	// therefore blocks whoever sent to it - and if that is the monitor, the
+	// monitor hangs on the very agent it is supposed to be reporting. The
+	// watchdog went down with its subject, which made it blind to the one
+	// failure it exists to catch.
+	//
+	// A watchdog must never be stoppable by the thing it watches. The round
+	// is already recorded above, so the send's result tells us nothing the
+	// next round will not: an agent that does not answer is a miss whether
+	// the send returned or not.
+	if !m.beginSend() {
+		// The previous ping is still stuck inside a wedged handler. Starting
+		// another would leak a second blocked goroutine for the same agent
+		// and tell us nothing new, so the miss recorded above stands alone.
+		// Go cannot kill a blocked goroutine, so one per wedge is the floor.
+		return nil
+	}
+
+	// Take the bus now and send on it directly, rather than through
+	// BaseAgent.SendMessage.
+	//
+	// SendMessage holds this agent's read lock for the whole of delivery.
+	// Doing that on a background goroutine means Stop can never get the
+	// write lock while a ping is in flight, and if the ping is in flight
+	// forever - a wedged agent - the monitor can never be stopped at all.
+	// Worse, the pong comes back through this same agent and wants the read
+	// lock again, which a waiting writer blocks: Stop and the reply deadlock
+	// against each other. Sending on the bus holds no lock of ours.
+	bus := m.GetMessageBus()
+	go func() {
+		defer m.endSend()
+		_ = bus.Broadcast(core.NewAgentMessage(core.MessagePing, m.GetID()))
+	}()
+	return nil
+}
+
+// beginSend claims the right to start a ping broadcast, and reports whether
+// the caller got it. It is false while an earlier broadcast is still blocked
+// inside a wedged agent's handler.
+func (m *SystemMonitor) beginSend() bool {
+	m.state.Lock()
+	defer m.state.Unlock()
+	if m.sendInFlight {
+		return false
+	}
+	m.sendInFlight = true
+	return true
+}
+
+func (m *SystemMonitor) endSend() {
+	m.state.Lock()
+	m.sendInFlight = false
+	m.state.Unlock()
 }
 
 // recordReply notes that an agent answered.

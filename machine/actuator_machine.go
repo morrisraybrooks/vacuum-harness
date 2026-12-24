@@ -26,13 +26,6 @@ import (
 // Compile-time check that ActuatorMachine satisfies the seam.
 var _ harness.Machine = (*ActuatorMachine)(nil)
 
-// PumpPWMChip and PumpPWMChannel address the pump's hardware PWM channel.
-// Pin 18 is PWM0 channel 0 on pwmchip0 with dtoverlay=pwm.
-const (
-	PumpPWMChip    = 0
-	PumpPWMChannel = 0
-)
-
 // ActuatorMachine drives the real controller over GPIO and hardware PWM.
 type ActuatorMachine struct {
 	chip gpio.Chip
@@ -57,7 +50,7 @@ func Open(chipPath string) (*ActuatorMachine, error) {
 	if err != nil {
 		return nil, err
 	}
-	pump, err := gpio.OpenSysfsPWM(PumpPWMChip, PumpPWMChannel, gpio.DefaultPWMPeriod)
+	pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
 	if err != nil {
 		_ = chip.Close()
 		return nil, err

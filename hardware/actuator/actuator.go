@@ -65,6 +65,17 @@ const (
 	PinUrethralPWM    = 13 // urethral amplitude, hardware PWM channel 1
 )
 
+// PumpPWMChip and PumpPWMChannel address PinPumpPWM's hardware PWM channel:
+// pin 18 is PWM0 channel 0 on pwmchip0 with dtoverlay=pwm.
+//
+// They live here, beside the pin constants, rather than in package machine,
+// so that cmd/estop can open the channel without importing the agent
+// harness. The emergency stop depends on no part of it, by design.
+const (
+	PumpPWMChip    = 0
+	PumpPWMChannel = 0
+)
+
 // outputPins is every line this package drives, in a fixed order.
 var outputPins = []int{
 	PinSol1, PinSol2, PinSol3, PinSol4, PinSol5,

@@ -54,6 +54,7 @@ type system struct {
 	chip     gpio.Chip
 	reader   adc.Reader
 	act      *actuator.Actuator
+	pump     gpio.PWMLine
 	latch    *estop.Latch
 	button   gpio.InputLine
 	watcher  *estop.ButtonWatcher
@@ -123,7 +124,26 @@ func build(cfg config) (*system, error) {
 		s.reader = r
 	}
 
-	act, err := actuator.New(s.chip)
+	// The pump amplitude pin is a PWM channel, not a GPIO line, so it is not
+	// covered by this command's exclusive line claims. Claim it too, so
+	// "owns every output line on the controller" stays true and a latch trip
+	// zeroes pump duty as well as dropping enable.
+	//
+	// If the channel is unavailable, estop STILL STARTS with no pump channel:
+	// enable-low is the authoritative cut and must never depend on sysfs. A
+	// missing PWM channel may not stop the emergency stop from running.
+	if cfg.simulate {
+		s.pump = gpio.NewFakePWM()
+	} else {
+		pump, err := gpio.OpenSysfsPWM(actuator.PumpPWMChip, actuator.PumpPWMChannel, gpio.DefaultPWMPeriod)
+		if err != nil {
+			log.Printf("estop: pump PWM channel unavailable (%v); continuing with enable-low only, which is the authoritative cut", err)
+		} else {
+			s.pump = pump
+		}
+	}
+
+	act, err := actuator.NewWithPump(s.chip, s.pump)
 	if err != nil {
 		s.Close()
 		return nil, err
@@ -159,6 +179,9 @@ func (s *system) Close() error {
 	}
 	if s.act != nil {
 		errs = append(errs, s.act.Close())
+	}
+	if s.pump != nil {
+		errs = append(errs, s.pump.Close())
 	}
 	if s.reader != nil {
 		errs = append(errs, s.reader.Close())

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/morris/vacuum-agents/estop"
 	"github.com/morris/vacuum-agents/hardware/actuator"
 	"github.com/morris/vacuum-agents/hardware/gpio"
 )
@@ -125,5 +126,53 @@ func TestShutdownEntersSafeState(t *testing.T) {
 	}
 	if chip.State(actuator.PinPumpEnable) != gpio.Low {
 		t.Error("pump still enabled after shutdown")
+	}
+}
+
+// TestSimulateModeHasPumpChannel pins that estop claims a pump PWM channel,
+// so its "owns every output line" contract stays true now that pin 18 is a
+// PWM channel rather than a GPIO line.
+func TestSimulateModeHasPumpChannel(t *testing.T) {
+	s, err := build(simConfig(t))
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	defer s.Close()
+	if s.pump == nil {
+		t.Fatal("simulate mode has no pump PWM channel; estop no longer zeroes pump duty")
+	}
+	if _, ok := s.pump.(*gpio.FakePWM); !ok {
+		t.Fatalf("simulate mode pump is %T, want *gpio.FakePWM", s.pump)
+	}
+}
+
+// TestLatchZeroesPumpDuty checks both halves of the cut: enable Low is the
+// guarantee, duty 0 is the reinforcement.
+func TestLatchZeroesPumpDuty(t *testing.T) {
+	s, err := build(simConfig(t))
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	defer s.Close()
+
+	p, ok := s.pump.(*gpio.FakePWM)
+	if !ok {
+		t.Fatalf("pump is %T, want *gpio.FakePWM", s.pump)
+	}
+	if err := s.act.SetPumpDuty(0.8); err != nil {
+		t.Fatalf("SetPumpDuty: %v", err)
+	}
+
+	s.latch.Trigger(estop.ReasonButton, "test")
+
+	chip, ok := s.chip.(*gpio.FakeChip)
+	if !ok {
+		t.Fatalf("chip is %T, want *gpio.FakeChip", s.chip)
+	}
+	if chip.State(actuator.PinPumpEnable) != gpio.Low {
+		t.Error("pump enable still High after latch trip")
+	}
+	if p.Duty() != 0 {
+		t.Errorf("pump duty = %v after latch trip, want 0", p.Duty())
 	}
 }

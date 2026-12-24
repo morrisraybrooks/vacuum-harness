@@ -61,7 +61,7 @@ func NewFakePWM() *FakePWM
   `FakePWM` additionally exposes `SetDutyErr(error)` so later tasks can force
   a write failure, and `Closed() bool`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestFakePWMClampsRange(t *testing.T) {
@@ -103,23 +103,23 @@ func TestFakePWMForcedError(t *testing.T) {
 
 Covers Review Focus 5.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `go test ./hardware/gpio/ -run TestFakePWM -v`
 Expected: FAIL — `undefined: gpio.NewFakePWM`.
 
-- [ ] **Step 3: Implement `PWMLine` in `gpio.go` and `FakePWM` in `fakepwm.go`**
+- [x] **Step 3: Implement `PWMLine` in `gpio.go` and `FakePWM` in `fakepwm.go`**
 
 Clamp with an explicit NaN check (`f != f` or `math.IsNaN`) before the range
 clamp — NaN compares false against both bounds, so a bare min/max leaves it
 through. Mutex-guarded, as `fake.go` does.
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `go test ./hardware/gpio/ -run TestFakePWM -v -race`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hardware/gpio/gpio.go hardware/gpio/fakepwm.go hardware/gpio/fakepwm_test.go
@@ -145,7 +145,7 @@ func (a *Actuator) PumpDuty() float64
   `New(chip)` stays, as `NewWithPump(chip, nil)`. `SetPumpDuty` errors when
   `pump` is nil.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestSetPumpDutyRaisesEnableAfterDuty(t *testing.T) {
@@ -199,12 +199,12 @@ func TestEnableStaysLowWhenDutyWriteFails(t *testing.T) {
 Covers Review Focus 4, and pins the duty-then-enable ordering by proving
 enable stays Low when the duty write fails.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `go test ./hardware/actuator/ -run 'TestSetPumpDuty|TestOutputPins|TestEnableStays' -v`
 Expected: FAIL — `undefined: actuator.NewWithPump`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Remove `PinPumpPWM` from `outputPins`; keep the constant, documented as owned
 by the PWM peripheral. Add the `pump gpio.PWMLine` field. `SetPumpDuty`:
@@ -212,12 +212,12 @@ on `fraction > 0`, write duty, return the error without touching enable if it
 fails, then drive enable High; on `fraction == 0`, drive enable Low first,
 then write duty 0, joining both errors.
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `go test ./hardware/actuator/ -v -race`
 Expected: PASS, including the pre-existing vent tests.
 
-- [ ] **Step 5: Update the two existing pin-18 assertions**
+- [x] **Step 5: Update the two existing pin-18 assertions**
 
 `actuator_test.go:44` asserts `PUMP_PWM` is driven Low by the vent, and the
 `OutputPins()` loop at `:161` claims every listed pin. Pin 18 is no longer a
@@ -225,7 +225,7 @@ GPIO line, so both must change — **replaced, not deleted**: the duty-zero
 assertion in Task 3 takes over what `:44` protected. The pulser-before-pump
 ordering check at `:85` stays as it is.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add hardware/actuator/
@@ -247,7 +247,7 @@ enable then duty, so the authoritative cut goes first."
 **Interfaces:**
 - Consumes: `SetPumpDuty`, `NewWithPump` from Task 2.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestVentZeroesDutyAndEnable(t *testing.T) {
@@ -285,24 +285,24 @@ together they are what pins "enable-low is the guarantee, duty-zero is not".
 If `gpio.FakeChip` has no per-pin error injection, add `SetErr(pin, error)`
 to it in this task.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `go test ./hardware/actuator/ -run TestVent -v`
 Expected: FAIL — vent does not touch the PWM line yet.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `ventOnce`, replace `set(PinPumpPWM, gpio.Low)` with a best-effort
 `pump.SetDuty(0)` placed **after** `set(PinPumpEnable, gpio.Low)`. Log its
 error and do not add it to `errs` — per the constraint, a duty failure must
 not fail the vent. Skip it when `pump` is nil.
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `go test ./hardware/actuator/ -v -race`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hardware/actuator/
@@ -333,7 +333,7 @@ func OpenSysfsPWMAt(root string, chip, channel int, period time.Duration) (*Sysf
   Plus `DefaultPWMPeriod` for the Pi PWM0 default. Task 5 and Task 6 use
   `OpenSysfsPWM`; only the tests in this task use `OpenSysfsPWMAt`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Drive the implementation against a temp directory standing in for
 `/sys/class/pwm`, so the file protocol is tested without hardware. Add a
@@ -365,12 +365,12 @@ func TestSysfsPWMCloseZeroesAndDisables(t *testing.T) {
 
 The missing-chip test is what makes a dev machine fall back to dry-run.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `go test ./hardware/gpio/ -run TestSysfsPWM -v`
 Expected: FAIL — `undefined: gpio.OpenSysfsPWMAt`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Write `period` before `duty_cycle` (the kernel rejects a duty exceeding the
 current period). Set `polarity` to `normal`, then `enable` to 1. `SetDuty`
@@ -378,12 +378,12 @@ writes `round(fraction * period.Nanoseconds())`. Export is idempotent:
 treat `EEXIST` on the `export` write as success, and retry the `pwmN`
 directory open briefly for the udev permissions race.
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `go test ./hardware/gpio/ -v -race`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hardware/gpio/sysfspwm.go hardware/gpio/sysfspwm_test.go
@@ -407,7 +407,7 @@ The real /sys/class/pwm path is still unexercised — no hardware here."
   signature; plus `OpenWith(chip gpio.Chip, pump gpio.PWMLine) (*ActuatorMachine, error)`
   for tests.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestSetIntensityDrivesDuty(t *testing.T) {
@@ -472,13 +472,13 @@ func TestStimulationMethodsStillNotImplemented(t *testing.T) {
 
 Covers Review Focus 1 and 2 — the two tests that matter most in this plan.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `go test ./machine/ -v`
 Expected: FAIL — `undefined: machine.OpenWith`; `SetIntensity` returns
 `ErrNotImplemented`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `SetIntensity` → `act.SetPumpDuty(level)`.
 
@@ -492,12 +492,12 @@ sleep must not hold the actuator mutex, or `SafeState` blocks behind it.
 unavailable so `selectExecutor` falls back to dry-run. Update the package
 doc comment: pump amplitude is now real; TENS, urethral and pulser are not.
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `go test ./machine/ -v -race`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add machine/
@@ -520,7 +520,7 @@ the machine has already been vented."
 - Consumes: `actuator.NewWithPump` (Task 2), `gpio.OpenSysfsPWM` (Task 4),
   `gpio.NewFakePWM` (Task 1).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestLatchZeroesPumpDuty(t *testing.T) {
@@ -531,12 +531,12 @@ func TestLatchZeroesPumpDuty(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run to verify it fails**
+- [x] **Step 2: Run to verify it fails**
 
 Run: `go test ./cmd/estop/ -run TestLatchZeroesPumpDuty -v`
 Expected: FAIL — estop builds its actuator with no PWM line.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Swap `actuator.New(s.chip)` for `actuator.NewWithPump(s.chip, pump)`. In
 `--simulate`, `pump` is `gpio.NewFakePWM()`, alongside the existing
@@ -545,12 +545,12 @@ Swap `actuator.New(s.chip)` for `actuator.NewWithPump(s.chip, pump)`. In
 stop the emergency stop from running, since enable-low is the real cut. Log
 it loudly.
 
-- [ ] **Step 4: Run to verify it passes**
+- [x] **Step 4: Run to verify it passes**
 
 Run: `go test ./cmd/estop/ -v -race`
 Expected: PASS, including the existing safe-state tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add cmd/estop/
@@ -568,19 +568,19 @@ guarantee and must never depend on sysfs."
 **Files:**
 - Modify: `machine/actuator_machine.go` (package doc), `README.md`
 
-- [ ] **Step 1: Update the package doc and README**
+- [x] **Step 1: Update the package doc and README**
 
 Replace the "only SafeState is wired to real hardware today" paragraph. State
 what is now real (pump duty and enable), what is not (TENS, urethral,
 pulser), that the sysfs path has **never run on hardware**, that
 `dtoverlay=pwm` is required, and that this layer is Pi-only.
 
-- [ ] **Step 2: Full verification**
+- [x] **Step 2: Full verification**
 
 Run: `go build ./... && go vet ./... && go test ./... -race`
 Expected: build exit 0, vet clean, every package ok.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add machine/actuator_machine.go README.md

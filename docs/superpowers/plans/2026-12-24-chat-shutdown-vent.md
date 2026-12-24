@@ -91,7 +91,7 @@ Failure modes this fix must not get wrong, each pinned to a test below:
 - Consumes: `selectExecutor() (func() harness.Executor, string, func())`,
   unchanged.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 // cmd/chat/shutdown_test.go
@@ -146,12 +146,12 @@ func TestCleanupRunsOnceOnCancel(t *testing.T) {
 Covers Review Focus 1, 3 and 5 (the dry-run case is `cleanup` as a plain
 closure with no machine behind it, which is what `noCleanup` is).
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `go test ./cmd/chat/ -run 'TestServe|TestCleanup' -v`
 Expected: FAIL — `undefined: serve`, `undefined: serveWithCleanup`.
 
-- [ ] **Step 3: Implement `serve` and `serveWithCleanup` in `cmd/chat/main.go`**
+- [x] **Step 3: Implement `serve` and `serveWithCleanup` in `cmd/chat/main.go`**
 
 `serve` runs `srv.ListenAndServe()` in a goroutine and selects on it against
 `ctx.Done()`; on cancellation it calls `srv.Shutdown` with a bounded context
@@ -162,12 +162,12 @@ Expected: FAIL — `undefined: serve`, `undefined: serveWithCleanup`.
 which is the whole point of the fix. Guard it with `sync.Once` so Task 2's
 signal path cannot double-run it.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `go test ./cmd/chat/ -run 'TestServe|TestCleanup' -v -race`
 Expected: PASS, no race.
 
-- [ ] **Step 5: Reshape `main` and report vent errors**
+- [x] **Step 5: Reshape `main` and report vent errors**
 
 Split `main` into `main` + `run(ctx)`. `run` does everything `main` does
 today, ending in `serveWithCleanup`. `main` is `if err := run(context.Background()); err != nil { log.Fatal(err) }` —
@@ -177,12 +177,12 @@ which is what Task 2's test drives.
 In `selectExecutor`'s cleanup closure, replace `_ = m.SafeState()` with a
 logged error (Review Focus 4); keep `_ = m.Close()` logged the same way.
 
-- [ ] **Step 6: Verify the whole package still builds and passes**
+- [x] **Step 6: Verify the whole package still builds and passes**
 
 Run: `go build ./... && go test ./cmd/chat/ -v -race`
 Expected: build exit 0, tests PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add cmd/chat/main.go cmd/chat/shutdown_test.go
@@ -206,7 +206,7 @@ discarded."
 **Interfaces:**
 - Consumes: `run(ctx context.Context) error` and `serveWithCleanup` from Task 1.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```go
 func TestSignalTriggersCleanup(t *testing.T) {
@@ -239,13 +239,13 @@ func TestSignalTriggersCleanup(t *testing.T) {
 
 Covers Review Focus 2.
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `go test ./cmd/chat/ -run TestSignalTriggersCleanup -v`
 Expected: FAIL — the signal is delivered but nothing cancels the context,
 so `serveWithCleanup` never returns and the test hits its 5s timeout.
 
-- [ ] **Step 3: Wire the signal context in `main`**
+- [x] **Step 3: Wire the signal context in `main`**
 
 Replace `context.Background()` in `main` with:
 
@@ -256,17 +256,17 @@ defer stop()
 
 and pass `ctx` to `run`.
 
-- [ ] **Step 4: Run it to verify it passes**
+- [x] **Step 4: Run it to verify it passes**
 
 Run: `go test ./cmd/chat/ -run TestSignalTriggersCleanup -v -race`
 Expected: PASS for both SIGINT and SIGTERM.
 
-- [ ] **Step 5: Full verification**
+- [x] **Step 5: Full verification**
 
 Run: `go build ./... && go test ./... -race`
 Expected: build exit 0; every package ok.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add cmd/chat/main.go cmd/chat/shutdown_test.go

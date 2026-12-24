@@ -149,6 +149,41 @@ This does put "energize the pump" into `hardware/actuator`, which until
 now could only de-energize. `SetPumpDuty` is the only method that raises
 enable; nothing else in the package may.
 
+### `cmd/estop` — claims the channel too (decided 2026-12-24)
+
+`cmd/estop/main.go:126` calls `actuator.New(s.chip)` and claims every
+output pin, 18 included. Its own doc comment is the contract:
+
+> It runs alone, by design. … It owns every output line on the
+> controller … libgpiod line requests are exclusive, so nothing else may
+> claim those lines while this is running
+
+**Decision (Morris):** estop claims the PWM channel as well, and zeroes
+duty when the latch trips.
+
+The objection considered and rejected — "two processes writing
+`duty_cycle` breaks the one-owner rule" — does not hold here. estop
+claims pin 25 exclusively, so while estop runs `machine.Open` in
+`cmd/chat` fails and chat falls back to dry-run. The two can never own
+the actuator at once, so estop holding the channel prevents a second
+writer rather than creating one. Leaving the channel unclaimed would make
+pin 18 the single line escaping the exclusivity the rest of the repo
+rests on, and it is the line that sets pump power.
+
+**Where the guarantee actually lives.** sysfs cannot enforce ownership the
+way libgpiod does, so estop's claim on the PWM channel is advisory. The
+real cut-off remains enable-low: kernel-enforced, exclusive, and first in
+the vent sequence. Duty-zero is best-effort reinforcement on top of it,
+never the thing being relied on. Any code or test that inverts that
+priority is wrong.
+
+**Consequence worth recording:** because estop owns every line, estop and
+live chat are mutually exclusive — if estop is up, chat runs dry. So
+`estop.PressureMonitor` is not a backstop running alongside a live
+session; there is no pressure supervision during live play. This follows
+from Morris's standing decision to defer safety and is recorded here as a
+fact, not reopened as a question.
+
 ### `machine` — wiring
 
 `Open()` claims the PWM channel alongside the chip, passes it to the

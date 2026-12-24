@@ -285,29 +285,22 @@ reaches that. It needs `ExecStopPost=` on the systemd unit invoking
 `cmd/estop`, which is a deployment change, not a code change. Worth doing
 before hardware exists; not part of this plan.
 
-## Blocked: the three errors this plan does not fix
+## Resolved since this plan was written
 
-These came out of the design review and need a decision from Morris before
-they can be planned. Each would change what gets built.
+The three design errors this plan deferred were decided on 2026-12-24 and
+now live in the design doc; the PWM work is planned separately in
+`docs/superpowers/plans/2026-12-24-pwm-amplitude-layer.md`.
 
-1. **The PWM layer as designed ships inert.** Nothing in the repo ever sets
-   `PinPumpEnable` High — the only `gpio.High` writes in `hardware/actuator`
-   are the three vent solenoids. With enable Low the L293D outputs are off
-   whatever duty the peripheral produces, which is the design's own safety
-   argument. So duty alone moves no air. **Needs:** whether `SetIntensity`
-   raises enable itself, and the ordering rule if so.
-2. **`cmd/estop` loses a safe-state step.** `cmd/estop/main.go:126` calls
-   `actuator.New(s.chip)` and claims every output pin including 18. Removing
-   18 from `outputPins` silently drops pump-PWM-zeroing from the one process
-   whose whole job is the safe state. **Needs:** whether estop also claims
-   the PWM channel, or relies on enable-low alone.
-3. **sysfs PWM has no cross-process exclusivity.** libgpiod refuses a second
-   claim in the kernel; `/sys/class/pwm` lets `cmd/chat` and `cmd/estop` both
-   write `duty_cycle` with no error. That breaks the repo's one-owner rule
-   for the line that sets pump power. **Needs:** whether an already-exported
-   channel means "adopt it" or "fail and fall back to dry-run".
+1. **Inert layer** — `SetPumpDuty` raises `PinPumpEnable`, and duty 0
+   drops it. Duty-then-enable when raising, enable-then-duty when
+   dropping.
+2. **estop losing a safe-state step** — estop claims the PWM channel too
+   and zeroes duty on latch.
+3. **Cross-process exclusivity** — moot between chat and estop, which
+   cannot co-own the actuator; enable-low stays the enforced guarantee
+   and duty-zero is best-effort on top.
 
-A fourth, which is mine to settle and is recorded here so it is not lost:
-`Pulse` must not restore a pre-pulse duty after an intervening vent, and its
-sleep must stay outside the actuator's mutex so a safeword's `SafeState` is
-not blocked for the pulse duration.
+Still mine to settle, and carried into the PWM plan: `Pulse` must not
+restore a pre-pulse duty after an intervening vent, and its sleep must
+stay outside the actuator's mutex so a safeword's `SafeState` is not
+blocked for the pulse duration.

@@ -1918,6 +1918,24 @@ func (s *Session) effectiveLimitLocked(planLimit float64) float64 {
 // The goal being met is the whole test. Short of it, something cut the run
 // off and the record says so. Caller holds s.mu.
 func (s *Session) monitorEndReasonLocked() string {
+	// A GAME THAT RESOLVED IS NOT A FAULT, won or lost.
+	//
+	// Adversarial play produced a history row reading "fault — because game
+	// won, win condition met", which is a sentence that cannot be true. The
+	// Monitor had reported outcome "won" while the local counter sat at one
+	// finish against a target of two, so goalMetLocked was false and the
+	// reason fell through to fault, dragging the Monitor's "won" along as
+	// the detail.
+	//
+	// The counter is authoritative for the clear cases; the subtler
+	// judgements — whether a finish counted, whether the game is over — are
+	// the Monitor's, and applyEvents already records its verdict here. When
+	// a game reached its own win or lose condition, that is a resolution.
+	// Losing Edge Training by finishing is the game working, not the machine
+	// failing.
+	if s.outcome != "" {
+		return EndFinished
+	}
 	if s.goalMetLocked() {
 		return EndFinished
 	}

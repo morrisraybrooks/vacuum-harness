@@ -512,13 +512,73 @@ func stopsABehaviourNotTheMachine(words []string) bool {
 		case "red", "halt", "safeword":
 			return false
 		case "stop":
-			if i+1 >= len(words) || !behaviourAfterStop[words[i+1]] {
+			if !stopIsNotAboutTheMachine(words, i) {
 				return false
 			}
 			sawStop = true
 		}
 	}
 	return sawStop
+}
+
+// stopObject are the words that, following "stop", make the speaker or
+// somebody else the thing being stopped rather than the machine.
+//
+// "it" and "this" are deliberately ABSENT. "stop it" and "stop this" are
+// plausible ways out, and a safety trigger is not the place to be clever
+// about which one somebody meant.
+var stopObject = map[string]bool{
+	"me": true, "us": true, "him": true, "her": true, "them": true,
+}
+
+// stopIsNotAboutTheMachine reports whether the "stop" at words[i] is about
+// something other than halting the machine.
+//
+// THIS NARROWS A SAFETY TRIGGER, so it is deliberately literal. Two shapes
+// only, both found in real play:
+//
+//   - "stop ME" — the speaker is the OBJECT. "you can't stop me", "stop me
+//     if you can", "try and stop me". In a denial scene being stopped is the
+//     entire subject of conversation, so this comes up constantly.
+//   - "I won't STOP", "I'm not going to STOP" — the speaker is refusing to
+//     stop, which is the opposite of asking the machine to.
+//
+// Anything else containing "stop" still halts. A bare "stop" still halts.
+func stopIsNotAboutTheMachine(words []string, i int) bool {
+	// "stop <object>": the speaker is not the one asking.
+	if i+1 < len(words) && stopObject[words[i+1]] {
+		return true
+	}
+	// "... not/never going to/gonna/will stop": the speaker is refusing.
+	if speakerRefusesToStop(words, i) {
+		return true
+	}
+	// The original rule: "stop being gentle", "stop teasing me".
+	return i+1 < len(words) && behaviourAfterStop[words[i+1]]
+}
+
+// speakerRefusesToStop looks backwards from a "stop" for a negation, within
+// the short window a refusal actually spans ("I'm not going to stop",
+// "I won't stop", "I'm never gonna stop").
+func speakerRefusesToStop(words []string, i int) bool {
+	negated := false
+	for j := i - 1; j >= 0 && j >= i-5; j-- {
+		switch words[j] {
+		case "not", "never", "wont", "won't", "cant", "can't", "cannot", "aint", "ain't":
+			negated = true
+		case "i", "im", "i'm", "ill", "i'll", "we", "were", "we're":
+			// A first-person subject before the negation completes the
+			// shape: it is the SPEAKER who is not stopping.
+			if negated {
+				return true
+			}
+		case "please", "you", "machine":
+			// "please don't stop" is handled elsewhere; "you can't stop"
+			// without an object is still a halt.
+			return false
+		}
+	}
+	return false
 }
 
 // monitorSystemPrompt is what the Monitor is told about its job.

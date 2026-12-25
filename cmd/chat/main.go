@@ -438,6 +438,9 @@ func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
+		// A safeword written into the goal box is armed at construction;
+		// this is where the person is told about it.
+		turn = withSafewordNotice(s, turn)
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"session_id": s.ID,
 			"live":       s.Live(),

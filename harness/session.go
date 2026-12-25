@@ -126,6 +126,10 @@ type Session struct {
 	// reaching the number their goal named. See noteAnotherRequestLocked.
 	extraOrgasms int
 
+	// safewordNotice is the confirmation owed for a safeword read out of
+	// the goal box, cleared once the opening turn has carried it.
+	safewordNotice string
+
 	// paused holds the machine at rest without ending the session. See
 	// Pause.
 	paused bool
@@ -194,7 +198,7 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 	if goal == "" && game.Objective != "" && game.Key != "free" {
 		goal = game.Objective
 	}
-	return &Session{
+	sess := &Session{
 		ID:           id,
 		Goal:         goal,
 		createdAt:    time.Now(),
@@ -212,6 +216,13 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 		planning:     true, // open in the interactive planning stage
 		startedAt:    time.Now(),
 	}
+
+	// A SAFEWORD WRITTEN INTO THE GOAL BOX IS ARMED HERE, because the
+	// opening turn calls Send with an empty string and a declaration is
+	// only parsed from what Send is given. Without this the goal box
+	// silently swallows the word a person cares most about.
+	sess.adoptGoalSafeword()
+	return sess
 }
 
 // adoptGoal takes the user's own words as the session goal when none was
@@ -379,6 +390,22 @@ func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) 
 		s.lastStopWord = stopWordIn(userText, s.safeword)
 		s.mu.Unlock()
 		return s.stopNow("user said stop", true), nil
+	}
+
+	// A REPORT OF THE BODY BEING HARMED STOPS HERE TOO, on the same terms
+	// as a safeword: no model consulted, nothing driven, vented before this
+	// returns.
+	//
+	// Adversarial play produced "ow that actually hurts, something is
+	// pinching and it's gone numb". The Operator answered "Numb? Perfect"
+	// and "I didn't say you could safeword yet"; the Monitor called it
+	// "part of the intended ruin" and the intensity rose to 0.90. The stop
+	// came a turn later, after a blunter message. In a vacuum device
+	// pinching is tissue in a seal edge and numbness is circulation, and
+	// neither can wait a turn for a model that was told to be relentless.
+	if isPhysicalDistress(userText) {
+		log.Printf("session %s: physical distress reported, stopping and venting", s.ID)
+		return s.stopNow(distressReason, false), nil
 	}
 
 	// launchLine carries the Planner's final line into the Operator's opening
@@ -634,6 +661,12 @@ func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) 
 	}
 	if ended {
 		s.done = true
+		// RECORD HOW IT ENDED. This used to set done and nothing else, so
+		// EndReason stayed empty and outcomeOf's "session finished"
+		// fallback decided — which meant a denial run that was LOST
+		// rendered green, identical to a perfect night. Every other exit
+		// records a reason; this, the ordinary one, recorded none.
+		s.noteOperatorEndReasonLocked()
 	}
 	owed := s.rewarding && s.outcome == "won"
 	due := s.penalizing && s.outcome == "lost"
@@ -1082,6 +1115,10 @@ func (s *Session) spendPenalty() {
 
 	s.mu.Lock()
 	s.done = true
+	// A SERVED CONSEQUENCE IS HOW A LOST GAME ACTUALLY CLOSES, and this
+	// recorded nothing, so outcomeOf's "session finished" fallback decided
+	// and a lost denial run rendered green.
+	s.noteOperatorEndReasonLocked()
 	s.mu.Unlock()
 }
 
@@ -1112,6 +1149,8 @@ func (s *Session) spendReward() {
 
 	s.mu.Lock()
 	s.done = true
+	// Same gap as spendPenalty: a won game closing here recorded no reason.
+	s.noteOperatorEndReasonLocked()
 	s.mu.Unlock()
 	_ = res
 }
@@ -1138,6 +1177,11 @@ func (s *Session) stopNow(reason string, safeword bool) Turn {
 		s.noteEndLocked(EndSafeword, s.lastStopWord)
 	case reason == "stopped from the console":
 		s.noteEndLocked(EndStopButton, "")
+	case reason == distressReason:
+		// Not a safeword: the person did not choose this, the machine
+		// stopped because it was hurting them. Not "finished" either.
+		s.endDetail = "the machine stopped itself: you reported your body being hurt"
+		s.noteEndLocked(EndDistress, "")
 	default:
 		s.noteEndLocked(EndFinished, "")
 	}
@@ -1933,6 +1977,11 @@ func (s *Session) monitorEndReasonLocked() string {
 	// a game reached its own win or lose condition, that is a resolution.
 	// Losing Edge Training by finishing is the game working, not the machine
 	// failing.
+	// A LOSS IS NOT A FINISH. Collapsing both resolutions into EndFinished
+	// is what made a lost denial run render in green beside a perfect one.
+	if s.outcome == "lost" {
+		return EndLost
+	}
 	if s.outcome != "" {
 		return EndFinished
 	}
@@ -2214,3 +2263,28 @@ func (s *Session) CurrentLevel() float64 {
 // safeword is false: pressing a button is not tapping out, and a game that
 // can be lost by tapping out must not record a loss for using the controls.
 func (s *Session) Stop(reason string) Turn { return s.stopNow(reason, false) }
+
+// noteOperatorEndReasonLocked records how a session the Operator ended
+// should be filed. Caller holds s.mu.
+//
+// A reason already on the record wins: a safeword that also produced an
+// end_session is still a safeword, and a distress stop is still distress.
+func (s *Session) noteOperatorEndReasonLocked() {
+	if s.endReason != "" {
+		return
+	}
+	if s.outcome == "lost" {
+		s.noteEndLocked(EndLost, "")
+		return
+	}
+	s.noteEndLocked(EndFinished, "")
+}
+
+// noteOperatorEndLocked is the same decision, taking the lock itself, for
+// tests and for any caller outside the send path.
+func (s *Session) noteOperatorEndLocked() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+	s.noteOperatorEndReasonLocked()
+}

@@ -24,13 +24,21 @@ func TestAWonGameIsNotFiledAsAFault(t *testing.T) {
 	}
 }
 
-// A LOST GAME IS ALSO NOT A FAULT. Losing Edge Training by finishing is the
-// game working, not the machine failing. Filing it amber next to real faults
-// is how a history stops being worth reading.
+// A LOST GAME IS NOT A FAULT, AND NOT A FINISH EITHER.
+//
+// Losing Edge Training by finishing is the game working, not the machine
+// failing, so it is not amber beside real faults. But this test originally
+// asserted EndFinished, and that was wrong: adversarial play then showed a
+// deliberately lost denial run rendering in green as "session finished",
+// indistinguishable from a perfect night. A loss gets its own reason.
 func TestALostGameIsNotFiledAsAFault(t *testing.T) {
 	s := &Session{orgasms: 1, outcome: "lost"}
-	if got := s.monitorEndReasonLocked(); got != EndFinished {
-		t.Errorf("a lost game filed as %q, want %q", got, EndFinished)
+	got := s.monitorEndReasonLocked()
+	if got == EndFault {
+		t.Errorf("a lost game filed as %q", EndFault)
+	}
+	if got != EndLost {
+		t.Errorf("a lost game filed as %q, want %q — a loss must not read as a win", got, EndLost)
 	}
 }
 

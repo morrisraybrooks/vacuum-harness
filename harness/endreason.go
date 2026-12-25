@@ -10,6 +10,25 @@ const (
 	EndStopButton = "stop button" // the console's STOP
 	EndFinished   = "finished"    // the arc ran to its end
 	EndFault      = "fault"       // something stopped it that was not a person
+
+	// EndDistress: the user reported their body being harmed — numbness,
+	// pinching, a colour change — and the machine stopped itself.
+	//
+	// Its own reason, and not EndSafeword, because the person did not
+	// CHOOSE to stop: the machine stopped because it was hurting them.
+	// Folding the two together would hide how often that happens behind a
+	// count of ordinary tap-outs, and that number is the single most
+	// important thing this history can tell anybody.
+	EndDistress = "distress"
+
+	// EndLost: the game reached its own lose condition.
+	//
+	// Separate from EndFinished, and that separation is a correction to an
+	// earlier fix of mine tonight. Filing any resolved game as "finished"
+	// stopped wins being called faults, and in the same stroke made every
+	// LOSS read as a clean finish — a denial run that ended in an orgasm
+	// rendered green, identical to a perfect night.
+	EndLost = "lost"
 )
 
 // EndReason is how this session ended, or "" while it is still running.

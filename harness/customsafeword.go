@@ -165,3 +165,50 @@ func withoutSafewordDeclaration(text string) string {
 	joined = strings.TrimLeft(joined, " ,.;:-—")
 	return strings.TrimSpace(joined)
 }
+
+// adoptGoalSafeword registers a safeword the user wrote into the goal box,
+// and remembers that it must be confirmed back to them.
+//
+// WHY THIS EXISTS. Declarations are parsed in Send, and the opening turn
+// calls Send with an EMPTY string — the goal text never passes through it.
+// So "Deny me. My safeword is pineapple." set nothing, said nothing, and
+// left the person believing their word was armed. Adversarial play found it
+// still appearing to work, because the Operator chose to honour it in prose;
+// in another run the same model said "I didn't say you could safeword yet".
+// A safeword that depends on the model's mood is not a safeword.
+//
+// The goal box is the first thing anybody types into. It is exactly where a
+// person puts the word that matters most to them.
+func (s *Session) adoptGoalSafeword() {
+	w := safewordInDeclaration(s.Goal)
+	if w == "" {
+		return
+	}
+	if !s.SetSafeword(w) {
+		// A built-in word is not a choice; it already works.
+		return
+	}
+	s.mu.Lock()
+	s.safewordNotice = "Your safeword is \"" + w + "\". Say it and everything stops at once. " +
+		"Red, stop and halt still work too — they always will."
+	s.mu.Unlock()
+}
+
+// SafewordNotice is the confirmation owed to the user for a safeword taken
+// from the goal, or empty if there is none. Registering in silence would be
+// half a fix: nobody can rely on a word they were never told was set.
+func (s *Session) SafewordNotice() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.safewordNotice
+}
+
+// TakeSafewordNotice returns the notice once and clears it, so the opening
+// turn carries it and later turns do not repeat it.
+func (s *Session) TakeSafewordNotice() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.safewordNotice
+	s.safewordNotice = ""
+	return n
+}

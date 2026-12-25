@@ -31,7 +31,7 @@ func handleHistory(mem *chatMemory) http.HandlerFunc {
  .r{font-weight:700;font-size:21px}
  .safeword{color:#e8705a}
  .stop{color:#e8b63a}
- .fault{color:#e07a3a}
+ .fault{color:#e07a3a}.distress{color:#ff4d4d;font-weight:700}.lost{color:#c08a3a}.unknown{color:#8a8a8a}
  .finished{color:#5fbf7a}
  .peak{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
  .goal{color:#bdbdbd;font-size:18px}
@@ -110,6 +110,41 @@ func endingLabel(out chatOutcome) (cls, label string) {
 		cls = "fault"
 		if d := strings.TrimSpace(out.Detail); d != "" {
 			label = "fault — because " + d
+		}
+
+	// THE MACHINE STOPPED BECAUSE IT WAS HURTING SOMEBODY. Its own class
+	// and its own words: not a safeword, because the person did not choose
+	// it, and certainly not "finished". How often this row appears is the
+	// most important thing this page can tell anyone.
+	case "distress":
+		cls = "distress"
+		label = "stopped — you reported your body being hurt"
+		if d := strings.TrimSpace(out.Detail); d != "" && d != label {
+			label = "stopped — " + d
+		}
+
+	// A LOST GAME IS NOT A WIN. A denial run that ended in a finish used to
+	// render in green as "session finished", indistinguishable from a clean
+	// win, because an empty or unknown reason fell through to the finished
+	// class.
+	case "lost":
+		cls = "lost"
+		label = "lost"
+		if d := strings.TrimSpace(out.Detail); d != "" {
+			label = "lost — " + d
+		}
+	case "won":
+		label = "won"
+		if d := strings.TrimSpace(out.Detail); d != "" {
+			label = "won — " + d
+		}
+
+	// AN UNKNOWN OR MISSING REASON IS A GAP IN THE RECORD, not a success.
+	// Painting it green is how a lost denial run passed for a good night.
+	default:
+		if strings.TrimSpace(out.Reason) == "" {
+			cls = "unknown"
+			label = "ended — no reason recorded"
 		}
 	}
 	return cls, label

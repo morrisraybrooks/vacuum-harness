@@ -18,10 +18,18 @@ your body.** 330.2 cm³ of air: large, slow to move.
 
 ```
 feed SOL1 (BCM 17)    vent SOL2 (BCM 27)    sensor MCP3008 ch0
-operating 30–50 mmHg steady    hard cap 75    emergency trip 80
+grip band 10–50 mmHg    hard cap 75    emergency trip 80
 ```
 
-Its pressure is not a sensation control. It is the grip.
+**Its one job is grip.** It is not a sensation control and it is not an
+engorgement control. It holds the cup on your body, and that is all it
+does in this plan.
+
+Engorging the labia is a real thing the machine should eventually do, at
+30–50 mmHg — but it is a **later pattern with its own numbers**, not
+something the shell does as a side effect of holding on. The cup doc's
+"Leg Zone: 30–50 mmHg steady, for engorgement" describes that future
+pattern, not the shell's job today.
 
 ### The insert — the clitoral cylinder
 
@@ -77,27 +85,69 @@ close it.
 
 This is the spine of the design. Breaking it is how someone gets hurt.
 
-| Zone | Owned by | May the Operator drive it? |
+| Zone | Driven by | Bounded by |
 |---|---|---|
-| Shell | The anti-detachment monitor, and you | **No** |
-| Insert | The Operator, within the session cap | Yes |
-| Tank | The tank regulator | No — but they read it and pace to it |
+| Shell | **The Operator** | 10–50 mmHg while the insert is engaged; below 10 clamps up |
+| Insert | The Operator | The session cap |
+| Tank | The tank regulator, automatically | Agents read it and pace to it; they never set duty |
 
-**Why the shell is not the Operator's.** It is the seal. An Operator that
-can lower the shell can detach the cup mid-session, and an Operator that
-can raise it can tighten a seal onto tissue that is already swollen.
-`harness/zoneaction.go` therefore has no `ZoneShell` constant at all —
-`ZoneFor` refuses `shell`, `outer`, `outer_chamber`, `avl` and `tank` by
-name, with a reason. The agents cannot address the shell because the
-vocabulary does not contain it.
+**Decided 2026-12-25: the Operator drives both zones, and the Operator
+owns anti-detachment.** The earlier draft of this plan refused the shell to
+the agents outright. That is no longer the design.
 
-**Claude's call, needs confirming:** the agents are taught both zones and
-can *read* both, but only the insert is theirs to drive. "Handle the
-two-part cup" is read as understand-and-reason-about, not steer. If the
-intent was that the Operator may also set the shell, this table changes
-and so does `zoneaction.go`.
+What replaced the refusal is a bound. The Operator can tighten or ease the
+grip anywhere in the working band; it cannot take the grip off you while
+you are hooked onto the insert. The shell's floor and the vent interlock
+are the whole of the protection, and they are code, not prompt text.
 
----
+### The shell's bounds, exactly
+
+`harness/zoneaction.go` currently has no shell constant at all — `ZoneFor`
+refuses `shell`, `outer`, `outer_chamber`, `avl` and `tank` by name. **That
+has to change**: the Operator now needs a word for the shell. What does not
+change is that every shell setpoint passes through bounds it cannot argue
+with.
+
+| Rule | Behaviour |
+|---|---|
+| Floor, insert engaged | Below 10 mmHg clamps up to 10, and the Operator is told it was clamped |
+| Ceiling | 50 mmHg in the grip band; the 75 mmHg hard cap still stands above it |
+| Venting the shell | Locked until the insert has read zero **for a full second** |
+| Before the session | Shell sits at 0. Nothing to grip: the cup is in your hand |
+| At session start | Seals automatically. Be in position before you click the game |
+
+**Clamp, not refuse** — Claude's call. A refusal makes the Operator retry or
+stall mid-scene; a clamp keeps the machine moving and still records that the
+agent reached for something it could not have. This is what `cap()` already
+does with intensity.
+
+**The one-second hold is a hold, not a sample.** A single noisy reading at
+zero must not unlatch the shell vent. The insert has to stay at zero for a
+continuous second.
+
+### Anti-detachment: the Operator drives, the monitor backstops
+
+The Operator watches the seal and chooses the response. The monitor stops
+being a controller and becomes a backstop with exactly two triggers:
+
+| Trigger | What the monitor does |
+|---|---|
+| No Operator turn for **90 seconds** | Takes the shell back and holds it safe until the Operator speaks again |
+| Hard trip while the insert is engaged | Vents and **ends the session**, logged as a fault |
+
+**Why the 90-second deadline exists.** A hung model's last setpoint stays
+latched, and a dead agent's grip setting looks identical to a live one.
+Without a deadline the backstop never fires, because nothing reports a
+failure — the machine just keeps holding whatever it was last told. Mistral
+turns in this harness have run 30–60 s on a slow turn, so 90 clears a slow
+turn without letting a hung agent own the grip for minutes.
+
+**Why a trip ends the session.** The trip means the seal was failing while
+you were engaged. That is not a scene beat, and an Operator narrating
+through a grip failure is worse than a session that stops and gets
+restarted.
+
+Both numbers are provisional and move on the bench.
 
 ## The agents must be taught the cup
 
@@ -106,12 +156,16 @@ and Monitor prompts currently describe one undifferentiated intensity
 dial. They must instead carry:
 
 1. **There are two chambers, and they are not alike.** The shell holds the
-   cup on. The insert is the sensation. Sizes and why pulsing only works
-   on the small one.
-2. **Anti-detachment owns the outer cup and keeps it attached.** A rising
-   shell reading means the seal is working loose and the monitor will
-   answer it. The Operator does not interpret the shell, does not ask for
-   shell changes, and does not treat a shell event as part of the scene.
+   cup on; its only job is grip. The insert is the sensation. The insert
+   is 10–20x smaller, which is the whole reason pulsing works on it and
+   would do nothing on the shell.
+2. **Anti-detachment is the Operator's job, and it keeps the cup
+   attached.** A shell reading that drifts toward atmosphere means the
+   seal is working loose, and the Operator answers it by taking the shell
+   back up. It can work the grip anywhere in 10–50 mmHg. It cannot go
+   below 10 while the insert is engaged, and it cannot vent the shell
+   until the insert has read zero for a full second — not because it is
+   told not to, but because those are clamped in code.
 3. **The insert is theirs, to the session cap.** Steady or 5–13 Hz. Below
    5 Hz is not a frequency the valves can make — it is dwell, and it is a
    different mode.
@@ -227,6 +281,16 @@ A pattern is a named list of steps on the **insert**. One file,
 `harness.Zone` from `zoneaction.go`, which is what the deleted draft got
 wrong.
 
+**A pattern is a request, not a command.** Clicking one does not reach
+hardware. It goes to the **Planner**, which turns it into a plan the way it
+turns anything else into a plan — so a pattern is automatically fitted to
+the game's cap, and there is never a pattern and an Operator both writing
+the insert. This is the decision that removes the whole precedence problem
+rather than refereeing it.
+
+Clicking a preset mid-session **replans immediately**, on the same path as
+asking for anything else mid-scene.
+
 A step is: hold, ramp, pulse, or rest. Each carries mmHg and seconds, and
 a pulse carries Hz. Patterns are data; the catalog is a map.
 
@@ -236,12 +300,14 @@ exceeds `limits.MaxPressureStimulationMmHg`, or whose pulse Hz is outside
 
 ### Phase B — the runner
 
-Walks the steps against `safety.ZoneRegulator` and `safety.PulseGenerator`
-for the insert. Takes time as an argument the way `TickAt(now)` does, so
-it is testable without sleeping.
+Because a pattern becomes a plan, there is no second runner driving
+hardware. What this phase builds is the **translation**: pattern steps into
+the plan vocabulary the Planner already emits, so the Operator executes a
+pattern exactly as it executes a phase it wrote itself.
 
-It does not touch the shell. It cannot: it is given an insert regulator,
-not a machine.
+If a step cannot be expressed as a plan — a pulse the Operator has no way
+to ask for — that is a gap in the action vocabulary, and it gets fixed in
+`zoneaction.go`, not worked around with a parallel writer.
 
 Stop vents and latches. Pause holds at the current step's level — **not at
 zero**, because dropping the insert to zero and back is itself a
@@ -249,18 +315,23 @@ sensation, and a pause should not be one.
 
 ### Phase C — the UI
 
-Pattern buttons in the sidebar, and a two-zone readout.
+Pattern buttons in the sidebar, and a three-space readout.
 
-Two things the current page does not have:
+Three things the current page does not have:
 
-1. **You can see both chambers, and the tank.** Today the page shows one
-   intensity. Patterns on the insert while the monitor works the shell is
+1. **You can see all three spaces.** Today the page shows one intensity.
+   The Operator working the shell while a pattern plays on the insert is
    two things moving, and one number cannot show that. The tank is the
-   third: when it sags, a pattern stops being able to hit its numbers, and
+   third: when it sags a pattern stops being able to hit its numbers, and
    without the readout that looks like the pattern misbehaving.
-2. **The shell is visibly not a control.** It gets a readout and a vent
-   button, and no slider. The asymmetry is the design, so the page should
-   look asymmetric.
+2. **The shell reads as grip, not as sensation.** It is the only thing
+   holding the cup on you, so its readout says whether it is holding —
+   not how strong it feels. No slider: you do not set the shell, the
+   Operator does, within 10–50.
+3. **You can see the grip is near its floor.** At 10 mmHg the shell is at
+   the bottom of its band, and the cup is close to being held by the
+   insert alone — the part with the 4 mm undercut. That is allowed, and
+   it should not be silent.
 
 Sketch, as it would sit in the sidebar:
 
@@ -270,14 +341,20 @@ Sketch, as it would sit in the sidebar:
 │  INSERT            42 mmHg        │
 │  ████████████░░░░░░░░   cap 70    │
 │                                   │
-│  SHELL             48 mmHg        │
+│  SHELL  grip       48 mmHg        │
 │  ██████████████░░░░░░   holding   │
-│  anti-detachment: watching        │
+│  floor 10          ceiling 50     │
 │                       [ VENT ]    │
 │                                   │
 │  TANK              62 mmHg        │
 │  ██████████████████░░   charging  │
 └───────────────────────────────────┘
+
+at the floor, the shell block reads instead:
+
+│  SHELL  grip       10 mmHg        │
+│  ██░░░░░░░░░░░░░░░░░░   AT FLOOR  │
+│  insert is doing the holding      │
 
 ┌─ PATTERNS ────────────────────────┐
 │  Hold              35, steady     │
@@ -289,6 +366,10 @@ Sketch, as it would sit in the sidebar:
 
 Big type, high contrast, numbers not prose. The running pattern is marked.
 Each zone keeps one colour on every page.
+
+The **VENT** button is disabled, visibly, until the insert has read zero
+for a full second — the same interlock the Operator is held to. A button
+that looks live and does nothing is worse than one that is plainly greyed.
 
 ### Phase D — the agents' understanding
 
@@ -302,7 +383,9 @@ refusal that makes it true whether the model cooperates or not:
 
 | Taught | Enforced by |
 |---|---|
-| Only the insert is yours | `ZoneFor` has no shell constant — already true |
+| The shell has a floor | Nothing yet. `ZoneFor` has no shell constant at all, so this phase both ADDS the word and adds the clamp. Shipping the word without the clamp is the one ordering mistake that must not happen |
+| Shell vent waits for the insert | Nothing yet. Needs a real 1-second hold, not a sample |
+| A silent Operator loses the shell | Nothing yet. 90-second deadline |
 | 5–13 Hz only | `PulseGenerator` clamps — already true |
 | Pace to the tank | Nothing yet. The regulator keeps the tank legal, but no code stops a plan that asks for more than the tank can give; it just quietly undershoots. **This is the gap.** |
 | Never narrate removal under vacuum | Nothing. Prompt-only, and it stays prompt-only unless you want a refusal. |
@@ -320,35 +403,52 @@ Two new things the agents need before they can pace anything:
 
 ## Non-goals
 
-- Driving the shell from a pattern or from an agent.
+- Driving the shell from a **pattern**. Patterns play on the insert only;
+  the Operator drives the shell.
+- Engorging the labia. That is a later pattern with its own numbers.
 - Any pattern that closes or obstructs the open channel.
-- Alternating between zones (until the question above is settled).
+- Alternating between zones. Settled: Alternating means levels.
 - Calibrating the duty→mmHg curve. That is bench work, not UI work.
 - Replacing the chat. Patterns sit beside the agents, not instead of them.
 
 ## Anti-goals — things that would make this a failure even if it ran
 
-- A pattern that can detach the cup.
-- A UI where the shell looks like a volume knob.
+- Anything that can detach the cup while the insert is engaged.
+- Shipping a shell setpoint the Operator can reach before shipping the
+  clamp that bounds it.
+- A UI where the shell looks like a sensation control. It is the grip.
 - A pattern that keeps running after a safeword.
 - An agent that narrates removing the cup under vacuum.
 - Two intensity numbers on screen with no label saying which chamber.
 
 ---
 
-## Open questions
+## Decisions, and when they were made
 
-1. **Pattern vs Operator precedence.** A pattern is running on the insert
-   and the Operator sets an intensity. Who wins? *Not yet answered.*
-2. **Alternating: levels or zones?** See above.
-3. **Does "handle the two-part cup" mean the Operator may set the shell?**
-   This plan assumes not.
-4. **Should a plan the tank cannot sustain be refused, or just undershoot
-   visibly?** Refusing is honest and may feel like the machine arguing.
-   Undershooting is quiet and may read as the pattern being broken. This
-   plan does not choose.
-5. **Do the agents drive the pump at all?** This plan says no — see
-   "Topping the tank off" above.
+Settled with Morris on 2026-12-25. Numbers are provisional until the
+machine runs on the bench; the mechanisms are not.
+
+| # | Decision |
+|---|---|
+| 1 | A preset goes to the **Planner** and becomes a plan. It never reaches hardware directly, so no pattern ever races the Operator |
+| 2 | The Planner fits a preset to the game's cap, like anything else it plans |
+| 3 | Clicking a preset mid-session replans immediately |
+| 4 | The **Operator drives both zones** and owns anti-detachment |
+| 5 | Shell band 10–50 mmHg while the insert is engaged; below 10 **clamps up**, and the Operator is told |
+| 6 | The shell's only job is **grip**. Lip engorgement is a later pattern, 30–50 mmHg |
+| 7 | Shell venting is locked until the insert reads zero for a **continuous second** |
+| 8 | Before a session the shell is at 0 — the cup is in your hand, there is nothing to grip |
+| 9 | At session start the cup **seals automatically**; be in position before clicking the game |
+| 10 | The monitor is a **backstop**: 90 s of Operator silence takes the shell back; a hard trip vents and **ends the session** |
+| 11 | Alternating means **levels** on the insert, never zones |
+| 12 | The tank is watched by the agents and refilled by the code |
+| 13 | Pressure is read as **vacuum below atmosphere** everywhere |
+
+### Still open
+
+- Whether a plan the tank cannot sustain should be refused or should
+  undershoot visibly. The agents can see the tank either way; this is only
+  about whether the machine argues.
 
 ## Still true, and not this plan's job
 

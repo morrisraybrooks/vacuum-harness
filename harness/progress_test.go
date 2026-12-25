@@ -8,12 +8,18 @@ import (
 func TestApplyEvents_EdgeWin(t *testing.T) {
 	g, _ := GameByKey("edge_training") // TargetEdges 10, OrgasmLoses
 	s := &Session{Game: g, startedAt: time.Now()}
+	// An edge is credited once per turn and only at a believable
+	// intensity; see creditEdgeLocked. The win condition under test is
+	// unchanged.
+	s.duty.Level(time.Unix(0, 0), 0.5)
 	// 9 edges: no outcome yet.
 	for i := 0; i < 9; i++ {
+		s.beginTurn()
 		if out := s.applyEvents([]string{"edge"}); out != "" {
 			t.Fatalf("premature outcome at edge %d: %q", i+1, out)
 		}
 	}
+	s.beginTurn()
 	if out := s.applyEvents([]string{"edge"}); out != "won" {
 		t.Fatalf("10th edge should win, got %q", out)
 	}

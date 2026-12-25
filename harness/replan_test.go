@@ -90,6 +90,11 @@ func TestAnEdgeMakesThePlanStale(t *testing.T) {
 	s.eventsAtPlan = 0
 	s.mu.Unlock()
 
+	// An edge is only credited at a believable intensity now; see
+	// creditEdgeLocked. The behaviour under test — a counted edge makes
+	// the plan stale — is unchanged.
+	s.duty.Level(time.Unix(0, 0), 0.5)
+	s.beginTurn()
 	s.applyEvents([]string{"edge"})
 
 	s.mu.Lock()

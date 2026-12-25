@@ -81,3 +81,31 @@ func TestTheRealSendPathRecordsALossAsLost(t *testing.T) {
 		t.Errorf("a lost game recorded %q through the real path, want %q", got, EndLost)
 	}
 }
+
+// THE PER-TURN EDGE CAP RESETS ON A REAL TURN, not just when a test calls
+// beginTurn by hand.
+//
+// Wiring, not decision: creditEdgeLocked can be perfect and still useless
+// if sendInner never resets the counter. Four tests of mine tonight pinned
+// a decision and left the call site loose, so this one drives Send.
+func TestTheEdgeAllowanceResetsOnEachRealTurn(t *testing.T) {
+	reply := `{"say":"edge","events":["edge","edge","edge"],"done":true}`
+	g := Game{Objective: "edge", TargetEdges: 99}
+	s := NewGameSession("t", "edge me", g, stubModel(t, reply), NewLogExecutor(40), "")
+	s.mu.Lock()
+	s.planning = false
+	s.needReplan = false
+	s.mu.Unlock()
+	s.duty.Level(time.Unix(0, 0), 0.5)
+
+	for i := 0; i < 3; i++ {
+		if _, err := s.Send(context.Background(), "go"); err != nil {
+			t.Fatalf("Send %d: %v", i, err)
+		}
+	}
+
+	// Three turns, three claims each. One credited per turn.
+	if got := s.Progress().Edges; got != 3 {
+		t.Errorf("edges = %d after three turns of three claims, want 3", got)
+	}
+}

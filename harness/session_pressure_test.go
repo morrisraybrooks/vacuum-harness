@@ -139,6 +139,11 @@ func TestASessionWithNoSupervisorIsUnaffected(t *testing.T) {
 	// leaving it on would clamp every first command to one step and mask
 	// what this test measures. See TestIntensityCannotJumpStraightToFull.
 	s.rampStep = 0
+	// The silent default ceiling is another separate mechanism: with no
+	// stated limit this session is held at DefaultIntensityLimit (0.60),
+	// which would clamp the 0.80 below and mask what this test measures.
+	// See TestCapAppliesTheSilentDefault for that behaviour on its own.
+	s.SetUserLimit(1.0)
 	// No SetSupervisor at all: dry-run, and every pre-existing test.
 	res := s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 0.8}})
 

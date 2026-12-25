@@ -1,6 +1,9 @@
 package harness
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func freeGame(t *testing.T) Game {
 	t.Helper()
@@ -47,7 +50,17 @@ func TestFreePlayCountsOrgasms(t *testing.T) {
 func TestFreePlayCountsEdges(t *testing.T) {
 	s := NewGameSession("t", "", freeGame(t), nil, NewLogExecutor(10), "")
 
-	s.applyEvents([]string{"edge", "edge", "edge"})
+	// SETUP CHANGED, PURPOSE UNCHANGED. This test exists because free play
+	// was counting no edges at all. It banked three in ONE call at zero
+	// intensity, which creditEdgeLocked now refuses: six such claims in a
+	// single exchange were how Edge Training got won in two turns. The
+	// behaviour under test — free play credits edges — is unchanged, so
+	// the setup now drives them the way a real session does.
+	s.duty.Level(time.Unix(0, 0), 0.5)
+	for i := 0; i < 3; i++ {
+		s.beginTurn()
+		s.applyEvents([]string{"edge"})
+	}
 
 	if got := s.Progress().Edges; got != 3 {
 		t.Errorf("after three edge events, Progress().Edges = %d, want 3", got)
@@ -89,8 +102,11 @@ func TestATargetedGameStillWins(t *testing.T) {
 
 	s := NewGameSession("t", "", edging, nil, NewLogExecutor(10), "")
 
+	// One edge per turn, at a credible intensity — see creditEdgeLocked.
+	s.duty.Level(time.Unix(0, 0), 0.5)
 	var outcome string
 	for i := 0; i < edging.TargetEdges; i++ {
+		s.beginTurn()
 		outcome = s.applyEvents([]string{"edge"})
 	}
 

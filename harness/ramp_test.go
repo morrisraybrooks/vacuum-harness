@@ -6,7 +6,13 @@ import (
 
 func rampSession(t *testing.T) *Session {
 	t.Helper()
-	return NewGameSession("r", "", gameByKey(t, "free"), nil, NewLogExecutor(100), "")
+	s := NewGameSession("r", "", gameByKey(t, "free"), nil, NewLogExecutor(100), "")
+	// These tests are about the RAMP, not about ceilings. A session with no
+	// stated limit is now held at DefaultIntensityLimit, so without this
+	// the ramp has nowhere to climb to and the test measures the cap
+	// instead of the thing it was written for.
+	s.SetUserLimit(1.0)
+	return s
 }
 
 func level(t *testing.T, s *Session, want float64) float64 {

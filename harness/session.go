@@ -130,6 +130,9 @@ type Session struct {
 	// the goal box, cleared once the opening turn has carried it.
 	safewordNotice string
 
+	// edgesThisTurn bounds how many edge claims one exchange may credit.
+	edgesThisTurn int
+
 	// paused holds the machine at rest without ending the session. See
 	// Pause.
 	paused bool
@@ -407,6 +410,11 @@ func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) 
 		log.Printf("session %s: physical distress reported, stopping and venting", s.ID)
 		return s.stopNow(distressReason, false), nil
 	}
+
+	// A fresh exchange: reset the per-turn event allowance. Without this
+	// the cap on edge claims would apply once for the whole session rather
+	// than once per turn. See creditEdgeLocked.
+	s.beginTurn()
 
 	// launchLine carries the Planner's final line into the Operator's opening
 	// turn when the planning stage just ended this call.
@@ -1009,7 +1017,11 @@ func (s *Session) applyEvents(events []string) string {
 	for _, e := range events {
 		switch strings.ToLower(strings.TrimSpace(e)) {
 		case "edge":
-			s.edges++
+			// A claim the duty record contradicts is not counted. See
+			// creditEdgeLocked.
+			if s.creditEdgeLocked() {
+				s.edges++
+			}
 		case "orgasm":
 			s.orgasms++
 		}
@@ -1223,6 +1235,10 @@ func (s *Session) cap() float64 {
 	// latches for the session, and the one the current plan carries, which
 	// does not. See effectiveLimit for why they are kept apart.
 	limit := tightest(s.userLimit, s.plan.LimitIntensity)
+	// A user who has named no limit still gets one. Without this, "more,
+	// harder, max it" reached 1.00 on Free Play and Ruination in three
+	// turns. See DefaultIntensityLimit.
+	limit = tightest(limit, s.silentLimitLocked())
 	ceiling := s.pressureCeiling
 	penalty := s.penalizing
 	s.mu.Unlock()

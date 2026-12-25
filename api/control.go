@@ -381,3 +381,31 @@ func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
 
 	writeJSONResponse(w, http.StatusOK, out)
 }
+
+// handleSystem reports agent liveness, message bus counters and host
+// vitals.
+//
+// Root main.go served GET /api/messagebus, a raw dump of bus counters, and
+// nothing here replaced it. cmd/server builds a SystemMonitor that collects
+// those counters and more, and flags dropped messages as problems — but
+// nothing exposed it, so the richer thing was unreachable while the poorer
+// one was the only readable thing.
+//
+// "monitored" is the field that matters. Reporting ok:true from a server
+// with no monitor wired would be a healthy verdict on a question nobody
+// asked, which is the same class of lie as an empty database reading as an
+// empty one.
+func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
+	f := s.systemHealthOrNil()
+	if f == nil {
+		writeJSONResponse(w, http.StatusOK, map[string]any{
+			"monitored": false,
+			"note":      "no system monitor is wired; nothing is watching agent liveness or the bus",
+		})
+		return
+	}
+	writeJSONResponse(w, http.StatusOK, map[string]any{
+		"monitored": true,
+		"health":    f(),
+	})
+}

@@ -117,6 +117,11 @@ func (s *Server) Init() error {
 	if s.mem.Available() {
 		s.apiServer.SetRecorder(s.mem)
 	}
+	if s.monitor != nil {
+		// A closure, so api does not import monitoring.
+		m := s.monitor
+		s.apiServer.SetSystemHealth(func() any { return m.GetHealth() })
+	}
 	// The seal watch is driven by the SESSION, not by the server: at rest the
 	// AVL reads about atmosphere, which the monitor reads as a failing seal,
 	// so starting it at boot would close the vent and run the pump on an

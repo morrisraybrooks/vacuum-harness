@@ -48,6 +48,9 @@ type Server struct {
 
 	// recorder remembers sessions; nil means nothing is written.
 	recorder SessionRecorder
+
+	// systemHealth reports agent liveness, bus counters and host vitals.
+	systemHealth func() any
 }
 
 // NewServer creates a new API server bound to the loopback interface.
@@ -126,6 +129,23 @@ type SealMonitor interface {
 
 // SetSealMonitor attaches the anti-detachment monitor to the session
 // lifecycle. Optional: with none attached the session behaves as before.
+// SetSystemHealth gives the server a way to report system health.
+//
+// A func returning any, not a typed dependency, so this package does not
+// import monitoring: the command that owns the monitor passes a closure
+// over its GetHealth. Absent, the endpoint says nothing is watching.
+func (s *Server) SetSystemHealth(f func() any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.systemHealth = f
+}
+
+func (s *Server) systemHealthOrNil() func() any {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.systemHealth
+}
+
 // SetRecorder sets where sessions are remembered. Absent, nothing is
 // recorded and everything else is unchanged.
 func (s *Server) SetRecorder(r SessionRecorder) {
@@ -321,6 +341,7 @@ func (s *Server) routerLocked() *mux.Router {
 
 	// Session control. None of these touches the e-stop.
 	router.HandleFunc("/api/v1/knowledge", s.handleKnowledge).Methods("GET")
+	router.HandleFunc("/api/v1/system", s.handleSystem).Methods("GET")
 	router.HandleFunc("/api/v1/session/create", s.handleCreateSession).Methods("POST")
 	router.HandleFunc("/api/v1/session/{id}/start", s.handleStartSession).Methods("POST")
 	router.HandleFunc("/api/v1/session/{id}/pause", s.handlePauseSession).Methods("POST")

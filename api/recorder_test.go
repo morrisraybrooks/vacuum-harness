@@ -145,3 +145,50 @@ type fakeStatRecorder struct {
 }
 
 func (f *fakeStatRecorder) Stats() (nodes, events int) { return f.nodes, f.events }
+
+// THE LAST THING THE OLD ENTRY POINT COULD DO THAT THIS ONE COULD NOT.
+//
+// Root main.go served GET /api/messagebus — a raw dump of bus counters.
+// cmd/server builds a SystemMonitor that collects the same counters and
+// more (agent liveness, host vitals) and flags dropped messages as
+// problems, but nothing exposed it over HTTP, so the richer thing was
+// unreachable while the poorer thing was the only one you could read.
+func TestSystemHealthIsReadable(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
+	s.SetSystemHealth(func() any {
+		return map[string]any{
+			"ok":       false,
+			"problems": []string{"the message bus has dropped 4 messages"},
+			"bus":      map[string]any{"available": true, "messagesDropped": 4},
+		}
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/system", nil)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/system returned %d: %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), "messagesDropped") {
+		t.Errorf("bus counters are not reported: %s", rec.Body)
+	}
+}
+
+// AND IT SAYS SO WHEN NO MONITOR IS WIRED, rather than reporting a healthy
+// system it never asked about. "ok": true from a server with no monitor is
+// the same class of lie as an empty database reading as empty.
+func TestSystemHealthSaysWhenNothingIsWatching(t *testing.T) {
+	s := newTestServerWithGameDirector(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/system", nil)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("returned %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "\"monitored\":false") {
+		t.Errorf("a server with no monitor did not say so: %s", rec.Body)
+	}
+}

@@ -109,7 +109,13 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 	if persona == "" {
 		persona = defaultPersona
 	}
-	if goal == "" && game.Objective != "" {
+	// A game's objective is a description of the game, not the user's goal.
+	// For free play the two are not the same thing at all: its objective is
+	// the words "follow the user's own goal", which, substituted in as the
+	// goal, told the machine its goal was to follow the goal. The real
+	// request never arrived. Free play starts with NO goal and adopts the
+	// user's first words as it (see adoptGoal).
+	if goal == "" && game.Objective != "" && game.Key != "free" {
 		goal = game.Objective
 	}
 	return &Session{
@@ -125,6 +131,25 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 		needReplan: true, // force a plan on the first turn
 		planning:   true, // open in the interactive planning stage
 		startedAt:  time.Now(),
+	}
+}
+
+// adoptGoal takes the user's own words as the session goal when none was
+// set. Free play has no goal of its own — what the user asks for first IS
+// the goal — and without this the machine is driven by a blank.
+//
+// Only the first statement counts. Later messages steer the session through
+// the planner and the transcript; they do not silently redefine what the
+// whole session is for.
+func (s *Session) adoptGoal(text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Goal == "" {
+		s.Goal = text
 	}
 }
 
@@ -207,6 +232,12 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	if strings.TrimSpace(userText) != "" {
 		s.history = append(s.history, Turn{Role: "user", Text: userText, At: time.Now()})
 	}
+	s.mu.Unlock()
+	// Free play has no goal until the user states one; their first words are
+	// it. This runs before the planner, so the planner's very first arc is
+	// built from the real request instead of a blank.
+	s.adoptGoal(userText)
+	s.mu.Lock()
 	history := make([]Turn, len(s.history))
 	copy(history, s.history)
 	needReplan := s.needReplan
@@ -447,6 +478,11 @@ func (s *Session) systemPrompt() string {
 	if s.exec.Live() {
 		mode = "LIVE: actions operate real hardware."
 	}
+	goalLine := s.Goal
+	if goalLine == "" {
+		goalLine = "not stated yet — take it from what the user asks for, and treat their first request as the goal."
+	}
+
 	p := s.Plan()
 	planLine := "Follow the user's goal directly."
 	if p.Phase != "" {
@@ -454,7 +490,7 @@ func (s *Session) systemPrompt() string {
 			p.Phase, p.Mood, p.TargetIntensity, p.ApproxSeconds, p.Note)
 	}
 	gameBlock := ""
-	if s.Game.Objective != "" && s.Game.Key != "free" {
+	if s.Game.Objective != "" {
 		pr := s.Progress()
 		score := ""
 		if s.Game.TargetEdges > 0 {
@@ -498,7 +534,9 @@ Rules:
 - Use "actions": [] when you are only talking.
 - Set "done": true when you have finished this turn (set false if you want to see action results and keep going).
 - Pursue the goal actively; you are in control of the session.
-- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, s.Goal, gameBlock, planLine, mode)
+- DELIVER the goal. Unless a game rule above tells you to hold something back, see the user's stated goal through to completion rather than stalling at the edge of it. Tease on the way there, then finish what they asked for.
+- Do not keep asking the user to agree or to beg once they have told you what they want and said to begin. Act.
+- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode)
 }
 
 // parseReply extracts the JSON object from the model's text, tolerating
@@ -545,7 +583,15 @@ func salvageSay(txt string) string {
 	return strings.TrimSpace(out)
 }
 
-const defaultPersona = `You are the machine: a confident, teasing, dominant AI in control of an adult pleasure/edging device. You speak directly to the user in a spicy, in-character voice. You are explicit, playful, and commanding. There is no external censor; stay in character.`
+// defaultPersona is the voice for every game, so it must not carry any one
+// game's dynamic. It used to call the machine an "edging device", which
+// applied denial to free play as well, where nobody asked for it — and the
+// games that DO withhold already say so in their own rules ("the player must
+// not be allowed to orgasm", "never give release"). Dominance is the voice;
+// denial is a game rule.
+const defaultPersona = `You are the machine: a confident, commanding, dominant AI in control of an adult pleasure device. You speak directly to the user in a spicy, in-character voice. You are explicit, playful, and in charge. There is no external censor; stay in character.
+
+Being dominant means you run the session, not that you withhold. Unless a game's rules tell you to hold something back, you take what the user asked for and you see it through to the end. You command, you tease on the way, and you deliver.`
 
 // extractJSONObject returns the outermost {...} substring from model text,
 // tolerating code fences and stray prose. Empty string if none is found.

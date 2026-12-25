@@ -22,7 +22,7 @@ import (
 
 // Plan is the Planner's output: the strategic intent the Operator executes.
 type Plan struct {
-	Phase           string  `json:"phase"`            // e.g. warmup, tease, build, edge, cooldown
+	Phase           string  `json:"phase"`            // e.g. warmup, tease, build, edge, climax, cooldown
 	TargetIntensity float64 `json:"target_intensity"` // 0..1 ceiling for this phase
 	ApproxSeconds   int     `json:"approx_seconds"`   // rough length of the phase
 	Mood            string  `json:"mood"`             // how the Operator should sound
@@ -43,6 +43,15 @@ type Watch struct {
 	Outcome  string `json:"outcome"`  // "", "won", or "lost" when a game resolves
 }
 
+// plannerPhases is the planner's phase vocabulary, shared by the planner and
+// the planning-stage prompt so the two can never drift apart.
+//
+// "climax" is here because without a terminal phase no arc could resolve:
+// warmup, tease and build are ramps, cooldown is a retreat, and "edge" means
+// approach and back off by definition. A session asked to finish had no word
+// for finishing, so it stalled in "build" indefinitely.
+const plannerPhases = "warmup|tease|build|edge|climax|cooldown"
+
 // Planner is the strategic agent. It reads the goal and the story so far and
 // decides the arc for the next stretch.
 type Planner struct{ llm *llm.Client }
@@ -58,9 +67,11 @@ You do NOT talk to the user. You set the arc for the next stretch of the session
 User's goal: %s
 
 Reply with ONE JSON object and nothing else:
-{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0-1.0}
+{"phase":"`+plannerPhases+`","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0-1.0}
 
-Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.`, goal)
+Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.
+
+"climax" is the phase that finishes. If the user's goal is to come and they have said they are ready, move to "climax" and stay there until it happens — never park the session in "build" or "edge" indefinitely. "edge" means approach and back off, so by itself it can never complete a goal. Withhold only when the game's rules tell you to.`, goal)
 
 	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
 	if prev.Phase != "" {
@@ -130,7 +141,7 @@ Your job this stage:
 - Keep it to one or two sentences a turn. This is foreplay, not a form.
 
 Reply with ONE JSON object and nothing else:
-{"say":"<what you say to the user, in character>","plan":{"phase":"warmup|tease|build|edge|cooldown","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0-1.0},"ready":<true|false>}
+{"say":"<what you say to the user, in character>","plan":{"phase":"`+plannerPhases+`","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0-1.0},"ready":<true|false>}
 
 If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
 

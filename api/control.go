@@ -212,6 +212,11 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	}
 	err := gd.StartGame(id)
 	if err == nil {
+		// After the engine accepted it, so a refused start leaves no trace
+		// of a run that did not happen.
+		if r := s.recorderOrNil(); r != nil {
+			r.SessionStarted(id, map[string]interface{}{"startedVia": "api"})
+		}
 		// Only after the engine accepted the start, so a refused start does
 		// not lock the ceilings down.
 		s.setSessionActive(true)
@@ -266,6 +271,9 @@ func (s *Server) handleEndSession(w http.ResponseWriter, r *http.Request) {
 	}
 	err := gd.EndGame(id, game.GameOutcome(req.Outcome))
 	if err == nil {
+		if r := s.recorderOrNil(); r != nil {
+			r.SessionEnded(id)
+		}
 		// Release the ceilings only on a clean end, or a failed end would
 		// leave them editable while the hardware is still running.
 		s.setSessionActive(false)
@@ -345,4 +353,31 @@ func isKnownOutcome(o string) bool {
 		return true
 	}
 	return false
+}
+
+// handleKnowledge reports what the server remembers.
+//
+// Root main.go served GET /api/knowledge and nothing here replaced it, so
+// the one persistent store in the repo became unreadable when that entry
+// point stopped being run.
+//
+// "recording" is the field that matters. go-sqlite3 needs cgo, so a binary
+// cross-compiled with CGO_ENABLED=0 serves this endpoint perfectly and
+// stores nothing; reporting an empty set would read exactly like an empty
+// database. It says which it is.
+func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"recording": false}
+
+	if rec := s.recorderOrNil(); rec != nil {
+		out["recording"] = true
+		if st, ok := rec.(RecorderStats); ok {
+			nodes, events := st.Stats()
+			out["nodes"] = nodes
+			out["events"] = events
+		}
+	} else {
+		out["note"] = "this build is not persisting anything; sessions are forgotten on exit"
+	}
+
+	writeJSONResponse(w, http.StatusOK, out)
 }

@@ -51,7 +51,14 @@ type Server struct {
 	loadedConfigPath string
 	loadedConfig     config.Config
 	loadedClamps     []config.Clamp
+
+	// mem remembers sessions. Nil-safe: see recorder.
+	mem *recorder
 }
+
+// SetRecorder gives the server its memory, to be handed to the API once it
+// exists. A nil recorder records nothing and changes nothing else.
+func (s *Server) SetRecorder(r *recorder) { s.mem = r }
 
 // NewServer creates a new server
 func NewServer(port int) *Server {
@@ -107,6 +114,9 @@ func (s *Server) Init() error {
 	s.apiServer.SetConfig(s.loadedConfigPath, s.loadedConfig, s.loadedClamps)
 	s.apiServer.SetMessageBus(s.messageBus)
 	s.apiServer.SetOrchestrator(s.orchestrator)
+	if s.mem.Available() {
+		s.apiServer.SetRecorder(s.mem)
+	}
 	// The seal watch is driven by the SESSION, not by the server: at rest the
 	// AVL reads about atmosphere, which the monitor reads as a failing seal,
 	// so starting it at boot would close the vent and run the pump on an
@@ -375,6 +385,9 @@ func main() {
 	debug := flag.Bool("debug", false, "Enable debug mode")
 	bind := flag.String("bind", "127.0.0.1",
 		"Interface to bind. The default keeps the control API off the LAN; widen it deliberately.")
+	dbPath := flag.String("db", knowledgeDBPath(),
+		"Knowledge database. Sessions and events are remembered here; empty disables persistence. "+
+			"NOTE: SQLite needs cgo, so a binary cross-compiled with CGO_ENABLED=0 cannot persist.")
 	cfgPath := flag.String("config", "config/harness.yaml",
 		"Harness config file. Absent means defaults; present but unparseable is fatal.")
 	origins := flag.String("allowed-origins", "",
@@ -382,8 +395,16 @@ func main() {
 			"The server's own origin is always allowed. Empty permits no other page to POST.")
 	flag.Parse()
 
+	// The server's memory. Opened before the server so a failure is on the
+	// screen before anything starts, and closed last so a shutdown still
+	// writes. An unusable database is reported and then ignored: see
+	// recorder.
+	mem := openRecorder(*dbPath)
+	defer mem.Close()
+
 	// Create and initialize server
 	server := NewServer(*port)
+	server.SetRecorder(mem)
 	server.SetBindHost(*bind)
 	server.SetConfigPath(*cfgPath)
 	if *origins != "" {

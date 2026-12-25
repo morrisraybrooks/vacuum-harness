@@ -45,6 +45,9 @@ type Server struct {
 	httpSrv  *http.Server
 
 	hub *streamHub
+
+	// recorder remembers sessions; nil means nothing is written.
+	recorder SessionRecorder
 }
 
 // NewServer creates a new API server bound to the loopback interface.
@@ -92,6 +95,28 @@ func (s *Server) SetMessageBus(bus *core.MessageBus) {
 // SealMonitor is the anti-detachment monitor's lifecycle, as the session
 // drives it. Narrow on purpose: the API layer starts and stops the seal watch,
 // it does not read or change its thresholds.
+// SessionRecorder is the memory the server writes a session's life to.
+//
+// An INTERFACE, like SealMonitor above, so this package never takes on
+// SQLite or cgo: the command that owns the database passes in something
+// that satisfies it. Nothing here fails when it is absent — a build that
+// cannot persist still runs the machine.
+//
+// Neither method returns an error: failing to write history must never fail
+// the request that starts or ends a session on the hardware. The
+// implementation logs its own trouble.
+type SessionRecorder interface {
+	SessionStarted(id string, meta map[string]interface{})
+	SessionEnded(id string)
+}
+
+// RecorderStats is the optional half of a SessionRecorder: how much is
+// stored. A recorder that cannot answer simply does not implement it, and
+// the endpoint reports that it is recording without the counts.
+type RecorderStats interface {
+	Stats() (nodes, events int)
+}
+
 type SealMonitor interface {
 	Start() error
 	Stop() error
@@ -101,6 +126,21 @@ type SealMonitor interface {
 
 // SetSealMonitor attaches the anti-detachment monitor to the session
 // lifecycle. Optional: with none attached the session behaves as before.
+// SetRecorder sets where sessions are remembered. Absent, nothing is
+// recorded and everything else is unchanged.
+func (s *Server) SetRecorder(r SessionRecorder) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recorder = r
+}
+
+// recorderOrNil returns the recorder under the lock.
+func (s *Server) recorderOrNil() SessionRecorder {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.recorder
+}
+
 func (s *Server) SetSealMonitor(m SealMonitor) {
 	s.mu.Lock()
 	s.seal = m
@@ -280,6 +320,7 @@ func (s *Server) routerLocked() *mux.Router {
 	router.HandleFunc("/api/v1/emit/edge", s.handleEmitEdge).Methods("POST", "OPTIONS")
 
 	// Session control. None of these touches the e-stop.
+	router.HandleFunc("/api/v1/knowledge", s.handleKnowledge).Methods("GET")
 	router.HandleFunc("/api/v1/session/create", s.handleCreateSession).Methods("POST")
 	router.HandleFunc("/api/v1/session/{id}/start", s.handleStartSession).Methods("POST")
 	router.HandleFunc("/api/v1/session/{id}/pause", s.handlePauseSession).Methods("POST")

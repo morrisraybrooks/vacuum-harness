@@ -116,6 +116,8 @@ func run(ctx context.Context) error {
 	mux.HandleFunc("/api/chat/pause", handlePause(mgr))
 	mux.HandleFunc("/api/chat/status", handleStatus(mgr))
 	mux.HandleFunc("/api/games", handleGames)
+	mux.HandleFunc("/api/patterns", handlePatterns)
+	mux.HandleFunc("/api/chat/pattern", handlePattern(mgr))
 
 	log.Printf("vacuum chat (%s) listening on http://%s", mode, addr)
 	log.Printf("Settings file: %s", settingsFile)
@@ -412,8 +414,9 @@ func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Goal string `json:"goal"`
-			Game string `json:"game"`
+			Goal    string `json:"goal"`
+			Game    string `json:"game"`
+			Pattern string `json:"pattern"`
 		}
 		// A body that does not parse is refused outright. Folding this into
 		// the "goal or game required" check let a truncated body that had
@@ -423,13 +426,31 @@ func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 			return
 		}
-		// A game or a goal (or both) is required; a game alone is enough.
-		if body.Goal == "" && body.Game == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal or game required"})
+		// A pattern picked before the session starts is validated HERE, at
+		// the boundary, for the same reason handlePattern validates one
+		// mid-session: the page is cached and editable, and an unknown mode
+		// must not reach session creation.
+		goal := body.Goal
+		if body.Pattern != "" {
+			m, err := validatePattern(body.Pattern)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			// It goes in as an opening ask to the Planner, which is decision
+			// 1: a preset becomes a plan and never reaches hardware direct.
+			if goal != "" {
+				goal += " "
+			}
+			goal += patternAsk(m)
+		}
+		// A game, a goal or a pattern is required; any one alone is enough.
+		if goal == "" && body.Game == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal, game or pattern required"})
 			return
 		}
-		s := mgr.CreateGame(body.Goal, body.Game)
-		mem.Started(s.ID, body.Game, body.Goal)
+		s := mgr.CreateGame(goal, body.Game)
+		mem.Started(s.ID, body.Game, goal)
 		// Let the machine take the opening turn from the goal/game.
 		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
 		defer cancel()

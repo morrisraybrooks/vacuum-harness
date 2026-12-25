@@ -63,7 +63,45 @@ const indexHTML = `<!DOCTYPE html>
   #side .sect.fixed, #side .legend.fixed { flex:0 0 auto; }
   #side .sect.grow { flex:1 1 auto; min-height:0; display:flex;
                      flex-direction:column; }
-  #side .sect.grow #games { overflow-y:auto; }
+  /* The flex chain has to run all the way down or the list overflows the
+     rail and the legend lands on top of it: .sect.grow -> .tabpane -> the
+     list. Every link needs min-height:0, which is what lets a flex child
+     shrink below its content and scroll instead of growing. */
+  .tabpane { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  #side .sect.grow #games, #side .sect.grow #patterns {
+    overflow-y:auto; flex:1 1 auto; min-height:0;
+  }
+
+  /* Game / Patterns tabs. Morris asked for real tabs, switchable at any
+     time, rather than one list replacing the other when a session starts. */
+  #tabs { display:flex; gap:1px; background:var(--rule-soft);
+          border:1px solid var(--rule-soft); border-radius:7px;
+          overflow:hidden; margin-bottom:12px; flex:0 0 auto; }
+  .tab { flex:1 1 0; background:var(--panel); border:0; color:var(--dim);
+         font:inherit; font-size:18px; font-weight:600; padding:11px 6px;
+         cursor:pointer; text-align:center; }
+  .tab:hover { background:var(--raised); }
+  .tab[aria-selected="true"] { background:var(--raised); color:var(--ink);
+                               box-shadow:inset 0 -3px 0 var(--signal); }
+  .tabpane[hidden] { display:none; }
+
+  /* A pattern row is a game card with a chamber badge. */
+  #patterns { display:grid; gap:1px; background:var(--rule-soft); }
+  .pat { background:var(--panel); border-left:3px solid transparent;
+         padding:13px 14px; cursor:pointer; }
+  .pat:hover { background:var(--raised); }
+  .pat.sel { background:var(--raised); border-left-color:var(--signal); }
+  .pat .pt { font-size:19px; font-weight:600; }
+  .pat .pd { font-size:15px; color:var(--dim); margin-top:5px;
+             font-variant-numeric:tabular-nums; }
+  .pat .pz { display:inline-block; margin-top:7px; font-size:13px;
+             letter-spacing:.08em; text-transform:uppercase;
+             padding:2px 7px; border-radius:4px; color:var(--bg);
+             background:var(--dim); }
+  .pat .pz.shell { background:#f0a848; }
+  .pat .pz.insert { background:#8affc0; }
+  .pathint { font-size:15px; color:var(--dim); margin:0 2px 11px;
+             line-height:1.45; flex:0 0 auto; }
   #side h2 {
     font-size:17px; font-weight:600; color:var(--dim); margin:0 0 10px;
     padding-bottom:7px; border-bottom:1px solid var(--rule-soft);
@@ -243,8 +281,20 @@ const indexHTML = `<!DOCTYPE html>
     </div>
 
     <div class="sect grow">
-      <h2>Game</h2>
-      <div id="games"></div>
+      <div id="tabs" role="tablist">
+        <button class="tab" id="tab-game" role="tab" aria-selected="true"
+                aria-controls="pane-game">Game</button>
+        <button class="tab" id="tab-pat" role="tab" aria-selected="false"
+                aria-controls="pane-pat">Patterns</button>
+      </div>
+      <div class="tabpane" id="pane-game" role="tabpanel" aria-labelledby="tab-game">
+        <div id="games"></div>
+      </div>
+      <div class="tabpane" id="pane-pat" role="tabpanel" aria-labelledby="tab-pat" hidden>
+        <p class="pathint" id="pathint">Pick one and start, and the Planner
+          builds the session around it.</p>
+        <div id="patterns"></div>
+      </div>
     </div>
 
     <p class="legend fixed">Three agents run a session. <b>Planner</b> sets the
@@ -306,6 +356,7 @@ let sid = null;
 let paused = false;
 let statusTimer = null;
 let selectedGame = '';
+let selectedPattern = '';
 const $ = s => document.querySelector(s);
 const chat = $('#chat');
 
@@ -333,6 +384,60 @@ async function loadGames(){
 }
 
 function esc(t){ const d=document.createElement('div'); d.textContent=t||''; return d.innerHTML; }
+
+// Tabs stay switchable at any time, before and during a session. Neither
+// list is ever hidden by the session starting; what changes is what a click
+// DOES, which the hint line under the patterns spells out.
+function showTab(which){
+  const game = which === 'game';
+  $('#tab-game').setAttribute('aria-selected', game ? 'true' : 'false');
+  $('#tab-pat').setAttribute('aria-selected', game ? 'false' : 'true');
+  $('#pane-game').hidden = !game;
+  $('#pane-pat').hidden = game;
+}
+
+function patternHint(){
+  $('#pathint').textContent = sid
+    ? 'Click one and the Planner replans the live session around it.'
+    : 'Pick one and start, and the Planner builds the session around it.';
+}
+
+async function loadPatterns(){
+  try {
+    const r = await fetch('/api/patterns'); const j = await r.json();
+    const box = $('#patterns');
+    (j.patterns||[]).forEach(p => {
+      const el = document.createElement('div');
+      el.className = 'pat'; el.dataset.key = p.key;
+      // Every figure here is rendered server-side from the profile
+      // constants. Nothing about a pattern is typed into this page.
+      el.innerHTML = '<div class="pt">'+esc(p.title)+'</div>'+
+        '<div class="pd">'+esc(p.detail)+'</div>'+
+        '<span class="pz '+(p.zone==='shell'?'shell':'insert')+'">'+esc(p.zone)+'</span>';
+      el.onclick = () => applyPattern(p, el);
+      box.appendChild(el);
+    });
+  } catch(e){ /* picker is optional */ }
+}
+
+async function applyPattern(p, el){
+  document.querySelectorAll('.pat').forEach(x=>x.classList.remove('sel'));
+  el.classList.add('sel');
+  selectedPattern = p.key;
+  if(!sid){
+    // Pre-session: it is a selection, like picking a game. Start sends it.
+    $('#goal').placeholder = 'Optional: add a twist to '+p.title+'…';
+    return;
+  }
+  // Mid-session: decision 3 — clicking a preset replans immediately. It goes
+  // to the Planner, never at hardware, so it cannot race the Operator.
+  try {
+    addTurn({role:'user', text:'🌀 '+p.title+' — '+p.detail});
+    const j = await post('/api/chat/pattern', {session_id: sid, pattern: p.key});
+    if(j.turn) addTurn(j.turn);
+    if(j.plan) renderStatus(j.plan, null, null, null, false);
+  } catch(e){ showErr(e.message || String(e)); }
+}
 
 function addTurn(t){
   const row = document.createElement('div');
@@ -452,17 +557,26 @@ function endUI(){
 
 $('#start').onclick = async () => {
   const goal = $('#goal').value.trim();
-  if(!goal && !selectedGame) { showErr('Pick a game or type a goal.'); return; }
+  if(!goal && !selectedGame && !selectedPattern) { showErr('Pick a game, a pattern, or type a goal.'); return; }
   showErr(''); setBusy(true);
   try {
-    const j = await post('/api/chat/new',{goal, game:selectedGame});
+    const j = await post('/api/chat/new',{goal, game:selectedGame, pattern:selectedPattern});
     sid = j.session_id;
     $('#mode').textContent = j.live ? 'LIVE HARDWARE' : 'dry-run';
-    const label = (j.game && j.game.key!=='free' ? '🎮 '+j.game.title : '🎯 '+goal);
+    // j.game.key is "" when no game was picked, and "" !== 'free' is true,
+    // so without the key check this took the game branch and rendered a bare
+    // controller emoji with an empty title. That was happening on EVERY
+    // goal-only session. The two other game checks in this file already
+    // guard the key; this one did not.
+    const label = (j.game && j.game.key && j.game.key!=='free' ? '🎮 '+j.game.title
+                  : (selectedPattern ? '🌀 '+selectedPattern : '🎯 '+goal));
     addTurn({role:'user', text:label});
     addTurn(j.turn);
     renderStatus(j.plan, j.watch, j.game, j.progress, j.planning);
+    // The game list goes; the PATTERNS tab stays live, because a preset is
+    // the one picker that still does something once a session is running.
     $('#games').style.display='none';
+    patternHint();
     $('#goalbar').style.display='none';
     $('#sendbar').style.display='flex';
     $('#ctlbar').style.display='block';
@@ -570,6 +684,9 @@ $('#send').onclick = async () => {
 $('#goal').addEventListener('keydown', e => { if(e.key==='Enter') $('#start').click(); });
 $('#msg').addEventListener('keydown', e => { if(e.key==='Enter') $('#send').click(); });
 loadGames();
+loadPatterns();
+$('#tab-game').onclick = () => showTab('game');
+$('#tab-pat').onclick  = () => showTab('pat');
 </script>
 </body>
 </html>`

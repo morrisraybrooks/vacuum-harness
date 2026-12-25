@@ -116,6 +116,13 @@ type Session struct {
 	// latches: only the user lowering it changes it. Distinct from
 	// Plan.LimitIntensity, which the model also writes. See effectiveLimit.
 	userLimit float64
+	// goalFromUser records that the Goal is the USER'S words, not the game's
+	// objective substituted in below. Only a number the user states arms the
+	// climax floor or the hard gate. See effectiveTargetLocked.
+	goalFromUser bool
+	// extraOrgasms counts the times the user has asked for one more after
+	// reaching the number their goal named. See noteAnotherRequestLocked.
+	extraOrgasms int
 
 	// planning is true during the opening planning stage, when the Planner
 	// talks WITH the user to agree the arc before the Operator runs anything.
@@ -147,24 +154,35 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 	// goal, told the machine its goal was to follow the goal. The real
 	// request never arrived. Free play starts with NO goal and adopts the
 	// user's first words as it (see adoptGoal).
+	//
+	// AND THE OBJECTIVE IS NOT A COUNT. goalClimaxTarget used to mine a
+	// number out of whatever sat in Goal, so every denial game asked for one
+	// orgasm: "without letting them finish", "firmly denying release",
+	// "may and may not finish", "the orgasm is ruined" each read as a
+	// request to finish. The climax floor armed in all four — driving to the
+	// floor and telling the Operator not to back off and not to edge, in the
+	// games whose whole point is that nobody finishes. goalFromUser is what
+	// keeps a count to the person who can actually ask for one.
+	goalFromUser := goal != ""
 	if goal == "" && game.Objective != "" && game.Key != "free" {
 		goal = game.Objective
 	}
 	return &Session{
-		ID:         id,
-		Goal:       goal,
-		Game:       game,
-		llm:        client,
-		exec:       exec,
-		persona:    persona,
-		maxSteps:   4,
-		planner:    NewPlanner(client),
-		monitor:    NewMonitor(client),
-		rewardRoll: func() float64 { return rand.Float64() },
-		rampStep:   maxRampStep,
-		needReplan: true, // force a plan on the first turn
-		planning:   true, // open in the interactive planning stage
-		startedAt:  time.Now(),
+		ID:           id,
+		Goal:         goal,
+		goalFromUser: goalFromUser,
+		Game:         game,
+		llm:          client,
+		exec:         exec,
+		persona:      persona,
+		maxSteps:     4,
+		planner:      NewPlanner(client),
+		monitor:      NewMonitor(client),
+		rewardRoll:   func() float64 { return rand.Float64() },
+		rampStep:     maxRampStep,
+		needReplan:   true, // force a plan on the first turn
+		planning:     true, // open in the interactive planning stage
+		startedAt:    time.Now(),
 	}
 }
 
@@ -184,6 +202,8 @@ func (s *Session) adoptGoal(text string) {
 	defer s.mu.Unlock()
 	if s.Goal == "" {
 		s.Goal = text
+		// These ARE the user's words, so a number in them counts.
+		s.goalFromUser = true
 	}
 }
 
@@ -278,6 +298,9 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// A ceiling the user states binds from the moment they say it, and
 	// latches; see noteUserLimitLocked.
 	s.noteUserLimitLocked(userText)
+	// Asking for another after the goal is met raises the target and sends
+	// the session back to the planner.
+	s.noteAnotherRequestLocked(userText)
 	s.leaveplanningIfToldLocked(userText)
 	history := make([]Turn, len(s.history))
 	copy(history, s.history)
@@ -1195,6 +1218,29 @@ func (s *Session) execCapped(a Action) Result {
 		return Result{Action: a, OK: false, Detail: "session is over"}
 	}
 
+	// THE GATE. Once the count reaches the number the user named, stimulation
+	// stops here, in code. Prompt instructions reduced the over-delivery
+	// three separate times and never ended it, because the Operator's event
+	// reporting is not under code control; this does not ask.
+	//
+	// It refuses stimulation only. Coming down and venting are not
+	// stimulation and are never blocked — a gate that caught windDown would
+	// pin the machine at whatever the last climax step set, and one that
+	// caught end_session would be a safety fault, not a safeguard.
+	//
+	// The user reopens it by asking for another, which raises the target and
+	// goes back to the planner: see noteAnotherRequestLocked.
+	if isStimulation(a) {
+		s.mu.Lock()
+		met := s.goalMetLocked()
+		target := s.effectiveTargetLocked()
+		s.mu.Unlock()
+		if met {
+			return Result{Action: a, OK: false, Detail: fmt.Sprintf(
+				"refused: the goal of %d orgasm(s) is met; say you want another to go on", target)}
+		}
+	}
+
 	// Pressure comes before the cap arithmetic and before the executor. A
 	// sensor saying stop is not a number to clamp against.
 	stop, zero := s.pressureCap()
@@ -1322,6 +1368,13 @@ var denialWords = []string{
 	"no orgasm", "no orgasms", "don't let me come", "dont let me come",
 	"do not let me come", "deny me", "denial", "no finish", "without coming",
 	"without finishing", "not allowed to come", "no release",
+	// The denial games' own objectives, which used to read as requests to
+	// finish: see NewGameSession.
+	"without letting them finish", "without letting me finish",
+	"letting them finish", "letting me finish",
+	"dont let me finish", "don't let me finish", "do not let me finish",
+	"denying release", "denying", "denied", "ruined", "ruin",
+	"may and may not finish", "not finish",
 }
 
 // numberWords are the counts a person actually says out loud.
@@ -1409,7 +1462,7 @@ func (s *Session) climaxDueLocked() bool {
 	if s.planning {
 		return false
 	}
-	target := goalClimaxTarget(s.Goal)
+	target := s.effectiveTargetLocked()
 	if target <= 0 {
 		return false
 	}
@@ -1588,7 +1641,7 @@ func (s *Session) effectiveLimitLocked(planLimit float64) float64 {
 // The exact complement of climaxDueLocked for a goal that names a number:
 // the machine is either still working toward it or finished with it.
 func (s *Session) goalMetLocked() bool {
-	target := goalClimaxTarget(s.Goal)
+	target := s.effectiveTargetLocked()
 	if target <= 0 {
 		return false
 	}
@@ -1612,4 +1665,102 @@ func (s *Session) windDown(reason string) Result {
 	})
 	log.Printf("session %s: %s — intensity returned to 0", s.ID, reason)
 	return res
+}
+
+// anotherWords are the ways a person asks for one more.
+// RAISING THE TARGET AUTHORISES MORE STIMULATION, so it takes a clear ask.
+//
+// This list used to hold "keep going", "don't stop", "carry on" and a bare
+// "more", and that defeated the gate completely: a user who encourages the
+// machine every turn — which is what people do — raised the target every
+// turn, so the count and the number it was measured against climbed
+// together and the gate never once fired. Three live runs, five asks, zero
+// refusals, a goal of two reaching seven.
+//
+// Encouragement is not a request for another orgasm. Someone who wants one
+// can say so, and until they do the machine stays at the gate.
+var anotherWords = []string{
+	" again ", " another ", " one more ", " once more ",
+	" one more time ", " go again ", " round two ",
+}
+
+// isAnotherRequest reports whether the user is asking for one more finish.
+//
+// A safeword is never one, whatever else the sentence says.
+func isAnotherRequest(text string) bool {
+	if isStop(text) {
+		return false
+	}
+	words := safewordFields(text)
+	if len(words) == 0 {
+		return false
+	}
+	joined := " " + strings.Join(words, " ") + " "
+	for _, w := range anotherWords {
+		if strings.Contains(joined, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// effectiveTargetLocked is how many orgasms the session is working toward:
+// the number the goal named, plus one for each time the user has asked for
+// another after reaching it. Caller holds s.mu.
+func (s *Session) effectiveTargetLocked() int {
+	// Only the user's own words carry a count. See goalFromUser.
+	if !s.goalFromUser {
+		return 0
+	}
+	base := goalClimaxTarget(s.Goal)
+	if base <= 0 {
+		return 0
+	}
+	return base + s.extraOrgasms
+}
+
+// noteAnotherRequestLocked raises the target by one when the user asks for
+// another AFTER the goal has been met, and sends the session back to the
+// planner to build the arc for it. Caller holds s.mu.
+//
+// THE GATE IS LIFTED BY THE USER, NEVER BY THE MACHINE TALKING ITSELF ROUND.
+// The number they named is the number they agreed to; another one is a new
+// decision, and it is theirs. Raising the target here is what reopens
+// execCapped, and needReplan is what makes the planner lay out how to get
+// there rather than the Operator simply carrying on.
+//
+// While the goal is still SHORT this does nothing: "don't stop" during the
+// first one is encouragement, not a request for a third. So each ask is
+// worth exactly one more, never an open licence.
+func (s *Session) noteAnotherRequestLocked(text string) {
+	if s.done || s.planning {
+		return
+	}
+	if !s.goalMetLocked() {
+		return
+	}
+	if !isAnotherRequest(text) {
+		return
+	}
+	s.extraOrgasms++
+	s.needReplan = true
+	log.Printf("session %s: user asked for another after meeting their goal — target now %d, replanning",
+		s.ID, s.effectiveTargetLocked())
+}
+
+// isStimulation reports whether an action drives the body rather than
+// talking to it or bringing it down.
+//
+// Setting the level to ZERO is not stimulation: windDown uses it, and a gate
+// that blocked it would pin the machine at whatever the last climax step
+// set. Nor is end_session, which is the vent.
+func isStimulation(a Action) bool {
+	switch a.Type {
+	case ActionPulse, ActionTens:
+		return true
+	case ActionSetIntensity:
+		return num(a.Params, "level") > 0
+	default:
+		return false
+	}
 }

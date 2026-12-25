@@ -75,7 +75,11 @@ func TestMetAndDueAreNeverBothTrue(t *testing.T) {
 // otherwise leave the pump wherever the last climax action put it until the
 // user happens to say something.
 func TestMeetingTheGoalBringsTheIntensityDown(t *testing.T) {
-	s := goalSession(t, "two orgasms", 2)
+	// Start one SHORT of the goal: the hard gate refuses stimulation once the
+	// goal is met, so driving the level up has to happen while there is
+	// still one to go — which is also the only order a real session can run
+	// in. Reaching the number is what the wind-down then responds to.
+	s := goalSession(t, "two orgasms", 1)
 
 	// Drive it up the way a climax step would. The ramp limiter caps a
 	// single step to maxRampStep, so it is disabled here: this test is about
@@ -84,6 +88,11 @@ func TestMeetingTheGoalBringsTheIntensityDown(t *testing.T) {
 	s.rampStep = 0
 	s.mu.Unlock()
 	s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]interface{}{"level": 0.95}})
+
+	// Now the second one lands.
+	s.mu.Lock()
+	s.orgasms = 2
+	s.mu.Unlock()
 	if got := s.Progress().DutyPeak; got < 0.5 {
 		t.Fatalf("precondition: the level should be high, duty peak %.2f", got)
 	}

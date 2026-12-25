@@ -99,7 +99,11 @@ func main() {
 		if len(turn.Actions) > 0 {
 			fmt.Printf("ACTIONS (%d):\n", len(turn.Actions))
 			for _, a := range turn.Actions {
-				fmt.Printf("   - %-16s %v\n", a.Action.Type, a.Action.Params)
+				status := "ok"
+				if !a.OK {
+					status = "REFUSED: " + a.Detail
+				}
+				fmt.Printf("   - %-16s %-34v %s\n", a.Action.Type, a.Action.Params, status)
 			}
 		} else {
 			fmt.Printf("ACTIONS: none\n")

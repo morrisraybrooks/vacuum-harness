@@ -427,6 +427,17 @@ async function post(url, body){
 function endUI(){
   $('#msg').placeholder='Session ended. Reload to play again.';
   $('#msg').disabled=true; $('#send').disabled=true;
+  // The controls stop being controls once the session is over. They are
+  // safe to press — STOP just re-vents and PAUSE refuses a finished
+  // session — but a live-looking STOP on a machine that is already stopped
+  // is the kind of thing you learn to distrust, and this is the one button
+  // that has to be believed.
+  stopStatusPolling();
+  const bs = $('#bStop'), bp = $('#bPause');
+  if(bs){ bs.disabled = true; bs.style.opacity = '0.4'; bs.style.cursor = 'default'; }
+  if(bp){ bp.disabled = true; bp.style.opacity = '0.4'; bp.style.cursor = 'default'; }
+  const ci = $('#ctlinfo');
+  if(ci){ ci.innerHTML = 'session ended<br>machine is in its safe state'; }
 }
 
 $('#start').onclick = async () => {

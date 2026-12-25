@@ -121,10 +121,9 @@ const livePageHTML = `<!DOCTYPE html>
 
   <p class="note">
     This is the real agent system on the real message bus — the dialogue agent,
-    the game director and the other six. <b>Free Play</b> starts the
-    <code>easy</code> preset: the agent system has no true free-play mode, which
-    is a harness-catalog idea, so this is the closest it has. <b>Edge
-    Training</b> is the first real game. <b>Emit an edge</b> stands in for the
+    the game director and the other six. <b>Free Play</b> runs the
+    <code>free_play</code> preset: no rules, no targets, release allowed.
+    <b>Edge Training</b> withholds it. <b>Emit an edge</b> stands in for the
     arousal analyst, which needs hardware.
   </p>
 
@@ -165,7 +164,7 @@ const livePageHTML = `<!DOCTYPE html>
   }
 
   document.getElementById('b-free').onclick = function () {
-    startGame('easy').catch(function (e) { alert('Free Play: ' + e.message); });
+    startGame('free_play').catch(function (e) { alert('Free Play: ' + e.message); });
   };
   document.getElementById('b-edge').onclick = function () {
     startGame('edge_training').catch(function (e) { alert('Edge Training: ' + e.message); });

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +77,13 @@ const (
 type GameType string
 
 const (
+	// TypeFreePlay is open play: no rules, no targets, nothing to win or
+	// lose, and release allowed. It existed as core.GameTypeFreePlay with
+	// nothing building it, so the UI's "Free Play" button ran the "easy"
+	// preset instead — TypeEdgeTraining with AllowOrgasms false. The agent
+	// side's free play was therefore edge training that denied you, the
+	// same defect the harness side had.
+	TypeFreePlay       GameType = "free_play"
 	TypeEdgeTraining   GameType = "edge_training"
 	TypeDenial         GameType = "denial"
 	TypeOrgasmControl  GameType = "orgasm_control"
@@ -423,6 +431,23 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			DurationMs:          1800000,
 			TargetEdges:         10,
 			TargetScore:         500.0,
+			IntensityMultiplier: 1.0,
+			EnableRules:         false,
+			AllowOrgasms:        true,
+			OrgasmPenalty:       "none",
+		}
+	case "free_play", "freeplay", "free":
+		// Open play. Nothing to win, nothing to lose, nothing withheld: the
+		// ceiling is full and release is allowed, because the point of free
+		// play is that the user's own goal is the goal.
+		//
+		// Deliberately NOT reachable from the default branch — an
+		// unrecognised preset name must not silently drop every limit.
+		return GameConfig{
+			GameType:            TypeFreePlay,
+			GameMode:            ModeSinglePlayer,
+			GameDifficulty:      DifficultyNormal,
+			UseInfiniteDuration: true,
 			IntensityMultiplier: 1.0,
 			EnableRules:         false,
 			AllowOrgasms:        true,
@@ -1416,6 +1441,14 @@ func (d *GameDirector) checkCompletion(session *GameSession) {
 func (d *GameDirector) createRules(config GameConfig) []GameRule {
 	rules := make([]GameRule, 0)
 
+	// EnableRules was declared, set by every preset, and read by nothing:
+	// these rules were appended unconditionally. Free play came back from
+	// the API carrying three enforced rules, rule_edge_target among them —
+	// an edge target in a game with no targets.
+	if !config.EnableRules {
+		return rules
+	}
+
 	// Motion violation rule
 	rules = append(rules, GameRule{
 		ID:          "rule_motion_violation",
@@ -1767,7 +1800,7 @@ func (d *GameDirector) ResetStatistics() {
 
 func (d *GameDirector) validateConfig(config GameConfig) error {
 	// Validate game type
-	validTypes := []GameType{TypeEdgeTraining, TypeDenial, TypeOrgasmControl, TypePatternPlay, TypeEndurance, TypeIntensity, TypeRuination, TypeMultipleOrgasm, TypeCustom}
+	validTypes := []GameType{TypeFreePlay, TypeEdgeTraining, TypeDenial, TypeOrgasmControl, TypePatternPlay, TypeEndurance, TypeIntensity, TypeRuination, TypeMultipleOrgasm, TypeCustom}
 	valid := false
 	for _, t := range validTypes {
 		if t == config.GameType {
@@ -2382,8 +2415,19 @@ func (d *GameDirector) GetCapabilities() core.AgentCapabilities {
 // Utility Functions
 // =============================================================================
 
+// toLower lowercases a string.
+//
+// It used to be `return "" // Simplified`, a stub that returned the empty
+// string for every input. Its only caller is GetGameConfigPreset, which
+// lowercases the requested name before matching it, so every preset name
+// became "", matched no case, and fell to the default — EVERY preset in the
+// agent system returned DefaultGameConfig(), edge training with orgasms
+// forbidden. Six games were listed and all six started the same one.
+//
+// Nothing tested it, and the one preset that appeared to work did so only
+// because the broken default happened to be edge training.
 func toLower(s string) string {
-	return "" // Simplified
+	return strings.ToLower(s)
 }
 
 // Prevent unused import warnings

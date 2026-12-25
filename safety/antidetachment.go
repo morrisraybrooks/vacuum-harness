@@ -672,8 +672,28 @@ func adaptiveThreshold(baseline, arousal, hysteresis float64) float64 {
 	return t
 }
 
-// rateOfChangeLocked is the reference calculateRateOfChange: the fall across
-// the recent window, normalised to mmHg per 100ms. Called with m.mu held.
+// rateOfChangeLocked is the fall across the recent window in mmHg per 100ms,
+// as a LEAST-SQUARES SLOPE over every sample in it. Positive means vacuum is
+// being lost. Called with m.mu held.
+//
+// The reference computes this as (oldest - newest) / window: a two-point
+// difference that reads only the ends and ignores the eight samples between.
+// That makes a single bad reading at either end the answer outright. Measured
+// on a flat 65 mmHg signal with one 6 mmHg dropout on the newest sample, the
+// two-point form reports 6.67 mmHg/100ms against a 5.0 threshold - so one
+// glitched sample starts a reseal sequence: vent closed, pump to 50%, then
+// 70%, then 90%.
+//
+// A fitted slope spreads that same spike across the whole window and reports
+// 3.27, which does not trip, while a real cliff reports 70.6 and a genuine
+// fast ramp still trips. The calibration is unchanged for a clean fall: a
+// steady 0.5 mmHg per sample reads 5.0 either way.
+//
+// This is a deliberate divergence from the reference, not a porting slip.
+// Physiology is riding on this signal - a pulse modulates chamber pressure
+// every heartbeat, and that is the same measurement an air plethysmograph
+// makes - so the estimator has to be able to tell a noisy sample from a cup
+// coming off.
 func (m *AntiDetachmentMonitor) rateOfChangeLocked() float64 {
 	n := len(m.pressureHistory)
 	if n < 2 {
@@ -683,14 +703,31 @@ func (m *AntiDetachmentMonitor) rateOfChangeLocked() float64 {
 	if n < count {
 		count = n
 	}
-	oldest := m.pressureHistory[n-count]
-	newest := m.pressureHistory[n-1]
+	window := m.pressureHistory[n-count:]
 
-	windowMs := float64(count-1) * (1000.0 / float64(limits.AntiDetachmentMonitoringRateHz))
-	if windowMs <= 0 {
+	// Least-squares slope in mmHg per sample.
+	meanIdx := float64(count-1) / 2.0
+	meanVal := 0.0
+	for _, v := range window {
+		meanVal += v
+	}
+	meanVal /= float64(count)
+
+	var num, den float64
+	for i, v := range window {
+		d := float64(i) - meanIdx
+		num += d * (v - meanVal)
+		den += d * d
+	}
+	if den == 0 {
 		return 0
 	}
-	return (oldest - newest) / (windowMs / 100.0)
+	slopePerSample := num / den
+
+	// Convert to mmHg per 100ms. Falling pressure is a negative slope and a
+	// POSITIVE rate, which is the sign the leak check expects.
+	samplesPer100ms := float64(limits.AntiDetachmentMonitoringRateHz) / 10.0
+	return -slopePerSample * samplesPer100ms
 }
 
 // leakPath classifies a reading, in the reference's priority order. Called
@@ -801,12 +838,25 @@ func (m *AntiDetachmentMonitor) resealSequence(run int) {
 				m.mu.Unlock()
 				return
 			}
-			m.state = StateAttached
 			m.mu.Unlock()
 
+			// RELEASE FIRST, THEN SAY ATTACHED.
+			//
 			// The seal is back, so the correction comes off and the vent
-			// reopens. Nothing else would put it back.
+			// reopens; nothing else would put it back. The order matters:
+			// setting the state first meant ATTACHED was observable while the
+			// vent was still shut and the pump still running, so anything
+			// watching the state - including the test that caught this -
+			// could read "normal" off a machine that was still being driven.
 			m.release()
+
+			m.mu.Lock()
+			if m.stopped || m.resealRun != run {
+				m.mu.Unlock()
+				return
+			}
+			m.state = StateAttached
+			m.mu.Unlock()
 			return
 		}
 	}

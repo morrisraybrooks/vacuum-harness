@@ -143,3 +143,32 @@ func TestTheBriefingNoLongerDeniesTheShellAnyEffectRole(t *testing.T) {
 		t.Error("the briefing does not name the labia preset, so the shell's one effect role is invisible to the agents")
 	}
 }
+
+// THE AGENTS MUST NOT CLAIM TO KNOW WHERE THE CUP IS.
+//
+// Morris settled this on 2026-12-25: "the user or the Dom is to check
+// placement ok you or the machine has no way of telling." He is right, and it
+// is the conclusion the sensors force — three pressure channels prove a seal
+// is holding and say nothing about what the seal is around.
+//
+// FDA named misplacement as one of two risks to health for this device class.
+// The machine cannot answer it, so the failure mode left is an agent
+// ANSWERING IT ANYWAY: "the cup is seated correctly", "you're positioned
+// well". That is the same shape as every other defect this session — the
+// model's goodwill standing in for a guarantee — except here there is no
+// clamp to put underneath it, because there is no measurement to clamp. The
+// only fix available is telling them not to, so this test pins that it is
+// told.
+func TestTheBriefingForbidsClaimingPlacement(t *testing.T) {
+	b := flatCase(shellBriefing())
+	for _, want := range []string{
+		"WHERE THE CUP IS SITTING IS NOT SOMETHING YOU CAN KNOW",
+		"says NOTHING about what the seal is around",
+		"never tell her the cup is placed correctly",
+		"say plainly that you cannot tell",
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the briefing does not contain %q", want)
+		}
+	}
+}

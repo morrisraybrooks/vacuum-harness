@@ -2260,3 +2260,25 @@ func getArousalLevelIndex(al ArousalLevel) int {
 		return 0
 	}
 }
+
+// SensorsWired reports whether this analyst has any sensor input at all.
+//
+// With none, it does not report an error or a bad reading: readSensorsLocked
+// collects nothing, calculateArousalLevel returns (0, 0, 0), and no edge or
+// orgasm is ever detected. It fails silent, so a starved analyst is
+// indistinguishable from a calm session, and the feature simply does not
+// exist while the agent reports healthy.
+//
+// In production SetSensorCallbacks was called nowhere — every caller was a
+// test. This is how that becomes visible rather than invisible.
+func (a *ArousalAnalyst) SensorsWired() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	return a.readHeartRateSensor != nil ||
+		a.readBreathingSensor != nil ||
+		a.readMotionSensor != nil ||
+		a.readTemperatureSensor != nil ||
+		a.readPressureSensor != nil ||
+		a.readGenericSensor != nil
+}

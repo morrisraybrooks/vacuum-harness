@@ -1929,3 +1929,18 @@ var _ = rand.Seed
 func init() {
 	rand.Seed(time.Now().UnixNano())
 }
+
+// SensorsWired reports whether this analyst has any sensor input at all.
+//
+// With none it reports no fluid forever, which is indistinguishable from a
+// dry session. SetSensorCallbacks was called only from tests; see
+// ArousalAnalyst.SensorsWired for the same defect.
+func (a *FluidAnalyst) SensorsWired() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	return a.readWeightSensor != nil ||
+		a.readCapacitiveSensor != nil ||
+		a.readTemperatureSensor != nil ||
+		a.readUltrasonicSensor != nil
+}

@@ -967,11 +967,22 @@ func (kg *KnowledgeGraph) StartSession(sessionID, userID string, metadata map[st
 	return kg.AddNode(sessionNode)
 }
 
-// EndSession ends a session
+// EndSession records that a session ended.
+//
+// This used to be `// For now, just a placeholder` with `return nil`, so
+// every caller got a success and nothing was written: a graph of sessions
+// that never end cannot say how long anything took, and the session is the
+// unit every other node hangs off. An id that was never started is now an
+// error rather than another silent success.
 func (kg *KnowledgeGraph) EndSession(sessionID string) error {
-	// Could add end timestamp or other cleanup
-	// For now, just a placeholder
-	return nil
+	node, ok := kg.GetNode(sessionID)
+	if !ok {
+		return fmt.Errorf("session %q was never started", sessionID)
+	}
+
+	node.SetData("endedAt", time.Now().UTC().Format(time.RFC3339Nano))
+
+	return kg.UpdateNode(node)
 }
 
 // GetSessionNodes gets all nodes for a session

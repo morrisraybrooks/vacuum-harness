@@ -1405,3 +1405,18 @@ func (a *MotionJudgeAgent) GetCapabilities() core.AgentCapabilities {
 
 // Prevent unused import warnings
 var _ = log.Println
+
+// SensorsWired reports whether this judge has a motion data source.
+//
+// It is the worst-off of the three starved agents: SetMotionDataCallback is
+// called nowhere in the codebase, not even in a test, so getMotionDataFunc
+// is permanently nil and the polling loop in the detection goroutine does
+// nothing on every tick. Its only other input is MessageMotionData, which
+// nothing publishes. It cannot receive anything, and reports no violations
+// forever — which looks exactly like good behaviour.
+func (a *MotionJudgeAgent) SensorsWired() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	return a.getMotionDataFunc != nil
+}

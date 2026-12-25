@@ -212,6 +212,13 @@ func (s *Server) initAgents() error {
 		monitor,
 	}
 
+	// Say which agents were started blind. Three of them have no sensor
+	// input in production and fail silent; see blindAgents.
+	if blind := blindAgents(agents...); len(blind) > 0 {
+		log.Printf("WARNING: %d agent(s) started with NO sensor input and will "+
+			"report nothing forever: %s", len(blind), strings.Join(blind, ", "))
+	}
+
 	// Register agents with orchestrator
 	for _, agent := range agents {
 		if err := s.orchestrator.RegisterAgent(agent); err != nil {
@@ -429,4 +436,40 @@ func runServer(ctx context.Context, s lifecycle) error {
 	<-ctx.Done()
 	log.Println("Received interrupt signal, shutting down...")
 	return nil
+}
+
+// sensorAgent is any agent that can say whether it has sensor input.
+type sensorAgent interface {
+	SensorsWired() bool
+	GetName() string
+}
+
+// blindAgents names the agents that were started with no sensor input.
+//
+// The fluid analyst, the arousal analyst and the motion judge are all
+// constructed, registered on the bus and started here with nothing wired:
+// SetSensorCallbacks had no production caller at all, and
+// SetMotionDataCallback had no caller anywhere, test or otherwise. Each
+// fails SILENT rather than loudly — no fluid, no edges, no violations,
+// forever — so a starved agent reads exactly like a quiet session and the
+// server reported eight healthy agents.
+//
+// This does not invent a sensor. It stops the silence from passing for
+// health, which is the same rule the guardian's missing temperature sensor
+// and its hardware-fault source already follow.
+//
+// An agent with no sensors to wire is not blind; it is not a sensor agent,
+// and listing it would turn this into noise.
+func blindAgents(agents ...core.Agent) []string {
+	var blind []string
+	for _, a := range agents {
+		s, ok := a.(sensorAgent)
+		if !ok {
+			continue
+		}
+		if !s.SensorsWired() {
+			blind = append(blind, s.GetName())
+		}
+	}
+	return blind
 }

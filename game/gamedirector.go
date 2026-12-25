@@ -95,6 +95,47 @@ const (
 	TypeCustom         GameType = "custom"
 )
 
+// OrgasmPenalty is what an orgasm costs in a game that did not want one.
+//
+// These four values were set by every preset from the beginning and read by
+// nothing: AddOrgasm counted the orgasm and applied a score penalty when
+// UseScoring happened to be on, and the configured consequence was never
+// consulted at all. An orgasm in edge training cost exactly nothing.
+type OrgasmPenaltyKind string
+
+const (
+	// PenaltyNone counts the orgasm and does nothing else. Free play and
+	// ruination rely on it: an orgasm there is the point, not a fault.
+	PenaltyNone OrgasmPenaltyKind = "none"
+	// PenaltyScore docks the score, which is all AddOrgasm ever did.
+	//
+	// IT IS INERT IN PRACTICE. The deduction is gated behind
+	// Config.UseScoring, and no preset sets UseScoring — including
+	// orgasm_control, the only preset that asks for this penalty. So an
+	// unpermitted orgasm there currently costs nothing. Turning scoring on
+	// changes behaviour across every game, so it is left as a decision
+	// rather than made here. See TestScorePenaltyIsInertWhileScoringIsOff.
+	PenaltyScore OrgasmPenaltyKind = "penalty"
+	// PenaltyResetProgress clears what was earned. The orgasm COUNT
+	// survives: it is a record of what happened, not progress toward a
+	// goal, and wiping it would make a second orgasm look like the first.
+	PenaltyResetProgress OrgasmPenaltyKind = "reset_progress"
+	// PenaltyEndGame ends the game as a defeat.
+	PenaltyEndGame OrgasmPenaltyKind = "end_game"
+)
+
+// orgasmPenaltyOf resolves a config's penalty. Empty means none, because
+// the "easy" preset never set one and empty has to mean something; any
+// other unrecognised value is rejected by validateConfig rather than
+// quietly treated as none, since that silence is how this field went
+// unnoticed for so long.
+func orgasmPenaltyOf(c GameConfig) OrgasmPenaltyKind {
+	if c.OrgasmPenalty == "" {
+		return PenaltyNone
+	}
+	return OrgasmPenaltyKind(c.OrgasmPenalty)
+}
+
 // GameOutcome represents the outcome of a game
 type GameOutcome string
 
@@ -298,11 +339,12 @@ type GameConfig struct {
 	// PermissiveMode: NOT READ. Nothing loosens rule enforcement either.
 	PermissiveMode bool `json:"permissiveMode"`
 	AllowOrgasms   bool `json:"allowOrgasms"`
-	// OrgasmPenalty: NOT READ, and the most consequential of these. All
-	// seven presets set it — "end_game", "reset_progress", "penalty",
-	// "none" — and nothing enforces any of them. On the agent side an
-	// orgasm in edge training costs exactly nothing, which is the same
-	// defect the harness side had until Game.PenaltySeconds.
+	// OrgasmPenalty is what an orgasm costs in a game that did not want
+	// one: one of the OrgasmPenaltyKind values, enforced by AddOrgasm.
+	// Empty means none. An unrecognised value is refused by
+	// validateConfig rather than defaulted, because a typo that silently
+	// means "no consequence" is the failure this field already had — it
+	// was set by all seven presets and read by nothing until 2026-12-24.
 	OrgasmPenalty string `json:"orgasmPenalty"`
 
 	// Difficulty modifiers
@@ -506,6 +548,7 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			IntensityMultiplier: 0.5,
 			EnableRules:         false,
 			AllowOrgasms:        false,
+			OrgasmPenalty:       string(PenaltyNone),
 		}
 	default:
 		return DefaultGameConfig()
@@ -1382,20 +1425,55 @@ func (d *GameDirector) AddFluidDetection(sessionID string, volumeMl float64) err
 
 // AddOrgasm adds an orgasm event
 func (d *GameDirector) AddOrgasm(sessionID string, volumeMl float64) error {
-	return d.UpdateProgress(sessionID, func(progress *GameProgress) {
+	var endGame bool
+
+	err := d.UpdateProgress(sessionID, func(progress *GameProgress) {
+		session := d.activeSessions[sessionID]
 		progress.OrgasmCount++
 		progress.CurrentStreak = 0
 
-		// Update score
-		if d.activeSessions[sessionID].Config.UseScoring {
-			penalty := d.activeSessions[sessionID].Scoring.PenaltyPerOrgasm
-			if d.activeSessions[sessionID].Config.AllowOrgasms {
-				// If allowed, less penalty
-				penalty *= 0.5
+		switch orgasmPenaltyOf(session.Config) {
+		case PenaltyNone:
+			// Counted, and nothing else. An orgasm here is not a fault.
+
+		case PenaltyScore:
+			if session.Config.UseScoring {
+				penalty := session.Scoring.PenaltyPerOrgasm
+				if session.Config.AllowOrgasms {
+					// If allowed, less penalty
+					penalty *= 0.5
+				}
+				progress.Score += penalty
 			}
-			progress.Score += penalty
+
+		case PenaltyResetProgress:
+			// resetProgress replaces the whole Progress struct, which would
+			// erase the orgasm just counted. The count is a record of what
+			// happened rather than progress toward a goal, so it is carried
+			// across — without it a second orgasm looks like the first.
+			count := progress.OrgasmCount
+			d.resetProgress(session)
+			session.Progress.OrgasmCount = count
+
+		case PenaltyEndGame:
+			// NOT called here. UpdateProgress holds d.mu across this
+			// callback and EndGame takes it, so ending from inside would
+			// deadlock. Flagged and done once the lock is released.
+			endGame = true
 		}
 	})
+	if err != nil {
+		return err
+	}
+
+	if endGame {
+		go func() {
+			if err := d.EndGame(sessionID, OutcomeDefeat); err != nil {
+				d.LogWarning(fmt.Sprintf("orgasm penalty could not end game %s: %v", sessionID, err))
+			}
+		}()
+	}
+	return nil
 }
 
 // UpdateTime updates the game time
@@ -1468,8 +1546,19 @@ func (d *GameDirector) checkCompletion(session *GameSession) {
 		return
 	}
 
-	// Check for orgasm with no orgasms allowed
-	if !config.AllowOrgasms && progress.OrgasmCount > 0 {
+	// An orgasm in a game that did not want one.
+	//
+	// This used to end the game as a defeat unconditionally, which
+	// overrode OrgasmPenalty entirely: denial asks for reset_progress and
+	// easy asks for none, and both were ended anyway. The two values that
+	// happened to work — edge training and endurance, both end_game — only
+	// agreed with the hardcoded behaviour by coincidence.
+	//
+	// AllowOrgasms says an orgasm is a fault here; OrgasmPenalty says what
+	// the fault costs. Only end_game ends the game, and AddOrgasm has
+	// already applied whatever else was asked for.
+	if !config.AllowOrgasms && progress.OrgasmCount > 0 &&
+		orgasmPenaltyOf(config) == PenaltyEndGame {
 		go func() {
 			d.EndGame(session.ID, OutcomeDefeat)
 		}()
@@ -1853,6 +1942,15 @@ func (d *GameDirector) validateConfig(config GameConfig) error {
 	}
 	if !valid && config.GameType != "" {
 		return fmt.Errorf("invalid game type: %s", config.GameType)
+	}
+
+	// An unrecognised orgasm penalty is refused rather than defaulted: a
+	// typo that silently means "no consequence" is exactly the failure this
+	// field already had.
+	switch orgasmPenaltyOf(config) {
+	case PenaltyNone, PenaltyScore, PenaltyResetProgress, PenaltyEndGame:
+	default:
+		return fmt.Errorf("invalid orgasm penalty: %s", config.OrgasmPenalty)
 	}
 
 	// Validate game mode

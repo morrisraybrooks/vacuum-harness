@@ -19,12 +19,14 @@ import (
 // This list is a ratchet. Wire a field up and you must delete its entry
 // here; the test below fails either way round, so the inventory cannot
 // quietly drift back out of date.
+//
+// OrgasmPenalty came off it on 2026-12-24: the ratchet caught the three new
+// reads and failed until the entry went, which is the whole point of it.
 var deadConfigFields = map[string]string{
 	"CountdownFrom":      "never written either; dead weight",
 	"TargetTimeMs":       "endurance sets 3600000, nothing checks elapsed time against it",
 	"StrictMode":         "nothing tightens rule enforcement",
 	"PermissiveMode":     "nothing loosens rule enforcement",
-	"OrgasmPenalty":      "all seven presets set it, nothing enforces any of them",
 	"EnableConsequences": "the ConsequenceDirector never consults game config",
 	"ConsequenceStyle":   "same",
 	"PatternSet":         "nothing selects a pattern set from config",

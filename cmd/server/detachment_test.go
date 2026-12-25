@@ -176,16 +176,27 @@ func TestTheMonitorsOwnEmergencyStopReachesTheBus(t *testing.T) {
 	}
 	defer func() { _ = m.Stop() }()
 
+	// Wait for the MESSAGE, not for the state. The state latches first and
+	// the bus delivers afterwards, so checking `seen` the moment the state
+	// flips is a race against delivery — it failed about one run in three.
+	// The thing under test is that the stop reaches the bus, so that is
+	// what the wait is for.
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && m.State() != safety.StateSystemError {
-		time.Sleep(10 * time.Millisecond)
+	var delivered int
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		delivered = seen
+		mu.Unlock()
+		if delivered > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	if m.State() != safety.StateSystemError {
-		t.Fatalf("expected SYSTEM_ERROR, got %v", m.State())
+
+	if got := m.State(); got != safety.StateSystemError {
+		t.Fatalf("expected SYSTEM_ERROR, got %v", got)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if seen == 0 {
+	if delivered == 0 {
 		t.Error("the monitor latched SYSTEM_ERROR without telling anyone")
 	}
 }

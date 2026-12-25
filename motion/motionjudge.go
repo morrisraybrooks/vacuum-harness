@@ -1292,11 +1292,15 @@ func (a *MotionJudgeAgent) onViolationDetectedLocked(result MotionDetectionResul
 	a.LogWarning(fmt.Sprintf("Motion violation: %s (severity: %s, count: %d)",
 		result.PatternName, severity, a.violationCount))
 
-	// Emit violation event
+	// Emit violation event. The ConsequenceDirector subscribes to this and
+	// triggers the punishment from it.
+	//
+	// This used to be followed by sendToConsequenceDirector, which sent a
+	// MessageConsequenceRequest for the SAME violation, addressed to
+	// "consequence_director" at PriorityHigh. The director has no handler
+	// for that type, so it was dropped — and wiring one up would have
+	// punished every violation twice. One violation, one request.
 	a.emitViolationDetected(result, severity)
-
-	// Send to ConsequenceDirector
-	a.sendToConsequenceDirector(result, severity)
 }
 
 func (a *MotionJudgeAgent) determineSeverity(result MotionDetectionResult) SeverityLevel {
@@ -1339,15 +1343,22 @@ func (a *MotionJudgeAgent) emitViolationDetected(result MotionDetectionResult, s
 		return
 	}
 
+	// FIELD NAMES ARE A CONTRACT. The ConsequenceDirector's handler for this
+	// message unmarshals "sessionId" and "violationCount"; this payload used
+	// to carry "count" and no session at all, so both decoded to zero values
+	// and every motion violation punished with session "" and violation 0.
+	// JSON reports nothing for a name that is not there, so it looked fine.
 	payload := map[string]interface{}{
-		"pattern":     result.PatternName,
-		"confidence":  result.Confidence,
-		"severity":    severity,
-		"count":       a.violationCount,
-		"timestampMs": result.EndTimeMs,
-		"peakAccelX":  result.PeakAccelX,
-		"peakAccelY":  result.PeakAccelY,
-		"peakAccelZ":  result.PeakAccelZ,
+		"pattern":        result.PatternName,
+		"confidence":     result.Confidence,
+		"severity":       severity,
+		"violationCount": a.violationCount,
+		"sessionId":      a.currentSessionId,
+		"gameId":         a.currentGameId,
+		"timestampMs":    result.EndTimeMs,
+		"peakAccelX":     result.PeakAccelX,
+		"peakAccelY":     result.PeakAccelY,
+		"peakAccelZ":     result.PeakAccelZ,
 	}
 
 	msg := core.NewAgentMessage(core.MessageMotionViolation, a.GetID()).
@@ -1367,40 +1378,6 @@ func (a *MotionJudgeAgent) emitCalibrationComplete() {
 	a.GetMessageBus().Broadcast(msg)
 }
 
-func (a *MotionJudgeAgent) sendToConsequenceDirector(result MotionDetectionResult, severity SeverityLevel) {
-	if a.GetMessageBus() == nil {
-		return
-	}
-
-	payload := map[string]interface{}{
-		"event":             "motion_violation",
-		"pattern":           result.PatternName,
-		"confidence":        result.Confidence,
-		"matchScore":        result.MatchScore,
-		"severity":          string(severity),
-		"isViolation":       result.IsViolation,
-		"violationCount":    a.violationCount,
-		"timestampMs":       result.EndTimeMs,
-		"peakAccelerationX": result.PeakAccelX,
-		"peakAccelerationY": result.PeakAccelY,
-		"peakAccelerationZ": result.PeakAccelZ,
-		"gameId":            a.currentGameId,
-		"sessionId":         a.currentSessionId,
-	}
-
-	msg := core.NewAgentMessage(core.MessageConsequenceRequest, a.GetID()).
-		WithReceiver("consequence_director").
-		WithPriority(core.PriorityHigh).
-		WithPayload(payload)
-
-	a.GetMessageBus().Send(msg)
-}
-
-// =============================================================================
-// Agent Interface Implementation
-// =============================================================================
-
-// GetCapabilities returns the agent capabilities
 func (a *MotionJudgeAgent) GetCapabilities() core.AgentCapabilities {
 	return core.AgentCapabilities{
 		SupportedMessageTypes: []core.MessageType{

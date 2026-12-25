@@ -864,11 +864,28 @@ func (a *FluidAnalyst) detectFluidFromReading(reading SensorReading) FluidDetect
 		}
 	}
 
-	// Check temperature
+	// TEMPERATURE CORROBORATES; IT DOES NOT TRIGGER.
+	//
+	// This branch used to say "Temperature alone doesn't indicate fluid, but
+	// combined with others it helps" and then return a fluid detection from
+	// temperature alone — the code contradicting its own comment. Body heat,
+	// a warm room, or a hand resting on the cup all clear a 0.5 C delta, and
+	// a detection now carries real consequences, so a false positive is not
+	// merely a wrong number.
+	//
+	// Warmth counts only when another sensor also moved past its own
+	// threshold. Those sensors' volume estimates fell short above, which is
+	// why this is reached at all: too little to call on its own, plus
+	// warmth, is more than either alone.
 	if reading.TemperatureDelta >= a.config.TemperatureThresholdC {
-		// Temperature alone doesn't indicate fluid, but combined with others it helps
-		// For now, just flag as potential detection
-		return a.createFluidDetection(reading, MethodTemperature, 0)
+		corroborated := (a.config.UseWeightForVolume &&
+			reading.WeightDelta >= a.config.WeightThresholdGrams) ||
+			(a.config.UseCapacitanceForVolume &&
+				reading.CapacitanceDelta >= a.config.CapacitanceThreshold)
+
+		if corroborated {
+			return a.createFluidDetection(reading, MethodTemperature, 0)
+		}
 	}
 
 	// No detection

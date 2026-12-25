@@ -1044,6 +1044,15 @@ func (a *DialogueAgent) onUtteranceCompleted(utterance Utterance, durationMs int
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	// WORK QUEUED BEFORE STOP MUST NOT LAND AFTER IT. Two callers reach
+	// here from a goroutine that sleeps for the utterance's duration first,
+	// and Stop cancels neither. Without this guard, Stop cleared the queue
+	// and then those timers fired, counting completions, appending to the
+	// history and emitting "completed" events for speech that was cancelled.
+	if !a.dialogueActive {
+		return
+	}
+
 	a.stats.UtterancesCompleted++
 	a.stats.AverageDurationMs = (a.stats.AverageDurationMs*float64(a.stats.UtterancesCompleted-1) + float64(durationMs)) / float64(a.stats.UtterancesCompleted)
 

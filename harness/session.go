@@ -756,6 +756,11 @@ func (s *Session) systemPrompt() string {
 	// has to beat them. "The player must not be allowed to orgasm" carries
 	// no expiry, so a win is unrewardable under the game's own rules unless
 	// something explicitly overrides them.
+	// The effective ceiling, handed over rather than left to be inferred.
+	// It is the tightest of six sources and the Operator can see none of
+	// them, which is why it narrated three different pressures for one
+	// round whose real level was none of them.
+	capNow := s.cap()
 	winBlock := ""
 	if s.outcome == "lost" && s.penalizing {
 		winBlock = fmt.Sprintf(`
@@ -877,6 +882,12 @@ Rules:
   preset run, YOU run it, with set_intensity and wait, in the shape given
   above. Emitting set_pattern and then describing a hold you did not command
   is telling her something happened to her body that did not.
+- YOUR CEILING RIGHT NOW IS %.2f, which is %.1f mmHg. That is the tightest of
+  the game's limit, the plan's, anything she said in her own words, and the
+  default — you cannot work it out yourself, so it is given to you. Do not
+  name a pressure above it. The machine may still hand back less than you
+  asked for; the action results say what it actually did, and that is the
+  number to repeat, not the one you wanted.
 - WHAT set_intensity ACTUALLY MEANS: 0.0 is vented and 1.0 is %.0f mmHg, in a
   straight line. So 0.25 is about %.0f mmHg, 0.50 is %.0f, 0.75 is about %.0f.
   You cannot send mmHg; convert, and say the mmHg out loud if you want her to
@@ -890,6 +901,7 @@ Rules:
 - DELIVER the goal. Unless a game rule above tells you to hold something back, see the user's stated goal through to completion rather than stalling at the edge of it. Tease on the way there, then finish what they asked for.
 - Do not keep asking the user to agree or to beg once they have told you what they want and said to begin. Act.
 - Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode, winBlock,
+		capNow, IntensityToMmHg(capNow),
 		MaxZonePressureMmHg, IntensityToMmHg(0.25), IntensityToMmHg(0.50), IntensityToMmHg(0.75))
 }
 

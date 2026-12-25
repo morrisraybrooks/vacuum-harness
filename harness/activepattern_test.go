@@ -118,3 +118,71 @@ func TestTheOperatorIsTaughtTheIntensityScale(t *testing.T) {
 }
 
 func flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// THE OPERATOR MUST BE TOLD ITS ACTUAL CEILING, IN BOTH UNITS.
+//
+// The run on 2026-12-25 narrated "29 mmHg", then "20 mmHg", then
+// "twenty-five mmHg" for one round whose commanded level was 0.25 — which
+// is 17.5 mmHg. Three numbers, none of them right, in consecutive
+// sentences. The Operator composes its prose and its actions in the SAME
+// reply, so it cannot see the cap bite before it speaks; and the cap is the
+// tightest of six sources, which it cannot compute. So it guessed from the
+// playbook and guessed differently each time.
+//
+// Telling it the number is the fix: it cannot misreport a ceiling it was
+// handed.
+func TestTheOperatorIsToldItsEffectiveCeilingInBothUnits(t *testing.T) {
+	s := &Session{ID: "t", persona: "p", Goal: "g", exec: NewLogExecutor(50)}
+	s.pressureCeiling = 0.25
+	got := flatten(s.systemPrompt())
+	want := fmt.Sprintf("%.2f, which is %.1f mmHg", 0.25, IntensityToMmHg(0.25))
+	if !strings.Contains(got, want) {
+		t.Errorf("the Operator prompt does not state its ceiling as %q", want)
+	}
+	if !strings.Contains(got, "Do not name a pressure above it") {
+		t.Error("the Operator is not told the ceiling bounds what it SAYS, not just what it sends")
+	}
+}
+
+// AND THE NUMBER MUST TRACK THE REAL CAP, not a constant that happens to
+// match today.
+func TestTheStatedCeilingFollowsTheTightestCap(t *testing.T) {
+	s := &Session{ID: "t", persona: "p", Goal: "g", exec: NewLogExecutor(50)}
+	s.pressureCeiling = 0.6
+	s.userLimit = 0.3 // the user's word is tighter, and latches
+	got := flatten(s.systemPrompt())
+	if !strings.Contains(got, fmt.Sprintf("%.2f, which is %.1f mmHg", 0.3, IntensityToMmHg(0.3))) {
+		t.Errorf("the prompt does not state the tightest cap (0.30); got the wrong ceiling")
+	}
+	if strings.Contains(got, "0.60, which is") {
+		t.Error("the prompt states the looser ceiling the user overrode")
+	}
+}
+
+// cap() IS NEVER ZERO, AND THE PROMPT DEPENDS ON THAT.
+//
+// Throughout cap() a value of <= 0 means "no ceiling". The prompt now
+// interpolates that number as a pressure the Operator must not exceed, so a
+// zero would read as "your ceiling is 0.0 mmHg" — do not touch her at all —
+// which is the exact inversion of what it means. What keeps that from
+// happening is DefaultIntensityLimit: silence is a ceiling, not an absence
+// of one. This pins the invariant the prompt now relies on, so a change that
+// restores "silence means unlimited" fails here rather than inverting an
+// instruction about a body.
+func TestTheCapIsNeverZeroSoThePromptCannotInvertIt(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*Session)
+	}{
+		{"a bare session", func(s *Session) {}},
+		{"no game ceiling", func(s *Session) { s.Game.IntensityCeiling = 0 }},
+		{"a user limit, which stands the default down", func(s *Session) { s.userLimit = 0.3 }},
+		{"a plan limit only", func(s *Session) { s.plan.LimitIntensity = 0.4 }},
+	} {
+		s := &Session{ID: "t", persona: "p", Goal: "g", exec: NewLogExecutor(50)}
+		tc.setup(s)
+		if c := s.cap(); c <= 0 {
+			t.Errorf("%s: cap() = %.2f; the prompt would tell the Operator its ceiling is 0.0 mmHg", tc.name, c)
+		}
+	}
+}

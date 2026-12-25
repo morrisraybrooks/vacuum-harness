@@ -90,6 +90,12 @@ func run(ctx context.Context) error {
 		})
 	}
 
+	// The console remembers its own sessions. cmd/server's knowledge graph
+	// records sessions started through its API, which nothing starts; the
+	// play happens here.
+	mem := openChatMemory(chatMemoryPath())
+	defer mem.Close()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
 	mux.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
@@ -104,9 +110,9 @@ func run(ctx context.Context) error {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
-	mux.HandleFunc("/api/chat/new", handleNew(mgr))
-	mux.HandleFunc("/api/chat/send", handleSend(mgr))
-	mux.HandleFunc("/api/chat/stop", handleStop(mgr))
+	mux.HandleFunc("/api/chat/new", handleNew(mgr, mem))
+	mux.HandleFunc("/api/chat/send", handleSend(mgr, mem))
+	mux.HandleFunc("/api/chat/stop", handleStop(mgr, mem))
 	mux.HandleFunc("/api/chat/pause", handlePause(mgr))
 	mux.HandleFunc("/api/chat/status", handleStatus(mgr))
 	mux.HandleFunc("/api/games", handleGames)
@@ -399,7 +405,7 @@ func writeJSON(w http.ResponseWriter, code int, v interface{}) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func handleNew(mgr *harness.Manager) http.HandlerFunc {
+func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -423,6 +429,7 @@ func handleNew(mgr *harness.Manager) http.HandlerFunc {
 			return
 		}
 		s := mgr.CreateGame(body.Goal, body.Game)
+		mem.Started(s.ID, body.Game, body.Goal)
 		// Let the machine take the opening turn from the goal/game.
 		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
 		defer cancel()
@@ -445,7 +452,7 @@ func handleNew(mgr *harness.Manager) http.HandlerFunc {
 	}
 }
 
-func handleSend(mgr *harness.Manager) http.HandlerFunc {
+func handleSend(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -472,6 +479,13 @@ func handleSend(mgr *harness.Manager) http.HandlerFunc {
 		if !ok {
 			writeJSON(w, http.StatusGone, map[string]string{"error": "session is no longer available"})
 			return
+		}
+		// Every other way a session ends runs through here: the word
+		// "stop", a safeword, or the arc simply finishing. Ended is
+		// idempotent, so a session stopped by the button and then seen
+		// done here is still remembered once.
+		if s.Done() {
+			mem.Ended(s.ID, outcomeOf(s, "session finished"))
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"turn":     turn,

@@ -22,7 +22,7 @@ import (
 // ever reaches session creation again, the test does not quietly pass.
 func TestNewRejectsAMalformedBody(t *testing.T) {
 	mgr := harness.NewManager(nil, nil, "")
-	h := handleNew(mgr)
+	h := handleNew(mgr, nil)
 
 	for _, body := range []string{
 		`{"goal": "ride it out", "game":`,    // truncated after a set field
@@ -44,7 +44,7 @@ func TestNewRejectsAMalformedBody(t *testing.T) {
 func TestNewStillRequiresAGoalOrAGame(t *testing.T) {
 	mgr := harness.NewManager(nil, nil, "")
 	rec := httptest.NewRecorder()
-	handleNew(mgr)(rec, httptest.NewRequest(http.MethodPost, "/api/chat/new", strings.NewReader(`{}`)))
+	handleNew(mgr, nil)(rec, httptest.NewRequest(http.MethodPost, "/api/chat/new", strings.NewReader(`{}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty body status = %d, want 400", rec.Code)
 	}
@@ -105,7 +105,7 @@ func TestSendReportsAVanishedSessionInsteadOfPanicking(t *testing.T) {
 	mgr := harness.NewManager(nil, nil, "")
 	rec := httptest.NewRecorder()
 	body := strings.NewReader(`{"session_id":"does-not-exist","text":"hi"}`)
-	handleSend(mgr)(rec, httptest.NewRequest(http.MethodPost, "/api/chat/send", body))
+	handleSend(mgr, nil)(rec, httptest.NewRequest(http.MethodPost, "/api/chat/send", body))
 	if rec.Code == http.StatusOK {
 		t.Fatalf("status = 200 for an unknown session; body = %s", rec.Body.String())
 	}

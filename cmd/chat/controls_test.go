@@ -41,7 +41,7 @@ func ctlPost(t *testing.T, h http.HandlerFunc, body string) (int, map[string]any
 func TestTheStopButtonEndsTheSession(t *testing.T) {
 	mgr, s := newCtlSession(t)
 
-	code, _ := ctlPost(t, handleStop(mgr), `{"session_id":"`+s.ID+`"}`)
+	code, _ := ctlPost(t, handleStop(mgr, nil), `{"session_id":"`+s.ID+`"}`)
 	if code != http.StatusOK {
 		t.Fatalf("stop returned %d", code)
 	}
@@ -55,7 +55,7 @@ func TestTheStopButtonEndsTheSession(t *testing.T) {
 func TestStopNeedsNoModel(t *testing.T) {
 	mgr, s := newCtlSession(t)
 	// No LLM client is configured on this manager at all.
-	ctlPost(t, handleStop(mgr), `{"session_id":"`+s.ID+`"}`)
+	ctlPost(t, handleStop(mgr, nil), `{"session_id":"`+s.ID+`"}`)
 
 	if !s.Done() {
 		t.Error("STOP depended on the model being reachable")

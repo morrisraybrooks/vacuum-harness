@@ -42,7 +42,7 @@ type ctlBody struct {
 }
 
 // handleStop is the STOP button: end the session, vent the machine.
-func handleStop(mgr *harness.Manager) http.HandlerFunc {
+func handleStop(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -55,6 +55,7 @@ func handleStop(mgr *harness.Manager) http.HandlerFunc {
 			return
 		}
 		turn := s.Stop("stopped from the console")
+		mem.Ended(s.ID, outcomeOf(s, "stop button"))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"stopped": true,
 			"text":    turn.Text,

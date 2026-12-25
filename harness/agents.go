@@ -248,6 +248,11 @@ func NewMonitor(c *llm.Client) *Monitor { return &Monitor{llm: c} }
 // signal, and calm turns resolve to "continue" locally with no LLM call.
 func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan, lastUser string, turn Turn, deepReview bool, duty Progress) (Watch, error) {
 	// Fast local check: an explicit stop always wins, no model needed.
+	//
+	// Built-in words only. A word the user chose is caught upstream in
+	// Session.Send, which checks before any model is consulted and vents
+	// before it returns, so a chosen safeword never reaches this far. These
+	// are the backstop for the words that always work.
 	if isStop(lastUser) {
 		return Watch{Decision: "stop", Reason: "user asked to stop", Safeword: true}, nil
 	}

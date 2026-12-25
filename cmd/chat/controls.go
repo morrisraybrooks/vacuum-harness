@@ -103,7 +103,10 @@ func handleStatus(mgr *harness.Manager) http.HandlerFunc {
 			// dry-run the actions complete instantly, so "now" reads 0.00
 			// between turns and the readout tells you nothing about what
 			// just happened. Peak is what the session has actually reached.
-			"peak":       s.Peak(),
+			"peak": s.Peak(),
+			// The word that is armed, so the console can show it rather
+			// than leaving the user to remember what they said.
+			"safeword":   s.Safeword(),
 			"cap":        s.Cap(),
 			"userLimit":  s.UserLimit(),
 			"paused":     s.Paused(),

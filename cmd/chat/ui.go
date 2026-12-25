@@ -267,6 +267,7 @@ const indexHTML = `<!DOCTYPE html>
     <button id="bPause" title="Hold at rest without ending">PAUSE</button>
     <div id="meter"><div id="meterfill"></div><span id="meterval">0.00</span></div>
     <div id="ctlinfo"></div>
+    <div id="swline" style="font-size:19px;color:#9a9a9a;margin-top:4px">safeword: red / stop / halt</div>
   </div>
 </div>
 
@@ -509,6 +510,12 @@ async function pollStatus(){
     const j = await r.json();
     const lvl = (j.level||0);
     $('#meterfill').style.width = Math.round(lvl*100)+'%';
+    const sw = j.safeword || '';
+    const swEl = $('#swline');
+    if(swEl){
+      swEl.textContent = sw ? ('safeword: ' + sw) : 'safeword: red / stop / halt';
+      swEl.style.color = sw ? '#7fd38f' : '#9a9a9a';
+    }
     const pk = (j.peak||0);
     $('#meterval').textContent = lvl.toFixed(2) + '  peak ' + pk.toFixed(2);
     paused = !!j.paused;

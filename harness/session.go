@@ -136,6 +136,9 @@ type Session struct {
 	// talks WITH the user to agree the arc before the Operator runs anything.
 	planning bool
 
+	// safeword is the word this user chose, in addition to the built-ins.
+	safeword string
+
 	// Game scoreboard.
 	startedAt time.Time
 	edges     int
@@ -327,7 +330,24 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// SafeState, leaving the machine running after the session was marked
 	// over. Both are fixed here: no model is consulted, nothing is driven,
 	// and the machine is vented before this returns.
-	if isStop(userText) {
+	// A DECLARATION IS READ BEFORE THE STOP SCAN, and this order is the
+	// whole point. "Safeword is stop." contains both "safeword" and "stop"
+	// as whole words, so checking for a stop first means the act of
+	// answering the machine's own question halts the machine. That ended a
+	// live session. Naming a word is not using it.
+	if w := safewordInDeclaration(userText); w != "" {
+		if s.SetSafeword(w) {
+			return Turn{Text: "Your safeword is \"" + w + "\". Say it and everything stops at once. " +
+				"Red, stop and halt still work too — they always will."}, nil
+		}
+		// A built-in word was offered. It already stops the machine, so
+		// nothing is recorded; say so rather than implying a choice was made.
+		return Turn{Text: "\"" + w + "\" already stops this machine, so there's nothing to set — " +
+			"it works, along with red, stop, safeword and halt. " +
+			"Pick a different word if you want one of your own."}, nil
+	}
+
+	if s.isStopFor(userText) {
 		return s.stopNow("user said stop", true), nil
 	}
 

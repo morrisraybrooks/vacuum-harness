@@ -35,7 +35,7 @@ The **A-Contour** vacuum cup is a **two-part system** designed specifically for 
 | **Leg Centers** | **76 mm apart** | Distance between leg centers |
 | **Rear Gap** | 47.6 mm | Between leg tips (band-to-band) |
 | **Wall Thickness** | 3.5 mm | 6 mm over the top |
-| **Pressure Range** | **30-50 mmHg steady** | Never past controller's 75 mmHg cap |
+| **Pressure Range** | **30-50 mmHg steady** | Never past the 70 mmHg stimulation ceiling |
 | **Valve Control** | SOL1 (vacuum) / SOL2 (vent) | From vacuum-harness |
 | **Pressure Sensor** | MCP3008 Channel 0 | AVL sensor |
 
@@ -50,7 +50,7 @@ The **A-Contour** vacuum cup is a **two-part system** designed specifically for 
 - If vacuum **falls** toward atmosphere, the seal is failing: the monitor runs
   the pump, **opens SOL1** (vacuum) and **CLOSES SOL2** (vent). It grips harder
   and shuts the escape path.
-- **Maximum pressure**: 75 mmHg (hardware cap)
+- **Maximum pressure**: 70 mmHg (`MaxPressureStimulationMmHg`)
 - **Safety**: Solenoids are **normally-closed** (power loss = vent, NOT hold)
 
 > **A cup slipping off and a person pulling away are the same reading** on one
@@ -80,7 +80,7 @@ Two interchangeable inserts share the same bore (25.4 mm OD, 20.0 mm clear bore)
 **Shaft**: 30 mm diameter  
 
 **Specifications**:
-- **Pressure Range**: 0-75 mmHg (controller hard cap)
+- **Pressure Range**: 0-70 mmHg (`MaxPressureStimulationMmHg`)
 - **Valve Control**: SOL4 (vacuum) / SOL5 (vent) | From vacuum-harness |
 - **Pressure Sensor**: MCP3008 Channel 2 | Clitoral sensor |
 - **Modes**: Steady vacuum (engorgement) OR air pulses (5-13 Hz stimulation)
@@ -164,7 +164,7 @@ Leg Zone (330.2 cm³)
     └── MCP3008 Ch 0 → Pressure sensor → **AVL SENSOR**
         │
         └── If vacuum FALLS toward atmosphere (seal failing) →
-            pump on, SOL1 open, SOL2 CLOSED  (Max 75 mmHg)
+            pump on, SOL1 open, SOL2 CLOSED  (Max 70 mmHg)
 ```
 
 #### **Clitoral Zone (Inner Cylinder/Chamber)**
@@ -223,10 +223,31 @@ is `StateSealLost`.
 | Pressure | mmHg | Purpose | Notes |
 |----------|------|---------|-------|
 | **30** | 30 | **Min operating** | Minimum for engorgement |
-| **50** | 50 | **Max stimulation** | Maximum for inner chamber |
-| **75** | 75 | **Hardware cap** | Controller maximum |
+| **50** | 50 | **Gentle-mode ceiling** | `MaxPressureTherapeuticMmHg`. NOT a therapeutic pressure — see note below |
+| **60** | 60 | **Warning** | `WarningThresholdMmHg`. Warns and keeps running |
+| **70** | 70 | **Max stimulation** | `MaxPressureStimulationMmHg`. The real ceiling |
 | **78** | 78 | **Emergency trip** | Must sit BELOW the 78.8 mmHg sensor rail, or it never fires |
-| **100** | 100 | Absolute max | Tissue damage risk at 150 mmHg |
+| **~78.8** | 78.8 | **Sensor rail** | The instrument stops reading here. Nothing above is measurable |
+
+> ### ⚠️ Two figures this document had backwards
+>
+> **100 mmHg is not an "absolute max". It is the therapeutic FLOOR.**
+> The published clinical working range for vacuum erection devices is
+> **100-225 mmHg** (5th International Consultation on Sexual Medicine).
+> This file listed the bottom of that range as the ceiling.
+>
+> **150 mmHg is not a "tissue damage risk".** It is mid-therapeutic-range —
+> a normal operating pressure for a commercial device. It matched no
+> published injury figure and has been removed from the code as describing
+> nothing real.
+>
+> **Neither number is reachable anyway.** The sensor rails at ~78.8 mmHg, so
+> this hardware cannot produce *or measure* a therapeutic pressure. Every
+> enforced figure above is capped by the instrument, not chosen from the
+> evidence. That is worth knowing before anyone "raises the limit".
+>
+> Caveat on the clinical range: it comes from devices used **with a
+> constriction ring**. This machine has none, so the range may not transfer.
 
 ### **Dual-Chamber Pressure Modes**
 
@@ -294,13 +315,16 @@ Before deployment:
 - **Verification**: `kill -9` process and confirm chambers vent
 
 ### **3. Pressure Limits**
-- **Controller Cap**: 75 mmHg (hardware)
+- **Controller Cap**: **70 mmHg** (`MaxPressureStimulationMmHg`). Documented
+  here as 75 until now; 75 was the old C++ figure, picked to sit under a
+  sensor that rails at 78.8.
 - **Emergency Trip**: **78 mmHg** (`EmergencyStopPressureMmHg`)
   - Was 80 mmHg, which sat **above** the ~78.8 mmHg sensor rail. A trip above
     the rail is a trip the sensor can never report, so the pressure e-stop
     could not fire at all. "Unreachable by sensor" was the bug, not the design.
 - **Sensor Rails**: ~78.78 mmHg (triggers `sensor_fault` and vents)
-- **Absolute Max**: 100 mmHg (tissue damage risk at 150 mmHg)
+- **Published therapeutic FLOOR**: 100 mmHg — unreachable, and a floor, not a cap
+- **Not a damage figure**: 150 mmHg was never one; removed from the code
 
 ### **4. Manual Vent Flaps**
 - **Status**: NOT BUILT YET (were on cup_020)
@@ -430,9 +454,12 @@ Before deployment:
 ### **Pneumatic**
 | Parameter | Value |
 |-----------|-------|
-| Max Pressure | 75 mmHg |
+| Max Pressure (stimulation) | 70 mmHg |
+| Gentle-mode ceiling | 50 mmHg |
+| Warning threshold | 60 mmHg |
 | Emergency Trip | 78 mmHg (below the ~78.8 mmHg sensor rail) |
-| Absolute Max | 100 mmHg |
+| Published therapeutic floor (unreachable) | 100 mmHg |
+| Sensor rail | ~78.8 mmHg |
 | Min Operating | 30 mmHg |
 | Pulse Frequency | 5-13 Hz |
 | Sensor Range | 0-200 mmHg |

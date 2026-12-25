@@ -30,7 +30,15 @@ const (
 	// instrument and then labelled as tissue limits.
 
 	// MaxPressureStimulationMmHg is the ceiling for normal stimulation use.
-	// Held below the warning so the warning can fire first.
+	//
+	// Held ABOVE WarningThresholdMmHg (60) so the warning fires on the way up,
+	// before this ceiling is reached, and below EmergencyStopPressureMmHg (78)
+	// so the trip is the last thing in the ladder:
+	//
+	//	60 warn  ->  70 ceiling  ->  78 trip  ->  ~78.8 sensor rail
+	//
+	// The previous comment said "held below the warning", which is the
+	// opposite of what the number does and of what the ladder needs.
 	MaxPressureStimulationMmHg = 70.0
 
 	// MaxPressureTherapeuticMmHg is the gentler ceiling for therapeutic use.

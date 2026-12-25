@@ -77,6 +77,35 @@ const (
 	EStopSoftwareCrash   EmergencyStopReason = "software_crash"
 )
 
+// emergencyStopReasonFrom classifies the reason carried on an emergency stop
+// message.
+//
+// An UNRECOGNISED reason used to fall through to EStopUserRequest, so a stop
+// nobody had a mapping for went into the permanent record as "the user asked
+// to stop". That is worse than leaving it unlabelled: it names the wrong
+// cause, and the person it names is the one the machine was holding. The
+// anti-detachment monitor sends seal_monitor_error, which is how this was
+// found - a seal that could not be restored was being logged as a user
+// request.
+//
+// Anything unknown is a HARDWARE FAULT now. A stop raised by a component that
+// did not explain itself is a machine problem by default, never a person's
+// choice; only an explicit user_request is a user request.
+func emergencyStopReasonFrom(reason string) EmergencyStopReason {
+	switch reason {
+	case string(EStopHardwareFault), "seal_monitor_error":
+		return EStopHardwareFault
+	case string(EStopUserRequest):
+		return EStopUserRequest
+	case string(EStopSafetyViolation):
+		return EStopSafetyViolation
+	case string(EStopSoftwareCrash):
+		return EStopSoftwareCrash
+	default:
+		return EStopHardwareFault
+	}
+}
+
 // =============================================================================
 // Configuration
 // =============================================================================
@@ -1011,22 +1040,7 @@ func (a *SafetyGuardianAgent) handleEmergencyStop(msg *core.AgentMessage) {
 		return
 	}
 
-	// Trigger emergency stop
-	var reason EmergencyStopReason
-
-	if data.Reason == "hardware_fault" {
-		reason = EStopHardwareFault
-	} else if data.Reason == "user_request" {
-		reason = EStopUserRequest
-	} else if data.Reason == "safety_violation" {
-		reason = EStopSafetyViolation
-	} else if data.Reason == "software_crash" {
-		reason = EStopSoftwareCrash
-	} else {
-		reason = EStopUserRequest
-	}
-
-	a.TriggerEmergencyStop(reason)
+	a.TriggerEmergencyStop(emergencyStopReasonFrom(data.Reason))
 }
 
 // =============================================================================

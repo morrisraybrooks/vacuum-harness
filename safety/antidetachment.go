@@ -38,6 +38,10 @@ const (
 	StateWarning
 	StateDetachmentRisk
 	StateDetached
+	// StateResealing is a progressive reseal sequence underway: up to three
+	// attempts at rising pump power. StateSealLost is all of them failing.
+	StateResealing
+	StateSealLost
 	StateSystemError
 )
 
@@ -51,6 +55,10 @@ func (s DetachmentState) String() string {
 		return "DETACHMENT_RISK"
 	case StateDetached:
 		return "DETACHED"
+	case StateResealing:
+		return "RESEALING"
+	case StateSealLost:
+		return "SEAL_LOST"
 	case StateSystemError:
 		return "SYSTEM_ERROR"
 	}
@@ -95,6 +103,26 @@ type AntiDetachmentMonitor struct {
 	detachmentEvents int
 	warningEvents    int
 
+	// arousalLevel compensates the threshold for tissue engorgement. Nothing
+	// sets it yet - the arousal analyst's sensors are not wired - so it stays
+	// 0 and the threshold stays at the baseline. The compensation is ported
+	// and inert rather than absent, so wiring a sensor is all it takes.
+	arousalLevel float64
+	// clitoralPressureRising is the reference's swelling indicator: rising
+	// clitoral pressure explains an AVL drop physiologically. No sensor sets
+	// it either.
+	clitoralPressureRising bool
+
+	// Progressive reseal recovery.
+	resealAttempt     int
+	successfulReseals int
+	failedReseals     int
+	resealAttemptFor  time.Duration
+	resealCooldown    time.Duration
+	resealRun         int // cancels a sequence that an emergency stop interrupted
+
+	pressureRate float64
+
 	emergencyStop func(reason string)
 	stopLoop      chan struct{}
 }
@@ -110,6 +138,8 @@ func NewAntiDetachmentMonitor(hw DetachmentHardware) *AntiDetachmentMonitor {
 		maxVacuumIncrease:   limits.MaxVacuumIncreasePercent,
 		responseDelay:       time.Duration(limits.AntiDetachmentResponseDelayMs) * time.Millisecond,
 		pressureHistory:     make([]float64, 0, limits.PressureHistorySize),
+		resealAttemptFor:    time.Duration(limits.ResealAttemptDurationMs) * time.Millisecond,
+		resealCooldown:      time.Duration(limits.ResealCooldownMs) * time.Millisecond,
 	}
 }
 
@@ -203,6 +233,7 @@ func (m *AntiDetachmentMonitor) Start() error {
 func (m *AntiDetachmentMonitor) Stop() error {
 	m.mu.Lock()
 	m.monitoring = false
+	m.resealRun++ // abandon any reseal sequence in flight
 	if m.stopLoop != nil {
 		close(m.stopLoop)
 		m.stopLoop = nil
@@ -298,7 +329,21 @@ func (m *AntiDetachmentMonitor) ProcessReading(pressure float64) {
 		m.pressureHistory = m.pressureHistory[1:]
 	}
 
+	m.pressureRate = m.rateOfChangeLocked()
+
 	current := m.state
+
+	// A reseal sequence owns the machine while it runs, and a lost seal is
+	// terminal. Neither may be walked back by the ladder below.
+	if current == StateResealing || current == StateSealLost {
+		m.mu.Unlock()
+		return
+	}
+
+	// The threshold moves with arousal: swollen tissue lowers AVL pressure
+	// without the seal failing. With no arousal sensor wired this is the
+	// baseline.
+	thr := adaptiveThreshold(m.detachmentThreshold, m.arousalLevel, m.hysteresis)
 	next := current
 
 	switch current {
@@ -306,33 +351,51 @@ func (m *AntiDetachmentMonitor) ProcessReading(pressure float64) {
 		if pressure < m.warningThreshold {
 			next = StateWarning
 		}
-		if pressure < m.detachmentThreshold {
+		if pressure < thr {
 			next = StateDetachmentRisk
 		}
 
 	case StateWarning:
 		if pressure > m.warningThreshold+m.hysteresis {
 			next = StateAttached
-		} else if pressure < m.detachmentThreshold {
+		} else if pressure < thr {
 			next = StateDetachmentRisk
 		}
 
 	case StateDetachmentRisk:
 		if pressure > m.warningThreshold+m.hysteresis {
 			next = StateAttached
-		} else if pressure > m.detachmentThreshold+m.hysteresis {
+		} else if pressure > thr+m.hysteresis {
 			next = StateWarning
-		} else if pressure < m.detachmentThreshold-m.hysteresis {
+		} else if pressure < thr-m.hysteresis {
 			next = StateDetached
 		}
 
 	case StateDetached:
-		if pressure > m.detachmentThreshold+m.hysteresis {
+		if pressure > thr+m.hysteresis {
 			next = StateDetachmentRisk
 		}
 
 	case StateSystemError:
 		// Only a manual reset leaves this state.
+	}
+
+	// Multi-path leak detection overrides the ladder upwards, never
+	// downwards. A critical loss or a mechanically fast drop is a leak
+	// however comfortable the absolute number looks: 55 mmHg is above the
+	// threshold, but falling 15 mmHg in a tenth of a second is a cup coming
+	// off, not a body.
+	if current != StateSystemError {
+		switch m.leakPathLocked(pressure) {
+		case "critical_loss", "rapid_mechanical":
+			if next < StateDetached {
+				next = StateDetached
+			}
+		case "gradual_leak":
+			if next < StateDetachmentRisk {
+				next = StateDetachmentRisk
+			}
+		}
 	}
 
 	if next == current {
@@ -355,11 +418,19 @@ func (m *AntiDetachmentMonitor) ProcessReading(pressure float64) {
 	log.Printf("anti-detachment: %v -> %v at %.1f mmHg", current, next, pressure)
 
 	switch next {
-	case StateDetachmentRisk, StateDetached:
+	case StateDetachmentRisk:
 		if delay > 0 {
 			time.Sleep(delay)
 		}
 		m.correct(target)
+	case StateDetached:
+		// A detached cup gets the progressive reseal, not an indefinite hold.
+		// Three attempts at rising power and then the session ends; holding a
+		// correction for ever was the behaviour this replaces.
+		if delay > 0 {
+			time.Sleep(delay)
+		}
+		m.startReseal()
 	case StateAttached:
 		if wasCorrecting {
 			m.release()
@@ -486,6 +557,7 @@ func (m *AntiDetachmentMonitor) OnEmergencyStop(reason string) {
 
 	m.mu.Lock()
 	m.monitoring = false
+	m.resealRun++ // abandon any reseal sequence in flight
 	if m.stopLoop != nil {
 		close(m.stopLoop)
 		m.stopLoop = nil
@@ -497,4 +569,308 @@ func (m *AntiDetachmentMonitor) OnEmergencyStop(reason string) {
 	m.mu.Lock()
 	m.stopped = true
 	m.mu.Unlock()
+}
+
+// =============================================================================
+// Adaptive threshold, multi-path leak detection and progressive reseal.
+//
+// Ported from AdaptiveSealMonitor, which the reference runs as a SEPARATE
+// class alongside AntiDetachmentMonitor. These live on the one type here on
+// purpose: two 100Hz loops both driving SOL1 and SOL2 would fight over the
+// same two valves, and whichever wrote last would win. One monitor, one owner
+// of the outer chamber.
+// =============================================================================
+
+// SetArousalLevel supplies the physiological compensation input, 0..1.
+//
+// Nothing calls this yet. The arousal analyst's sensors are not wired, so the
+// level stays 0 and adaptiveThreshold returns the baseline unchanged. Ported
+// inert rather than left out, so that wiring a sensor is the whole job.
+func (m *AntiDetachmentMonitor) SetArousalLevel(level float64) {
+	if level < 0 {
+		level = 0
+	}
+	if level > 1 {
+		level = 1
+	}
+	m.mu.Lock()
+	m.arousalLevel = level
+	m.mu.Unlock()
+}
+
+// SetSwellingIndicator reports whether clitoral pressure is rising, which
+// explains an AVL drop physiologically. No sensor sets this either.
+func (m *AntiDetachmentMonitor) SetSwellingIndicator(rising bool) {
+	m.mu.Lock()
+	m.clitoralPressureRising = rising
+	m.mu.Unlock()
+}
+
+// SetResealTimings overrides the per-attempt duration and the cooldown. The
+// shipped values are 2s and 500ms, which makes a full three-attempt sequence
+// six seconds; tests compress them.
+func (m *AntiDetachmentMonitor) SetResealTimings(attempt, cooldown time.Duration) {
+	m.mu.Lock()
+	m.resealAttemptFor = attempt
+	m.resealCooldown = cooldown
+	m.mu.Unlock()
+}
+
+func (m *AntiDetachmentMonitor) ResealAttempts() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.resealAttempt
+}
+
+func (m *AntiDetachmentMonitor) SuccessfulReseals() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.successfulReseals
+}
+
+func (m *AntiDetachmentMonitor) FailedReseals() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.failedReseals
+}
+
+// PressureRate is the fall in mmHg per 100ms over the recent history.
+// Positive means vacuum is being lost.
+func (m *AntiDetachmentMonitor) PressureRate() float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pressureRate
+}
+
+// AdaptiveThreshold is the detachment threshold after arousal compensation.
+func (m *AntiDetachmentMonitor) AdaptiveThreshold() float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return adaptiveThreshold(m.detachmentThreshold, m.arousalLevel, m.hysteresis)
+}
+
+// adaptiveThreshold compensates the baseline for tissue engorgement.
+//
+//	threshold = baseline * (1 - arousal * ArousalCompensationFactor)
+//
+// Arousal swells tissue, which lowers AVL pressure without the seal failing,
+// so the threshold drops to match and a normal arousal climb stops reading as
+// a detachment. Below AdaptiveThresholdMinArousal there is no compensation at
+// all, and the result never falls below the critical seal threshold plus the
+// hysteresis: no amount of arousal may explain away a seal that is genuinely
+// almost gone.
+func adaptiveThreshold(baseline, arousal, hysteresis float64) float64 {
+	if arousal < limits.AdaptiveThresholdMinArousal {
+		return baseline
+	}
+	t := baseline * (1.0 - arousal*limits.ArousalCompensationFactor)
+
+	floor := limits.CriticalSealThresholdMmHg + hysteresis
+	if t < floor {
+		return floor
+	}
+	return t
+}
+
+// rateOfChangeLocked is the reference calculateRateOfChange: the fall across
+// the recent window, normalised to mmHg per 100ms. Called with m.mu held.
+func (m *AntiDetachmentMonitor) rateOfChangeLocked() float64 {
+	n := len(m.pressureHistory)
+	if n < 2 {
+		return 0
+	}
+	count := limits.PressureHistorySize
+	if n < count {
+		count = n
+	}
+	oldest := m.pressureHistory[n-count]
+	newest := m.pressureHistory[n-1]
+
+	windowMs := float64(count-1) * (1000.0 / float64(limits.AntiDetachmentMonitoringRateHz))
+	if windowMs <= 0 {
+		return 0
+	}
+	return (oldest - newest) / (windowMs / 100.0)
+}
+
+// leakPath classifies a reading, in the reference's priority order. Called
+// with m.mu held.
+func (m *AntiDetachmentMonitor) leakPathLocked(pressure float64) string {
+	// Path 3 first: below the absolute minimum it is a leak whatever the
+	// physiological state claims.
+	if pressure < limits.CriticalSealThresholdMmHg {
+		return "critical_loss"
+	}
+
+	// Path 1: a fast drop is mechanical. Physiology changes slowly.
+	if m.pressureRate > limits.RapidLeakRateThreshold {
+		return "rapid_mechanical"
+	}
+
+	// Path 2: below the adaptive threshold with no swelling to explain it.
+	if pressure < adaptiveThreshold(m.detachmentThreshold, m.arousalLevel, m.hysteresis) {
+		if m.clitoralPressureRising && m.arousalLevel > limits.AdaptiveThresholdMinArousal {
+			return "" // swelling explains it
+		}
+		return "gradual_leak"
+	}
+	return ""
+}
+
+// resealPower is the pump power for an attempt: base plus the attempt number
+// times the increment, capped. The reference increments its counter before
+// this calculation, so attempt 1 is 50%, 2 is 70% and 3 is 90%.
+func resealPower(attempt int) float64 {
+	p := limits.ResealBasePumpPower + float64(attempt)*limits.ResealPowerIncrement
+	if p > limits.ResealMaxPumpPower {
+		p = limits.ResealMaxPumpPower
+	}
+	return p
+}
+
+// startReseal begins the progressive reseal sequence on its own goroutine.
+func (m *AntiDetachmentMonitor) startReseal() {
+	m.mu.Lock()
+	if m.stopped || m.state == StateResealing || m.state == StateSealLost {
+		m.mu.Unlock()
+		return
+	}
+	m.state = StateResealing
+	m.resealAttempt = 0
+	m.resealRun++
+	run := m.resealRun
+	m.mu.Unlock()
+
+	go m.resealSequence(run)
+}
+
+// resealSequence runs up to MaxResealAttempts attempts at rising power,
+// checking the seal after each.
+//
+// run guards against a sequence outliving its reason: an emergency stop or a
+// Stop() bumps resealRun, and a sequence whose run no longer matches gives up
+// without touching the machine.
+func (m *AntiDetachmentMonitor) resealSequence(run int) {
+	for {
+		m.mu.Lock()
+		if m.stopped || m.resealRun != run {
+			m.mu.Unlock()
+			return
+		}
+		m.resealAttempt++
+		attempt := m.resealAttempt
+		if attempt > limits.MaxResealAttempts {
+			m.mu.Unlock()
+			m.loseSeal(attempt - 1)
+			return
+		}
+		power := resealPower(attempt)
+		wait := m.resealAttemptFor
+		m.mu.Unlock()
+
+		log.Printf("anti-detachment: reseal attempt %d of %d at %.0f%% power",
+			attempt, limits.MaxResealAttempts, power*100)
+
+		// Close the vent and drive the pump for this attempt.
+		m.applyReseal(power)
+
+		time.Sleep(wait)
+
+		m.mu.Lock()
+		if m.stopped || m.resealRun != run {
+			m.mu.Unlock()
+			return
+		}
+		cooldown := m.resealCooldown
+		m.mu.Unlock()
+
+		if m.resealSucceeded() {
+			m.mu.Lock()
+			if m.stopped || m.resealRun != run {
+				m.mu.Unlock()
+				return
+			}
+			m.successfulReseals++
+			m.mu.Unlock()
+
+			log.Printf("anti-detachment: reseal successful after %d attempt(s)", attempt)
+			time.Sleep(cooldown)
+
+			m.mu.Lock()
+			if m.stopped || m.resealRun != run {
+				m.mu.Unlock()
+				return
+			}
+			m.state = StateAttached
+			m.mu.Unlock()
+
+			// The seal is back, so the correction comes off and the vent
+			// reopens. Nothing else would put it back.
+			m.release()
+			return
+		}
+	}
+}
+
+// resealSucceeded re-reads the sensor: the seal is back when pressure is above
+// the adaptive threshold with the hysteresis margin on top.
+func (m *AntiDetachmentMonitor) resealSucceeded() bool {
+	pressure, err := m.hw.ReadAVLPressure()
+	if err != nil || !limits.IsValidPressure(pressure) {
+		return false
+	}
+
+	m.mu.Lock()
+	want := adaptiveThreshold(m.detachmentThreshold, m.arousalLevel, m.hysteresis) + m.hysteresis
+	m.currentAVL = pressure
+	m.mu.Unlock()
+
+	return pressure >= want
+}
+
+// applyReseal closes the vent and sets the pump to this attempt's power.
+func (m *AntiDetachmentMonitor) applyReseal(power float64) {
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		return
+	}
+	m.correcting = true
+	m.mu.Unlock()
+
+	keep := func(what string, err error) {
+		if err != nil {
+			log.Printf("anti-detachment: %s failed: %v", what, err)
+		}
+	}
+	keep("open vacuum valve", m.hw.SetVacuumValve(true))
+	keep("close vent valve", m.hw.SetVentValve(false))
+	keep("enable pump", m.hw.SetPumpEnabled(true))
+	keep("set pump speed", m.hw.SetPumpSpeed(power*100.0))
+}
+
+// loseSeal is the end of the road: every attempt failed, so the session ends.
+//
+// The reference calls this terminateSession, and it does three things in this
+// order - latch SEAL_LOST, release the machine, raise the emergency stop. The
+// release comes before the stop so the vent is already open by the time
+// anything else reacts.
+func (m *AntiDetachmentMonitor) loseSeal(attempts int) {
+	m.mu.Lock()
+	if m.state == StateSealLost {
+		m.mu.Unlock()
+		return
+	}
+	m.state = StateSealLost
+	m.failedReseals++
+	m.resealAttempt = attempts
+	stop := m.emergencyStop
+	m.mu.Unlock()
+
+	log.Printf("anti-detachment: SEAL LOST after %d failed reseal attempts", attempts)
+	m.release()
+
+	if stop != nil {
+		stop("seal integrity could not be restored after maximum reseal attempts")
+	}
 }

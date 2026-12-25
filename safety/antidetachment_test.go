@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/morris/vacuum-agents/safety/limits"
 )
@@ -119,13 +120,23 @@ func TestTheDetachmentLadder(t *testing.T) {
 	}
 }
 
-// And the second sample completes the fall.
-func TestASustainedLossReachesDetached(t *testing.T) {
-	m, _ := monitorOn(t, 70)
+// And the second sample completes the fall, which starts the reseal sequence.
+//
+// DETACHED is no longer somewhere the monitor rests: reaching it begins the
+// progressive reseal, so the observable consequence is an attempt being made,
+// not a state sitting still.
+func TestASustainedLossStartsAReseal(t *testing.T) {
+	m, hw := monitorOn(t, 70)
+	hw.setPressure(44)
 	m.ProcessReading(44)
 	m.ProcessReading(44)
-	if got := m.State(); got != StateDetached {
-		t.Errorf("two readings at 44 mmHg -> %v, want DETACHED", got)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && m.ResealAttempts() < 1 {
+		time.Sleep(time.Millisecond)
+	}
+	if m.ResealAttempts() < 1 {
+		t.Errorf("two readings at 44 mmHg made no reseal attempt; state is %v", m.State())
 	}
 }
 
@@ -155,10 +166,11 @@ func TestRecoveryNeedsToClearTheHysteresis(t *testing.T) {
 func TestDetachmentRunsThePumpAndClosesTheVent(t *testing.T) {
 	m, hw := monitorOn(t, 70)
 
+	// One reading is DETACHMENT_RISK, which is the plain correction and does
+	// not hand over to the reseal sequence. That is the response under test.
 	m.ProcessReading(44)
-	m.ProcessReading(44)
-	if m.State() != StateDetached {
-		t.Fatalf("expected DETACHED, got %v", m.State())
+	if m.State() != StateDetachmentRisk {
+		t.Fatalf("expected DETACHMENT_RISK, got %v", m.State())
 	}
 
 	vacuum, vent, pump, speed := hw.snapshot()
@@ -204,15 +216,16 @@ func TestTheTargetVacuumMatchesTheReference(t *testing.T) {
 func TestRecoveryReopensTheVent(t *testing.T) {
 	m, hw := monitorOn(t, 70)
 
-	m.ProcessReading(44)
-	m.ProcessReading(44)
+	// Held at DETACHMENT_RISK, so the correction is the plain one and the
+	// reseal sequence never takes over the machine.
+	m.ProcessReading(47)
+	if m.State() != StateDetachmentRisk {
+		t.Fatalf("expected DETACHMENT_RISK, got %v", m.State())
+	}
 	if _, vent, _, _ := hw.snapshot(); vent {
-		t.Fatal("precondition: the vent should be closed while detached")
+		t.Fatal("precondition: the vent should be closed while correcting")
 	}
 
-	// The ladder climbs back one step per sample, as it fell: DETACHED to
-	// DETACHMENT_RISK, then to ATTACHED once clear of warning + hysteresis.
-	m.ProcessReading(66)
 	m.ProcessReading(66)
 	if m.State() != StateAttached {
 		t.Fatalf("expected ATTACHED, got %v", m.State())

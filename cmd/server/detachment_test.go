@@ -103,14 +103,13 @@ func TestABusEmergencyStopFromAnotherAgentStandsTheMonitorDown(t *testing.T) {
 	}
 	defer func() { _ = m.Stop() }()
 
-	// Drive it into a correction: vent closed, pump running.
+	// Drive it into a correction: vent closed, pump running. One reading is
+	// DETACHMENT_RISK, which corrects without handing over to the reseal
+	// sequence - the state name is not what this test is about, the closed
+	// vent is.
 	m.ProcessReading(44)
-	m.ProcessReading(44)
-	if m.State() != safety.StateDetached {
-		t.Fatalf("expected DETACHED, got %v", m.State())
-	}
 	if _, vent, _ := v.snapshot(); vent {
-		t.Fatal("precondition: the vent should be closed")
+		t.Fatalf("precondition: the vent should be closed; state is %v", m.State())
 	}
 
 	// Another agent stops the machine.
@@ -141,7 +140,6 @@ func TestABusEmergencyStopFromAnotherAgentStandsTheMonitorDown(t *testing.T) {
 	}
 
 	// And a later reading must not undo it.
-	m.ProcessReading(44)
 	m.ProcessReading(44)
 	if _, vent, _ := v.snapshot(); !vent {
 		t.Error("a reading after the stop re-closed the vent")

@@ -115,11 +115,19 @@ const (
 	DefaultDetachmentThresholdMmHg = 50.0 // line 57
 	DefaultHysteresisMmHg          = 5.0  // line 60
 	MaxVacuumIncreasePercent       = 20.0 // line 63, percent
-	MinSealPressureMmHg            = 10.0 // line 71
-	CriticalSealThresholdMmHg      = 10.0 // line 75
-	ArousalCompensationFactor      = 0.5  // line 79
-	RapidLeakRateThreshold         = 5.0  // line 83, mmHg per sample
-	AdaptiveThresholdMinArousal    = 0.3  // line 87
+	// MinSealPressureMmHg and CriticalSealThresholdMmHg are the SAME NUMBER
+	// under two names, like MaxPressureMmHg and MaxVacuumMmHg above. The C++
+	// gives them separate doc comments - "minimum seal pressure required for
+	// safe operation" and "critical pressure threshold for emergency
+	// detection" - but both are 10.0, and the reference's own leak detection
+	// only ever reads CRITICAL_SEAL_THRESHOLD. MinSealPressureMmHg has no
+	// user there and none here. Kept because the port keeps what the
+	// reference had, labelled so it is not mistaken for a second limit.
+	MinSealPressureMmHg         = 10.0 // line 71
+	CriticalSealThresholdMmHg   = 10.0 // line 75
+	ArousalCompensationFactor   = 0.5  // line 79
+	RapidLeakRateThreshold      = 5.0  // line 83, mmHg per sample
+	AdaptiveThresholdMinArousal = 0.3  // line 87
 )
 
 // Reseal attempt behaviour.

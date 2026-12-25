@@ -92,6 +92,10 @@ func TestPeakRecordsTheHighestLevelRun(t *testing.T) {
 func TestDutyIsFedByRealActions(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("d1", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 
 	s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 0.5}})
 	s.execCapped(Action{Type: ActionPulse, Params: map[string]any{"intensity": 0.4, "duration_ms": 2000.0}})
@@ -114,6 +118,10 @@ func TestDutyIsFedByRealActions(t *testing.T) {
 func TestProgressReportsDuty(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("d2", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 	s.execCapped(Action{Type: ActionPulse, Params: map[string]any{"intensity": 0.4, "duration_ms": 3000.0}})
 	p := s.Progress()
 	if p.DutyTotalSec < 3 {

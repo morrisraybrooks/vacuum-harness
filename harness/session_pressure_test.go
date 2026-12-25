@@ -135,6 +135,10 @@ func TestProgressReportsTheRungAndTheReading(t *testing.T) {
 func TestASessionWithNoSupervisorIsUnaffected(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("p7", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 	// No SetSupervisor at all: dry-run, and every pre-existing test.
 	res := s.execCapped(Action{Type: ActionSetIntensity, Params: map[string]any{"level": 0.8}})
 
@@ -192,6 +196,10 @@ func TestSupervisorIsNotConsultedAfterTheSessionEnds(t *testing.T) {
 func TestRecoveryFromOneBackOffRestoresUsablePower(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("r1", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 	sup := pinned(t, RungBackedOff, 62)
 	s.SetSupervisor(sup)
 
@@ -216,6 +224,10 @@ func TestRecoveryFromOneBackOffRestoresUsablePower(t *testing.T) {
 func TestEachBackOffTightensTheCeilingAndItNeverRises(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("r2", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 	sup := pinned(t, RungWatching, 20)
 	s.SetSupervisor(sup)
 
@@ -249,6 +261,10 @@ func TestEachBackOffTightensTheCeilingAndItNeverRises(t *testing.T) {
 func TestStayingBackedOffIsOneRatchetStep(t *testing.T) {
 	rec := &recExec{}
 	s := NewSession("r3", "goal", nil, rec, "")
+	// The ramp limiter is a separate mechanism from the one under test here;
+	// leaving it on would clamp every first command to one step and mask
+	// what this test measures. See TestIntensityCannotJumpStraightToFull.
+	s.rampStep = 0
 	sup := pinned(t, RungBackedOff, 62)
 	s.SetSupervisor(sup)
 

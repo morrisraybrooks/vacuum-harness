@@ -62,8 +62,19 @@ type Session struct {
 	rewardRoll func() float64
 	// rewarding is set when a win earned its release and not yet spent it.
 	rewarding bool
-	maxSteps  int
-	done      bool
+
+	// lastPump and lastTens are the levels last COMMANDED on each channel,
+	// after clamping. They are the base the ramp limiter measures a rise
+	// against. Two channels, because vacuum and electrical stimulation are
+	// different things and climbing one must not grant headroom to the other.
+	lastPump float64
+	lastTens float64
+	// rampStep is this session's limit, defaulting to maxRampStep. Zero
+	// disables the limiter, which is only for tests that need to isolate
+	// the ceiling mechanism from the ramp; production never sets it.
+	rampStep float64
+	maxSteps int
+	done     bool
 
 	// duty tracks how long the pump has actually been drawing. Its own
 	// mutex guards it, so it is safe to read while s.mu is held.
@@ -136,6 +147,7 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 		planner:    NewPlanner(client),
 		monitor:    NewMonitor(client),
 		rewardRoll: func() float64 { return rand.Float64() },
+		rampStep:   maxRampStep,
 		needReplan: true, // force a plan on the first turn
 		planning:   true, // open in the interactive planning stage
 		startedAt:  time.Now(),
@@ -855,6 +867,35 @@ func (s *Session) SetSupervisor(sup *Supervisor) {
 	s.sup = sup
 }
 
+// maxRampStep is the most any one channel may RISE per command.
+//
+// A ceiling alone cannot catch a bad climb. Free play's ceiling is 1.0, and
+// a live session still went 0.20 -> 0.95 -> 1.00 in three turns and then
+// fired set_intensity 1.0 together with tens 1.0 in a single turn. Nothing
+// was exceeded; it just arrived everywhere at once. This limits the rate.
+//
+// Falls are never limited. A limiter that slowed a drop would be a safety
+// defect, not a comfort feature.
+const maxRampStep = 0.25
+
+// rampLimitLocked clamps a requested level to one ramp step above what was
+// last commanded on that channel, and records the result as the new base.
+// Caller holds s.mu. A request at or below the base passes untouched.
+func (s *Session) rampLimitLocked(key string, want float64) float64 {
+	if s.rampStep <= 0 {
+		return want
+	}
+	base := &s.lastPump
+	if key == "tens" {
+		base = &s.lastTens
+	}
+	if want > *base+s.rampStep {
+		want = *base + s.rampStep
+	}
+	*base = want
+	return want
+}
+
 // execCapped clamps an action to the session cap and then executes it.
 //
 // This is the last gate before the hardware, and it is the only one that
@@ -888,43 +929,64 @@ func (s *Session) execCapped(a Action) Result {
 	}
 	s.ratchetOnBackOff(zero)
 
-	defer s.recordDuty(a)
+	// Which channel this action drives, and which param carries the level.
+	// Anything that is not stimulation goes straight through.
+	var key, channel string
+	switch a.Type {
+	case ActionSetIntensity:
+		key, channel = "level", "pump"
+	case ActionPulse:
+		key, channel = "intensity", "pump"
+	case ActionTens:
+		key, channel = "intensity", "tens"
+	default:
+		s.recordDuty(a)
+		return s.exec.Execute(a)
+	}
+
 	c := s.cap()
 	if zero {
 		c = 0
 	}
-	if c < 0 {
-		return s.exec.Execute(a)
-	}
-	if c == 0 && !zero {
-		return s.exec.Execute(a)
+
+	want := num(a.Params, key)
+	got := want
+
+	// Ceiling first: how high it may go. A cap of zero or less means no
+	// ceiling is set, except under a pressure stop, where zero is literal.
+	if zero {
+		got = 0
+	} else if c > 0 && got > c {
+		got = c
 	}
 
-	var key string
-	switch a.Type {
-	case ActionSetIntensity:
-		key = "level"
-	case ActionPulse, ActionTens:
-		key = "intensity"
-	default:
-		return s.exec.Execute(a)
-	}
+	// Then the ramp: how fast it may get there. The stricter of the two
+	// always wins, and the ramp can only ever lower this number.
+	s.mu.Lock()
+	got = s.rampLimitLocked(channel, got)
+	s.mu.Unlock()
 
-	if v := num(a.Params, key); v > c || (zero && v != 0) {
+	if got != want {
 		// Copy the params: the caller's action (and the history) must not be
 		// mutated under them.
 		p := make(map[string]any, len(a.Params))
 		for k, val := range a.Params {
 			p[k] = val
 		}
-		p[key] = c
+		p[key] = got
 		a.Params = p
-
-		res := s.exec.Execute(a)
-		res.Detail = fmt.Sprintf("%s (capped %.2f -> %.2f)", res.Detail, v, c)
-		return res
 	}
-	return s.exec.Execute(a)
+
+	// Record what the machine was actually told to do, not what was asked
+	// for. This ran as a deferred call on the pre-clamp action, so the duty
+	// tracker was fed the Operator's request rather than the clamped value.
+	s.recordDuty(a)
+
+	res := s.exec.Execute(a)
+	if got != want {
+		res.Detail = fmt.Sprintf("%s (capped %.2f -> %.2f)", res.Detail, want, got)
+	}
+	return res
 }
 
 // tightest returns the stricter of two intensity limits, treating zero as

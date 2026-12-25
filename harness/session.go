@@ -116,6 +116,8 @@ type Session struct {
 	// latches: only the user lowering it changes it. Distinct from
 	// Plan.LimitIntensity, which the model also writes. See effectiveLimit.
 	userLimit float64
+	// restUntil is when a forced rest ends. See restGateLocked.
+	restUntil time.Time
 	// goalFromUser records that the Goal is the USER'S words, not the game's
 	// objective substituted in below. Only a number the user states arms the
 	// climax floor or the hard gate. See effectiveTargetLocked.
@@ -1241,6 +1243,24 @@ func (s *Session) execCapped(a Action) Result {
 		}
 	}
 
+	// THE REST GATE. A held level persists, so refusing the next action is
+	// not enough on its own: the run that tripped the gate would go on
+	// drawing while each new request bounced off it. The gate puts the level
+	// down itself, then holds stimulation off for minRestSec.
+	//
+	// THE WINDOW IS THE WHOLE POINT. Duty.Level(now, 0) clears the open run,
+	// so Continuous reads zero the instant anything writes a 0 — without a
+	// window the gate is beaten by the cheapest move there is: drive to the
+	// limit, write one 0, drive again on a fresh run, for ever.
+	//
+	// Coming down and venting are not stimulation and are never rested: a
+	// rest that blocked the way down would hold the machine up.
+	if isStimulation(a) {
+		if detail := s.restGate(); detail != "" {
+			return Result{Action: a, OK: false, Detail: detail}
+		}
+	}
+
 	// Pressure comes before the cap arithmetic and before the executor. A
 	// sensor saying stop is not a number to clamp against.
 	stop, zero := s.pressureCap()
@@ -1373,6 +1393,23 @@ func (s *Session) recordDuty(a Action) {
 const (
 	maxStimulationMs = 30000.0
 	maxWaitSeconds   = 120.0
+)
+
+// maxContinuousSec is the longest unbroken draw allowed, and minRestSec the
+// rest the machine then takes.
+//
+// NEITHER IS BENCH CALIBRATED, and of every uncalibrated number in this
+// package these two are the ones that most need a person's judgment rather
+// than mine: they decide how long a body is held under vacuum without a
+// break. 180s and 30s are placeholders that keep the SHAPE right.
+//
+// Capping one pulse at 30s did not bound a chain of them: four legal bursts
+// back to back are two minutes of continuous draw, which is what a live turn
+// did at 0.85-0.9. Duty.Continuous measured the run and the planner was told
+// it, but nothing enforced it.
+const (
+	maxContinuousSec = 180.0
+	minRestSec       = 30.0
 )
 
 // clampDurations shortens any run-length an action carries. It returns a
@@ -1828,4 +1865,40 @@ func isStimulation(a Action) bool {
 	default:
 		return false
 	}
+}
+
+// restGate reports why stimulation is refused for run length, or "" to let
+// it through. When the draw has run too long it starts the rest HERE: it
+// brings the level down through the executor and records that, because a
+// gate that only refuses the next action leaves the offending run drawing.
+//
+// Called WITHOUT s.mu.
+func (s *Session) restGate() string {
+	now := time.Now()
+
+	s.mu.Lock()
+	if now.Before(s.restUntil) {
+		left := s.restUntil.Sub(now).Round(time.Second)
+		s.mu.Unlock()
+		return fmt.Sprintf("refused: resting for another %s after a long continuous draw", left)
+	}
+	s.mu.Unlock()
+
+	run := s.duty.Continuous(now)
+	if run.Seconds() < maxContinuousSec {
+		return ""
+	}
+
+	s.mu.Lock()
+	s.restUntil = now.Add(time.Duration(minRestSec) * time.Second)
+	s.mu.Unlock()
+
+	// Put it down, and record that we did: the run has to actually end.
+	down := Action{Type: ActionSetIntensity, Params: map[string]interface{}{"level": 0.0}}
+	s.recordDuty(down)
+	_ = s.exec.Execute(down)
+
+	log.Printf("session %s: continuous draw reached %s — resting %.0fs",
+		s.ID, run.Round(time.Second), minRestSec)
+	return fmt.Sprintf("refused: %s of continuous draw; resting %.0fs", run.Round(time.Second), minRestSec)
 }

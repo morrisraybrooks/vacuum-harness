@@ -271,6 +271,49 @@ func (a *Actuator) ventOnce() error {
 	return errors.Join(errs...)
 }
 
+// SetOuterVacuumValve opens or closes SOL1, the outer chamber (AVL) vacuum
+// feed. High is open, matching the vent sequence.
+//
+// Added for the anti-detachment monitor, which is the only caller that needs
+// one valve at a time; everything else drives the whole machine through
+// SetPumpDuty or EnterFullVentState.
+func (a *Actuator) SetOuterVacuumValve(open bool) error {
+	return a.setValve(PinSol1, open, "outer chamber vacuum")
+}
+
+// SetOuterVentValve opens or closes SOL2, the outer chamber vent. High is open.
+//
+// CLOSING THIS REMOVES THE ESCAPE PATH for the outer chamber. The
+// anti-detachment monitor closes it deliberately, as the C++ reference does,
+// and reopens it the moment the correction is released or any emergency stop
+// is raised. EnterFullVentState always reopens it, and nothing here may
+// prevent that: a caller holding this closed against a vent is a bug in the
+// caller, which is why AntiDetachmentMonitor stands itself down on a stop
+// rather than trusting the ordering.
+func (a *Actuator) SetOuterVentValve(open bool) error {
+	return a.setValve(PinSol2, open, "outer chamber vent")
+}
+
+func (a *Actuator) setValve(pin int, open bool, what string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return errors.New("actuator: closed")
+	}
+	line, ok := a.lines[pin]
+	if !ok {
+		return fmt.Errorf("actuator: %s pin %d not claimed", what, pin)
+	}
+	level := gpio.Low
+	if open {
+		level = gpio.High
+	}
+	if err := line.Set(level); err != nil {
+		return fmt.Errorf("actuator: set %s: %w", what, err)
+	}
+	return nil
+}
+
 // Close releases every line.
 func (a *Actuator) Close() error {
 	a.mu.Lock()

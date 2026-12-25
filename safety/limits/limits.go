@@ -99,6 +99,17 @@ const (
 	MaxValidPressure = 200.0
 )
 
+// IsValidPressure reports whether a reading can be believed, porting
+// SafetyConstants::isValidPressure.
+//
+// It is deliberately a range check and not a sanity nudge. The -1.0 that
+// adc.PressureFromRaw returns for a RAILED sensor - the channel pinned at or
+// above the instrument's ceiling - is below MinValidPressure and so comes back
+// false here. A railed sensor must never be read as a comfortable zero.
+func IsValidPressure(mmHg float64) bool {
+	return mmHg >= MinValidPressure && mmHg <= MaxValidPressure
+}
+
 // Seal and detachment monitoring, in mmHg unless noted.
 const (
 	DefaultDetachmentThresholdMmHg = 50.0 // line 57

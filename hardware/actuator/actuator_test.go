@@ -186,3 +186,69 @@ func TestCloseReleasesLines(t *testing.T) {
 		t.Errorf("actuator.New after Close = %v, want nil", err)
 	}
 }
+
+// The outer-chamber valves, added for the anti-detachment monitor. High is
+// open, the same polarity the vent sequence uses.
+func TestOuterChamberValvesDriveTheRightPinsAndPolarity(t *testing.T) {
+	a, c := newActuator(t)
+
+	if err := a.SetOuterVacuumValve(true); err != nil {
+		t.Fatalf("SetOuterVacuumValve(true): %v", err)
+	}
+	if err := a.SetOuterVentValve(false); err != nil {
+		t.Fatalf("SetOuterVentValve(false): %v", err)
+	}
+	if got := c.State(actuator.PinSol1); got != gpio.High {
+		t.Errorf("SOL1 outer vacuum = %v, want High (open)", got)
+	}
+	if got := c.State(actuator.PinSol2); got != gpio.Low {
+		t.Errorf("SOL2 outer vent = %v, want Low (closed)", got)
+	}
+
+	if err := a.SetOuterVentValve(true); err != nil {
+		t.Fatalf("SetOuterVentValve(true): %v", err)
+	}
+	if got := c.State(actuator.PinSol2); got != gpio.High {
+		t.Errorf("SOL2 outer vent = %v, want High (open)", got)
+	}
+}
+
+// A full vent must reopen the outer vent whatever the valve calls left behind.
+// This is the ordering the anti-detachment monitor depends on.
+func TestAFullVentOverridesAClosedOuterVent(t *testing.T) {
+	a, c := newActuator(t)
+
+	if err := a.SetOuterVacuumValve(true); err != nil {
+		t.Fatalf("SetOuterVacuumValve: %v", err)
+	}
+	if err := a.SetOuterVentValve(false); err != nil {
+		t.Fatalf("SetOuterVentValve: %v", err)
+	}
+	if err := a.EnterFullVentState(); err != nil {
+		t.Fatalf("EnterFullVentState: %v", err)
+	}
+	if got := c.State(actuator.PinSol2); got != gpio.High {
+		t.Errorf("after a full vent SOL2 = %v, want High: the vent must win", got)
+	}
+	if got := c.State(actuator.PinSol1); got != gpio.Low {
+		t.Errorf("after a full vent SOL1 = %v, want Low", got)
+	}
+}
+
+// A closed actuator refuses valve calls rather than writing to released lines.
+func TestValveCallsOnAClosedActuatorAreRefused(t *testing.T) {
+	c := gpio.NewFakeChip()
+	a, err := actuator.New(c)
+	if err != nil {
+		t.Fatalf("actuator.New: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := a.SetOuterVentValve(false); err == nil {
+		t.Error("closing the vent on a closed actuator was accepted")
+	}
+	if err := a.SetOuterVacuumValve(true); err == nil {
+		t.Error("opening vacuum on a closed actuator was accepted")
+	}
+}

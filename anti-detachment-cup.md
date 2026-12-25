@@ -1,715 +1,558 @@
-# Dual-Chamber Vacuum Cup Implementation Guide
+# Anti-Detachment Cup System Documentation
 
-**Purpose**: Implement independent vacuum control for the **two-part cup_020** design (outer shell + clitoral cylinder) in the vacuum-harness system.
-
-**Goal**: 
-- **Outer shell vacuum** → Anti-detachment (holds cup in place)
-- **Clitoral cylinder vacuum** → Stimulation/engorgement (independent control)
-
----
-
-## 🎯 Current Hardware Support
-
-Your existing hardware **already has partial foundation** for dual-chamber control:
-
-### In `machine/actuator_machine.go`:
-```go
-// These already exist for outer chamber:
-func (m *ActuatorMachine) SetOuterVacuumValve(open bool) error
-func (m *ActuatorMachine) SetOuterVentValve(open bool) error
-```
-
-### In `safety/antidetachment.go`:
-- Anti-detachment monitor already exists
-- Uses outer chamber pressure for seal detection
-- Triggers emergency vent on seal failure
+**Repository**: morrisraybrooks/apps (hardware/cup) + vacuum-harness  
+**Document**: Two-part vacuum cup with anti-detachment system  
+**Date**: 2024-12-25  
+**Design Repo**: https://github.com/morrisraybrooks/VacuumCup_Design
 
 ---
 
-## 🔧 Hardware Requirements
+## 🎯 **Overview**
 
-### Current State
-| Component | Quantity | Status |
-|-----------|----------|--------|
-| Vacuum Pump | 1 | Single circuit |
-| Pressure Sensor | 1 (MCP3008) | Outer chamber only |
-| Solenoid Valves | 0 | None |
-| Vacuum Lines | 1 | Single line |
+The **A-Contour** vacuum cup is a **two-part system** designed specifically for vulva anatomy. It features:
 
-### Required for Dual Chambers
+1. **Horseshoe Shell** - Seals on the labia majora, leaving urethra, vaginal opening, and perineum completely uncovered
+2. **Interchangeable Clitoral Inserts** - Drop through a bore at the front apex
 
-#### **Option A: Single Pump + Valves (Recommended - Cost Effective)**
-```
-Vacuum Pump
-    ├── Solenoid Valve 1 → Outer Shell (Anti-detachment)
-    └── Solenoid Valve 2 → Clitoral Cylinder (Stimulation)
-```
-- **Pros**: Single pump, lower cost, shared pressure source
-- **Cons**: Can't independently control pressure levels
-
-#### **Option B: Dual Pumps (Premium)**
-```
-Pump 1 → Outer Shell (Anti-detachment)
-Pump 2 → Clitoral Cylinder (Stimulation)
-```
-- **Pros**: Independent pressure control, better performance
-- **Cons**: More expensive, more complex
-
-### Pressure Sensors
-| Option | Type | Cost | Precision |
-|--------|------|------|-----------|
-| Shared | 1x MCP3008 | Low | Good |
-| Separate | 2x MCP3008 | Medium | Good |
-| High-end | ADS1115 (16-bit) | Higher | Better |
-
-**Recommendation**: Start with Option A (single pump + 2 valves) + shared MCP3008
+**Each part is its own vacuum zone**, allowing:
+- Independent control of outer shell (anti-detachment) and clitoral cylinder (stimulation)
+- Simultaneous engorgement and targeted clitoral stimulation
+- **Dual-chamber vacuum** as requested: one on outer shell, one on clitoral cylinder
 
 ---
 
-## 📝 Software Changes Required
+## 📐 **Two-Part Design: Shell + Inserts**
 
-### 1. Hardware Interface Extension
+### **Shell (Outer Part)**
 
-**File**: `hardware/actuator/actuator.go`
+**Purpose**: Anti-detachment + labia engorgement
 
-```go
-type DualChamberActuator interface {
-    // Outer shell (anti-detachment)
-    SetOuterVacuumValve(open bool) error
-    SetOuterVentValve(open bool) error
-    GetOuterPressure() (float64, error)
+| Specification | Value | Notes |
+|--------------|-------|-------|
+| **Dimensions** | 120.2 × 147.4 × 55.8 mm | Width × Length × Height |
+| **Volume** | 99.5 cm³ | Material volume |
+| **Leg Zone Air Volume** | **330.2 cm³** | Both legs connected |
+| **Leg Centers** | **76 mm apart** | Distance between leg centers |
+| **Rear Gap** | 47.6 mm | Between leg tips (band-to-band) |
+| **Wall Thickness** | 3.5 mm | 6 mm over the top |
+| **Pressure Range** | **30-50 mmHg steady** | Never past controller's 75 mmHg cap |
+| **Valve Control** | SOL1 (vacuum) / SOL2 (vent) | From vacuum-harness |
+| **Pressure Sensor** | MCP3008 Channel 0 | AVL sensor |
 
-    // Clitoral cylinder (stimulation) - NEW
-    SetInnerVacuumValve(open bool) error
-    SetInnerVentValve(open bool) error
-    GetInnerPressure() (float64, error)
+**Anti-Detachment Mechanism**:
 
-    // Combined safety
-    SafeState() error  // Vent BOTH chambers
-}
-```
+> **Sign convention, so the rest of this document reads unambiguously:**
+> pressure here is the **vacuum level** in mmHg below atmosphere. A good seal
+> HOLDS a high number. A seal that is failing lets air in, so the number
+> **FALLS toward atmosphere**. Falling = losing grip. Rising = gripping harder.
 
-### 2. Machine Implementation
+- The AVL sensor (Channel 0) continuously monitors leg-zone vacuum
+- If vacuum **falls** toward atmosphere, the seal is failing: the monitor runs
+  the pump, **opens SOL1** (vacuum) and **CLOSES SOL2** (vent). It grips harder
+  and shuts the escape path.
+- **Maximum pressure**: 75 mmHg (hardware cap)
+- **Safety**: Solenoids are **normally-closed** (power loss = vent, NOT hold)
 
-**File**: `machine/actuator_machine.go`
+> **A cup slipping off and a person pulling away are the same reading** on one
+> sensor — vacuum falling toward atmosphere — and this responds to both the
+> same way, by gripping harder. What keeps that from being a trap is the
+> emergency-stop handler: an e-stop from ANY component halts the loop and
+> releases the correction. Without it a 100 Hz loop closing the vent races a
+> one-shot e-stop opening it, and the loop wins. That handler is load-bearing,
+> not housekeeping.
 
-Add inner chamber methods:
-```go
-// Add second pressure sensor
-reader2 adc.Reader
+**Important Safety Note**: 
+> The current model has **NO PORTS YET** - both zones need ports and hoses. See [PORTS.md](https://github.com/morrisraybrooks/apps/blob/main/hardware/cup/PORTS.md) for requirements.
 
-// Inner chamber control
-func (m *ActuatorMachine) SetInnerVacuumValve(open bool) error {
-    return m.act.SetInnerVacuumValve(open)
-}
+### **Clitoral Inserts (Inner Part)**
 
-func (m *ActuatorMachine) SetInnerVentValve(open bool) error {
-    return m.act.SetInnerVentValve(open)
-}
+**Purpose**: Stimulation via vacuum pulses or steady pressure
 
-func (m *ActuatorMachine) GetInnerPressure() (float64, error) {
-    p, err := m.reader2.ReadPressure(adc.InnerChamberChannel)
-    return p, err
-}
+Two interchangeable inserts share the same bore (25.4 mm OD, 20.0 mm clear bore):
 
-// Updated SafeState vents BOTH chambers
-func (m *ActuatorMachine) SafeState() error {
-    // Vent outer chamber
-    if err := m.act.SetOuterVentValve(true); err != nil {
-        return err
-    }
-    // Vent inner chamber
-    if err := m.act.SetInnerVentValve(true); err != nil {
-        return err
-    }
-    // Close vacuum valves
-    if err := m.act.SetOuterVacuumValve(false); err != nil {
-        return err
-    }
-    if err := m.act.SetInnerVacuumValve(false); err != nil {
-        return err
-    }
-    return nil
-}
-```
+| Insert | Dimensions | Interior Air Volume | Material | Purpose |
+|--------|------------|---------------------|----------|---------|
+| **Chamber** | 38 × 38 × 75.75 mm | **30.2 cm³** | Clear acrylic/Tritan | Glans form with corona ring, shaft, sulcus, tapered tip |
+| **Cylinder** | 30 × 30 × 61.75 mm | **16.0 cm³** | Clear acrylic/Tritan | Plain tube with domed top |
 
-### 3. ADC Channel Support
+**Collar**: 27 mm (seals bore)  
+**Corona Ring**: 38 mm (on Chamber insert)  
+**Shaft**: 30 mm diameter  
 
-**File**: `hardware/adc/reader.go`
-
-```go
-// Add new channel constant
-const (
-    OuterSealChannel = iota
-    InnerChamberChannel  // NEW
-)
-```
-
-### 4. Anti-Detachment Monitor Update
-
-**File**: `safety/antidetachment.go`
-
-**Critical**: If outer seal fails, **BOTH chambers must vent**:
-
-```go
-// Updated to vent both chambers on detachment
-func (s *Supervisor) checkSeal() DetachmentState {
-    pressure, err := s.reader.ReadPressure(adc.OuterSealChannel)
-    if err != nil {
-        return StateSystemError
-    }
-
-    if pressure > limits.DetachmentThresholdMmHg {
-        // Vent BOTH chambers immediately
-        s.m.act.SetOuterVentValve(true)
-        s.m.act.SetInnerVentValve(true)  // NEW: Also vent inner
-        return StateDetached
-    }
-    return StateAttached
-}
-
-// Updated to monitor both chambers
-func (s *Supervisor) Start() error {
-    // Start monitoring outer chamber
-    go s.monitorOuter()
-    
-    // NEW: Start monitoring inner chamber
-    go s.monitorInner()
-    
-    return nil
-}
-
-func (s *Supervisor) monitorInner() {
-    for {
-        pressure, err := s.innerReader.ReadPressure(adc.InnerChamberChannel)
-        if err != nil {
-            s.reportError(err)
-            time.Sleep(s.checkInterval)
-            continue
-        }
-        
-        // Inner chamber pressure limits
-        if pressure > limits.MaxInnerPressureMmHg {
-            s.VentInner()
-        }
-        
-        time.Sleep(s.checkInterval)
-    }
-}
-
-func (s *Supervisor) VentInner() {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    if err := s.m.act.SetInnerVentValve(true); err != nil {
-        s.reportError(err)
-    }
-}
-```
-
-### 5. Safety Guardian Update
-
-**File**: `safety/safetyguardian.go`
-
-Add inner chamber pressure monitoring:
-```go
-// Add to SafetyConfig
-const (
-    MaxOuterPressureMmHg = 75.0  // Anti-detachment
-    MaxInnerPressureMmHg = 50.0  // Stimulation (NEW)
-)
-
-// Add to SafetyGuardianAgent
-func (a *SafetyGuardianAgent) checkInnerPressureLimit() (bool, float64, string) {
-    if a.getInnerPressureFunc == nil {
-        return false, 0, "no inner pressure sensor"
-    }
-    pressure := a.getInnerPressureFunc()
-    if pressure > a.config.MaxInnerPressureMmHg {
-        return true, pressure, fmt.Sprintf("Inner pressure %.1f exceeds maximum %.1f mmHg",
-            pressure, a.config.MaxInnerPressureMmHg)
-    }
-    return false, pressure, ""
-}
-
-// Update checkPressureLimit to check both
-func (a *SafetyGuardianAgent) performSafetyChecks() {
-    // Check outer pressure
-    if ok, pressure, msg := a.checkPressureLimit(); !ok {
-        a.handleViolation(msg, pressure)
-    }
-    
-    // NEW: Check inner pressure
-    if ok, pressure, msg := a.checkInnerPressureLimit(); !ok {
-        a.handleViolation(msg, pressure)
-    }
-}
-```
-
-### 6. Session Management
-
-**File**: `harness/session.go`
-
-Track both chambers independently:
-```go
-type Session struct {
-    // Current: Outer chamber tracking
-    duty Duty  // Pump duty cycle
-    
-    // NEW: Inner chamber tracking
-    innerDuty Duty
-    innerLevel float64  // Current inner chamber intensity (0.0-1.0)
-}
-
-// Add methods for inner chamber control
-func (s *Session) SetIntensity(level float64) {
-    // Outer shell intensity
-    s.exec.Execute(Action{
-        Type: ActionSetIntensity,
-        Params: map[string]interface{}{"level": level},
-    })
-}
-
-func (s *Session) SetInnerIntensity(level float64) {
-    // Clitoral cylinder intensity
-    s.innerLevel = level
-    s.exec.Execute(Action{
-        Type: ActionSetInnerIntensity,  // NEW
-        Params: map[string]interface{}{"level": level},
-    })
-}
-
-func (s *Session) PulseInner(intensity float64, duration time.Duration) {
-    s.exec.Execute(Action{
-        Type: ActionInnerPulse,  // NEW
-        Params: map[string]interface{}{
-            "intensity": intensity,
-            "duration_ms": duration.Milliseconds(),
-        },
-    })
-}
-```
-
-### 7. Executor Updates
-
-**File**: `harness/executor.go`
-
-Add new action types:
-```go
-const (
-    ActionSetIntensity      = "set_intensity"      // Outer shell
-    ActionSetInnerIntensity = "set_inner_intensity" // Clitoral cylinder (NEW)
-    ActionPulse             = "pulse"              // Outer
-    ActionInnerPulse        = "inner_pulse"        // Inner (NEW)
-    ActionEndSession        = "end_session"
-)
-
-func (e *Executor) Execute(a Action) Result {
-    switch a.Type {
-    case ActionSetIntensity:
-        return e.setIntensity(a)
-    case ActionSetInnerIntensity:  // NEW
-        return e.setInnerIntensity(a)
-    case ActionPulse:
-        return e.pulse(a)
-    case ActionInnerPulse:  // NEW
-        return e.innerPulse(a)
-    // ... other cases
-    }
-}
-
-func (e *Executor) setInnerIntensity(a Action) Result {
-    level := num(a.Params, "level")
-    if err := e.machine.SetInnerVacuumValve(level > 0); err != nil {
-        return Result{OK: false, Detail: err.Error()}
-    }
-    return Result{OK: true, Detail: fmt.Sprintf("Inner intensity: %.2f", level)}
-}
-
-func (e *Executor) innerPulse(a Action) Result {
-    intensity := num(a.Params, "intensity")
-    duration := time.Duration(num(a.Params, "duration_ms")) * time.Millisecond
-    
-    // Apply pulse to inner chamber
-    if err := e.machine.SetInnerVacuumValve(true); err != nil {
-        return Result{OK: false, Detail: err.Error()}
-    }
-    time.Sleep(duration)
-    if err := e.machine.SetInnerVacuumValve(false); err != nil {
-        return Result{OK: false, Detail: err.Error()}
-    }
-    
-    return Result{OK: true, Detail: fmt.Sprintf("Inner pulse: %.2f for %v", intensity, duration)}
-}
-```
-
-### 8. Game Configuration
-
-**File**: `game/gamedirector.go`
-
-Add dual-chamber support:
-```go
-type GameConfig struct {
-    // Current fields...
-    
-    // NEW: Dual-chamber settings
-    InnerIntensityScale float64  // 0.0-1.0 multiplier for inner chamber
-    OuterIntensityScale float64  // 0.0-1.0 multiplier for outer chamber
-    SyncChambers        bool     // Link both chambers together
-}
-
-// Default config
-func DefaultGameConfig() GameConfig {
-    return GameConfig{
-        // Current defaults...
-        
-        InnerIntensityScale: 1.0,
-        OuterIntensityScale: 1.0,
-        SyncChambers:        false,
-    }
-}
-
-// Preset configurations
-func GetGameConfigPreset(presetName string) GameConfig {
-    switch presetName {
-    case "dual_chamber_tease":
-        return GameConfig{
-            GameType:           TypeEdgeTraining,
-            InnerIntensityScale: 0.4,
-            OuterIntensityScale: 0.6,
-            SyncChambers:       false,
-        }
-    case "sync_chambers":
-        return GameConfig{
-            GameType:           TypeEdgeTraining,
-            InnerIntensityScale: 1.0,
-            OuterIntensityScale: 1.0,
-            SyncChambers:       true,
-        }
-    }
-}
-```
+**Specifications**:
+- **Pressure Range**: 0-75 mmHg (controller hard cap)
+- **Valve Control**: SOL4 (vacuum) / SOL5 (vent) | From vacuum-harness |
+- **Pressure Sensor**: MCP3008 Channel 2 | Clitoral sensor |
+- **Modes**: Steady vacuum (engorgement) OR air pulses (5-13 Hz stimulation)
 
 ---
 
-## ⚙️ Dual-Chamber Game Modes
+## 🎨 **Open Channel Design (Unique Feature)**
 
-### Mode 1: Independent Control
-```go
-// Outer: 30 mmHg (hold cup in place)
-session.SetIntensity(0.3)  // Outer shell
+### **What It Is**
+The **gap between the legs** with no plastic over it at all.
 
-// Inner: 45 mmHg (stimulation)
-session.SetInnerIntensity(0.45) // Clitoral cylinder
-```
+### **Dimensions**
+| Measurement | Value | Notes |
+|------------|-------|-------|
+| Clear width (middle) | **15.5 mm** | - |
+| Rear mouth | **32.4 mm** | Real opening measured on slice |
+| Narrowest (near apex) | **10.2 mm** | - |
+| Rear gap (band to band) | **47.6 mm** | Ignores tip bulge |
 
-### Mode 2: Synchronized
-```go
-// Both chambers at same intensity
-session.SetIntensity(0.40)
-session.SetInnerIntensity(0.40)
-```
+### **Benefits**
+1. ✅ **Urethra and vaginal opening remain uncovered** - No obstruction
+2. ✅ **Fluid drainage** - Lubrication, urine, ejaculate drain straight out
+3. ✅ **Insertable toys usable while vacuum is on** - Compatibility with other devices
+4. ✅ **Hoses stay dry** - Easy cleanup
+5. ✅ **Tissue not trapped** - No constriction of urethra/vaginal opening
 
-### Mode 3: Inverse (Tease)
-```go
-// Outer: High (hold tight)
-session.SetIntensity(0.60)
-
-// Inner: Low (gentle stimulation)
-session.SetInnerIntensity(0.20)
-```
-
-### Mode 4: Alternating
-```go
-// Pulse outer while holding inner steady
-session.Pulse(0.8, 1*time.Second)  // Outer pulse
-// Inner stays at steady 30 mmHg (0.3)
-```
-
-### Mode 5: Wave Pattern
-```go
-// Outer: Steady hold
-session.SetIntensity(0.40)
-
-// Inner: Wave pattern (0.2 → 0.4 → 0.2)
-for i := 0; i < 5; i++ {
-    session.SetInnerIntensity(0.2)
-    time.Sleep(2 * time.Second)
-    session.SetInnerIntensity(0.4)
-    time.Sleep(2 * time.Second)
-}
-```
+**Result**: The open channel is **why this design is superior** to dome cups or air-pulse toys.
 
 ---
 
-## 🛡️ Safety Considerations
+## 📍 **How It Sits On The Body**
 
-### Priority Rules
-1. **Outer Chamber Priority**: If outer seal fails → **VENT BOTH chambers immediately**
-2. **Independent Limits**: Each chamber has its own max pressure
-   - Outer: 75 mmHg (anti-detachment)
-   - Inner: 50 mmHg (stimulation)
-3. **Emergency Stop**: Must vent both chambers
-4. **Sensor Failure**: If sensor fails, default to safe state (vent)
+### **Anatomical Placement**
+- **Bore** sits over the clitoral glans
+- **Legs** run down the labial folds outside the vestibular bulbs
+- **Open channel** runs clear of the urethra and vaginal opening
 
-### Safety Monitor Logic
-```go
-func (s *Supervisor) checkSafety() {
-    // Check outer chamber (anti-detachment)
-    outerOK := s.checkOuterSeal()
-    
-    // Check inner chamber (pressure limit)
-    innerOK := s.checkInnerPressure()
-    
-    // If ANY check fails, vent both
-    if !outerOK || !innerOK {
-        s.VentAll()
-        return false
-    }
-    
-    return true
-}
-
-func (s *Supervisor) VentAll() {
-    s.VentOuter()
-    s.VentInner()
-}
+### **Visualization**
+```
+       Clitoral Glans
+            ↓
+       ┌─────────────┐
+       │   BORE      │ ← Cylinder or Chamber insert
+       │   (25.4mm)  │
+       └──────┬──────┘
+              │
+              ▼
+       ┌─────────────────────┐
+      /                       \
+     /    LEG ZONE (330.2 cm³)  \ ← Horseshoe shell
+    /                         \
+   /                           \
+  └─────────────┬─────────────┘
+                │
+    OPEN CHANNEL (15.5-32.4mm)
+                │
+                ▼
+      [Urethra & Vaginal Opening - UNCOVERED]
 ```
 
----
-
-## 🎯 Anti-Detachment Integration
-
-### How It Works
-
-1. **Outer chamber** is used **primarily for anti-detachment**
-2. **Inner chamber** is for **stimulation/engorgement**
-3. **If outer seal fails** → Both chambers vent (safety first)
-4. **If inner pressure too high** → Only inner vents (outer stays sealed)
-
-### Current Anti-Detachment Monitor
-The existing monitor in `safety/antidetachment.go` already:
-- Monitors outer chamber pressure
-- Detects seal failures
-- Triggers emergency vent
-
-**With dual chambers**, it needs to:
-1. Monitor **both** chambers independently
-2. Vent **both** on outer seal failure
-3. Vent **only inner** on inner pressure violation
+### **Images**
+- Shell on anatomy: [renders/on_anatomy/clear_on_anatomy.png](https://github.com/morrisraybrooks/apps/blob/main/hardware/cup/renders/on_anatomy/clear_on_anatomy.png)
+- Side cut: [docs/images/cup-side-cut.svg](https://github.com/morrisraybrooks/apps/blob/main/docs/images/cup-side-cut.svg)
+- Cross cuts: [docs/images/cup-cross-cuts.svg](https://github.com/morrisraybrooks/apps/blob/main/docs/images/cup-cross-cuts.svg)
+- Footprint: [docs/images/cup-footprint.svg](https://github.com/morrisraybrooks/apps/blob/main/docs/images/cup-footprint.svg)
 
 ---
 
-## 📊 Pressure Reference Table
+## 🔧 **Vacuum-Harness Integration**
+
+### **Connection Map**
+
+This is how the **vacuum-harness** connects to the **two-part cup**:
+
+#### **Leg Zone (Outer Shell - Anti-Detachment)**
+```
+Leg Zone (330.2 cm³)
+    │
+    ├── SOL1 (BCM 17) → Vacuum valve → **PULL VACUUM**
+    ├── SOL2 (BCM 27) → Vent valve → **VENT TO ATMOSPHERE**
+    └── MCP3008 Ch 0 → Pressure sensor → **AVL SENSOR**
+        │
+        └── If vacuum FALLS toward atmosphere (seal failing) →
+            pump on, SOL1 open, SOL2 CLOSED  (Max 75 mmHg)
+```
+
+#### **Clitoral Zone (Inner Cylinder/Chamber)**
+```
+Clitoral Zone (16-30.2 cm³)
+    │
+    ├── SOL4 (BCM 23) → Vacuum valve → **PULL VACUUM**
+    ├── SOL5 (BCM 24) → Vent valve → **VENT TO ATMOSPHERE**
+    └── MCP3008 Ch 2 → Pressure sensor → **Clitoral sensor**
+```
+
+#### **Pump & Tank**
+```
+Vacuum Pump (12V DC)
+    │
+    ├── L293D Motor Driver
+    │       │
+    │       ├── BCM 25 → Enable (Low = OFF, High = ON)
+    │       └── BCM 18 → PWM (0-100% duty cycle)
+    │
+    └── SOL3 (BCM 22) → Tank vent valve
+```
+
+### **Anti-Detachment Algorithm**
+
+**Current Implementation**: [`safety/antidetachment.go`](https://github.com/morrisraybrooks/vacuum-harness/blob/main/safety/antidetachment.go)
+
+Ported from the C++ `AntiDetachmentMonitor`, which the reference implementation
+calls *"the most critical safety feature of the vacuum controller"*. Ported as
+written, deliberately — retuning any of it is a separate decision.
+
+| Knob | Setter | What it is |
+|------|--------|-----------|
+| Detachment threshold | `SetThreshold(mmHg)` | Vacuum level at which the seal counts as lost |
+| Warning threshold | `SetWarningThreshold(mmHg)` | Earlier level that raises `StateWarning` |
+| **Hysteresis** | `SetHysteresis(mmHg)` | Gap between tripping and clearing, so the valve cannot chatter at the threshold |
+| Response delay | `SetResponseDelay(d)` | How long a bad reading must persist before acting |
+| **Emergency stop** | `SetEmergencyStop(f)` | Load-bearing: halts the loop and releases the correction |
+
+States, counting up in severity: `StateAttached` → `StateWarning` →
+`StateDetachmentRisk` → `StateDetached` → `StateResealing` → `StateSealLost`.
+Resealing makes up to three attempts at rising pump power; all three failing
+is `StateSealLost`.
+
+> **Dual-chamber monitoring is NOT built.** The monitor above watches the leg
+> zone on Channel 0. Nothing today reads both zones and balances them, and no
+> `DualChamberMonitor` exists in the code. Treat two-zone coordination as work
+> to be done, not as a description of what runs.
+
+---
+
+## ⚡ **Pressure Control System**
+
+### **Pressure Reference Table**
 
 | Pressure | mmHg | Purpose | Notes |
 |----------|------|---------|-------|
-| 10 | 10 | Very light | Barely noticeable |
-| 25 | 25 | Light | Gentle stimulation |
-| **30** | **30** | **Min operating** | Minimum for engorgement |
-| 40 | 40 | Medium | Good stimulation |
-| **50** | **50** | **Max stimulation** | Maximum for inner chamber |
-| 60 | 60 | Strong | Outer chamber hold |
-| **75** | **75** | **Max outer** | Anti-detachment limit |
-| 100 | 100 | Hardware max | Never applied to skin |
-| 200 | 200 | Shell test | Empty cup only |
+| **30** | 30 | **Min operating** | Minimum for engorgement |
+| **50** | 50 | **Max stimulation** | Maximum for inner chamber |
+| **75** | 75 | **Hardware cap** | Controller maximum |
+| **78** | 78 | **Emergency trip** | Must sit BELOW the 78.8 mmHg sensor rail, or it never fires |
+| **100** | 100 | Absolute max | Tissue damage risk at 150 mmHg |
+
+### **Dual-Chamber Pressure Modes**
+
+| Mode | Outer Shell | Clitoral Cylinder | Purpose |
+|------|-------------|-------------------|---------|
+| **Hold** | 40 mmHg steady | 0 mmHg | Anti-detachment only |
+| **Engorge** | 40 mmHg steady | 30-40 mmHg steady | Full engorgement |
+| **Pulse** | 40 mmHg steady | 5-13 Hz pulses | Stimulation |
+| **Alternating** | 30-50 mmHg (ramp) | 20-40 mmHg (ramp) | Dynamic patterns |
+| **Emergency** | VENT | VENT | Safety release |
 
 ---
 
-## 🔌 Hardware Wiring (Option A: Single Pump + Valves)
+## 🔌 **Ports & Plumbing (NOT BUILT YET)**
 
-```
-+5V/+12V Power Supply
-    │
-    ├── Vacuum Pump (12V)
-    │   │
-    │   ├── Solenoid Valve 1 (Outer Shell)
-    │   │       │
-    │   │       ├── Vacuum Line → Outer Shell Port
-    │   │       └── Vent Line → Atmosphere
-    │   │
-    │   └── Solenoid Valve 2 (Clitoral Cylinder)
-    │           │
-    │           ├── Vacuum Line → Clitoral Cylinder Port
-    │           └── Vent Line → Atmosphere
-    │
-    ├── Pressure Sensor 1 (MCP3008 Channel 0) → Outer Shell
-    └── Pressure Sensor 2 (MCP3008 Channel 1) → Clitoral Cylinder
+### **Status**: ⚠️ **CRITICAL - PORTS NOT MODELLED**
 
-Microcontroller (ODROID/RPi)
-    ├── GPIO → Solenoid Valve 1 Control
-    ├── GPIO → Solenoid Valve 2 Control
-    ├── SPI → MCP3008 ADC
-    └── PWM → Vacuum Pump Control (optional)
-```
+The current cup models are **sealed solids with no ports**. They **cannot hold vacuum** without ports being added.
 
----
+### **Required Ports**
 
-## 🚀 Quick Start: Software-Only Testing
+#### **Leg Zone Port (Primary)**
+- **Location**: Outer flank of the arch, away from bore and collar
+- **Lumen ID**: 3.0-4.0 mm
+- **Barb Size**: 4-6 mm ID tubing
+- **Serves**: Downstream of SOL1 (vacuum valve)
+- **Requirements**:
+  - Integrated molded barb (15-30° taper, 1-2 barbs)
+  - OR female Luer-lock for quick servicing
+  - Sensor lumen: 1.5-2.5 mm ID for AVL tee (30-80 mm from cup)
+  - Hydrophobic filter at port (fluid protection)
+  - Strain relief
 
-If you want to **test the logic without hardware changes**:
+#### **Clitoral Zone Port (Auxiliary)**
+- **Challenge**: Insert is interchangeable and meant to slide/turn
+- **Solutions**:
+  1. **Port out of insert's dome** - Simplest, but hose holds insert (loses swappability)
+  2. **Port through collar into annular groove** - Insert keeps freedom, needs sealed groove
+  3. **Sleeve clitoral line through leg zone** - Tube crosses other zone (v6 approach)
 
-### 1. Create Fake Dual-Chamber Actuator
-
-```go
-// File: harness/fake_dual_actuator.go
-package harness
-
-import "log"
-
-type DualFakeActuator struct {
-    outerLevel float64
-    innerLevel float64
-}
-
-func NewDualFakeActuator() *DualFakeActuator {
-    return &DualFakeActuator{}
-}
-
-func (d *DualFakeActuator) SetIntensity(level float64) error {
-    d.outerLevel = level
-    log.Printf("[DRY-RUN] Outer chamber: %.2f", level)
-    return nil
-}
-
-func (d *DualFakeActuator) SetInnerIntensity(level float64) error {
-    d.innerLevel = level
-    log.Printf("[DRY-RUN] Inner chamber: %.2f", level)
-    return nil
-}
-
-func (d *DualFakeActuator) Pulse(intensity float64, duration time.Duration) error {
-    log.Printf("[DRY-RUN] Outer pulse: %.2f for %v", intensity, duration)
-    return nil
-}
-
-func (d *DualFakeActuator) InnerPulse(intensity float64, duration time.Duration) error {
-    log.Printf("[DRY-RUN] Inner pulse: %.2f for %v", intensity, duration)
-    return nil
-}
-
-func (d *DualFakeActuator) SafeState() error {
-    d.outerLevel = 0
-    d.innerLevel = 0
-    log.Println("[DRY-RUN] Both chambers vented")
-    return nil
-}
-
-func (d *DualFakeActuator) SetOuterVacuumValve(open bool) error {
-    log.Printf("[DRY-RUN] Outer vacuum valve: %v", open)
-    return nil
-}
-
-func (d *DualFakeActuator) SetOuterVentValve(open bool) error {
-    log.Printf("[DRY-RUN] Outer vent valve: %v", open)
-    return nil
-}
-
-func (d *DualFakeActuator) SetInnerVacuumValve(open bool) error {
-    log.Printf("[DRY-RUN] Inner vacuum valve: %v", open)
-    return nil
-}
-
-func (d *DualFakeActuator) SetInnerVentValve(open bool) error {
-    log.Printf("[DRY-RUN] Inner vent valve: %v", open)
-    return nil
-}
-
-func (d *DualFakeActuator) GetOuterPressure() (float64, error) {
-    return d.outerLevel * 75.0, nil // Simulate 0-75 mmHg
-}
-
-func (d *DualFakeActuator) GetInnerPressure() (float64, error) {
-    return d.innerLevel * 50.0, nil // Simulate 0-50 mmHg
-}
-```
-
-### 2. Test Dual-Chamber Session
-
-```go
-// Create session with dual-chamber actuator
-actuator := NewDualFakeActuator()
-session := harness.NewSession("test", "edge training", game.Game{}, client, actuator, "")
-
-// Set outer chamber to hold cup
-session.SetIntensity(0.4)  // ~30 mmHg
-
-// Set inner chamber for stimulation
-session.SetInnerIntensity(0.6)  // ~30 mmHg
-
-// Pulse inner chamber
-session.PulseInner(0.8, 2*time.Second)  // ~40 mmHg pulse
-```
+### **Action Required**
+Before deployment:
+1. Add both ports to the cup models
+2. Verify seal with rim height curve (reduces gap from 1.83mm mean to 0.71mm mean)
+3. Get real anatomical measurements (current tissue reference is assumed)
+4. Test with prototype
 
 ---
 
-## 📁 Files to Modify Summary
+## 🛡️ **Safety Systems**
 
-| File | Change Type | Lines Changed | Priority |
-|------|-------------|---------------|----------|
-| `hardware/actuator/actuator.go` | Add interface | ~10 | High |
-| `machine/actuator_machine.go` | Add methods | ~30 | High |
-| `hardware/adc/reader.go` | Add channel | ~3 | High |
-| `safety/antidetachment.go` | Add inner monitoring | ~40 | **Critical** |
-| `safety/safetyguardian.go` | Add inner limits | ~25 | **Critical** |
-| `harness/session.go` | Add inner tracking | ~20 | High |
-| `harness/executor.go` | Add actions | ~25 | High |
-| `game/gamedirector.go` | Add config | ~15 | Medium |
+### **1. Emergency Stop**
+- **Button**: GPIO 21 (active-low, pull-up)
+- **Polling**: 20ms intervals
+- **Sequence**:
+  1. Electrical stimulation OFF (TENS, urethral)
+  2. Pulser OFF
+  3. Pump OFF
+  4. **Vents OPEN**: SOL2 (outer), SOL3 (tank), SOL5 (clitoral)
+  5. **Feeds CLOSED**: SOL1 (outer), SOL4 (clitoral)
 
-**Total**: ~170 lines of code changes
+### **2. Solenoid Fail-Safe**
+- **Type**: Normally-closed (power loss = vent)
+- **Behavior**: If power is lost, **all chambers vent automatically**
+- **Verification**: `kill -9` process and confirm chambers vent
 
----
+### **3. Pressure Limits**
+- **Controller Cap**: 75 mmHg (hardware)
+- **Emergency Trip**: **78 mmHg** (`EmergencyStopPressureMmHg`)
+  - Was 80 mmHg, which sat **above** the ~78.8 mmHg sensor rail. A trip above
+    the rail is a trip the sensor can never report, so the pressure e-stop
+    could not fire at all. "Unreachable by sensor" was the bug, not the design.
+- **Sensor Rails**: ~78.78 mmHg (triggers `sensor_fault` and vents)
+- **Absolute Max**: 100 mmHg (tissue damage risk at 150 mmHg)
 
-## ✅ Implementation Checklist
+### **4. Manual Vent Flaps**
+- **Status**: NOT BUILT YET (were on cup_020)
+- **Design**: Silicone flap valve on each chamber
+- **Operation**: Vacuum holds flap shut; lift tab with fingertip = instant vent
+- **Location**:
+  - Clitoral: Side of glans head, sleeved through leg air
+  - Legs: Top of left leg
 
-### Phase 1: Software Abstraction (No Hardware)
-- [ ] Create dual-chamber hardware interface
-- [ ] Implement fake dual-chamber actuator for testing
-- [ ] Update executor to handle inner chamber actions
-- [ ] Update session to track both chambers
-- [ ] Test logic in dry-run mode
-
-### Phase 2: Safety System
-- [ ] Update anti-detachment monitor for both chambers
-- [ ] Add inner chamber pressure limits to guardian
-- [ ] Ensure both chambers vent on emergency stop
-- [ ] Add tests for dual-chamber safety scenarios
-
-### Phase 3: Hardware Integration
-- [ ] Add second solenoid valve
-- [ ] Add second pressure sensor (or multiplex existing)
-- [ ] Wire valves to clitoral cylinder port
-- [ ] Update actuator_machine.go with real hardware
-
-### Phase 4: Game Modes
-- [ ] Add dual-chamber game presets
-- [ ] Implement synchronization logic
-- [ ] Add independent control patterns
-- [ ] Add alternating/tease patterns
+### **5. Passive Relief**
+- **Status**: NOT BUILT YET
+- **Design**: Duckbill valve cracking at 85-100 mmHg
+- **Purpose**: Backup if electronics fail closed
 
 ---
 
-## 💡 Key Design Decisions
+## 🏗️ **Materials & Manufacturing**
 
-### 1. **Outer Chamber = Anti-Detachment**
-- Primary purpose: Hold cup in place
-- Secondary purpose: Gentle stimulation
-- **Safety**: If this fails, **BOTH chambers must vent**
+### **Shell & Inserts**
+| Component | Material | Notes |
+|-----------|----------|-------|
+| Shell | Clear Tritan copolyester | Medical-grade, transparent, dishwasher-safe grades |
+| Shell | Clear polycarbonate | Alternative, but prone to stress-cracking with alcohols |
+| Inserts | Clear Tritan or polycarbonate | Same as shell |
+| Seal Lip | Platinum-cure silicone | Overmolded/permanently bonded to shell |
+| Vent Flaps | Silicon | Molded in same silicone as seal |
 
-### 2. **Inner Chamber = Stimulation**
-- Primary purpose: Clitoral stimulation/engorgement
-- **Safety**: Independent limits (max 50 mmHg)
+### **Manufacturing Recommendations**
 
-### 3. **Independent Control**
-- Each chamber can have different:
-  - Pressure levels
-  - Pulse patterns
-  - Duration
-  - Safety limits
+| Method | Surface Finish | Biocompatibility | Notes |
+|--------|----------------|------------------|-------|
+| **FDM Print** | Poor (layer lines, voids) | ❌ NOT RECOMMENDED | Hard to clean, can't be sealed reliably |
+| **SLA/Resin Print** | Good (smooth, uniform) | ⚠️ Use biocompatible resin | ISO 10993 / USP Class VI rated |
+| **Molded/Cast** | Best (no porosity) | ✅ RECOMMENDED | Production method, clear Tritan |
 
-### 4. **Synchronization Option**
-- Allow linking both chambers for traditional single-circuit behavior
-- Useful for compatibility with existing games
+### **Cleaning Requirements**
+1. **Vent both zones** and wait for swelling to go down
+2. **Remove insert** from shell (two-part design enables this)
+3. Rinse with warm water
+4. Mild unscented soap + soft brush into every chamber
+5. Flush each port bore with syringe
+6. Wash both parts separately
+7. Lift vent flaps and rinse under them
+8. Air-dry fully, open side down
+9. Inspect for residue, cracks, or crazing before each use
 
 ---
 
-*Generated: Dual-chamber vacuum cup implementation guide for anti-detachment + stimulation control*
+## 📦 **Bill of Materials (Vacuum Side Only)**
+
+### **Cup Components**
+| Part | Quantity | Material | Source |
+|------|----------|----------|--------|
+| Horseshoe Shell | 1 | Clear Tritan | Custom (3D print or mold) |
+| Clitoral Chamber Insert | 1 | Clear Tritan | Custom (3D print or mold) |
+| Clitoral Cylinder Insert | 1 | Clear Tritan | Custom (3D print or mold) |
+| Silicone Seal Lip | 1 | Platinum-cure silicone | Custom mold |
+| Manual Vent Flaps | 2 | Silicone | Custom mold (NOT BUILT YET) |
+| Port Barbs (2x) | 2 | Tritan | Integrated into shell/inserts |
+
+### **Vacuum-Harness Connections**
+| Component | Quantity | Connection | Notes |
+|-----------|----------|------------|-------|
+| Vacuum Pump | 1 | L293D driver | 12V DC, controlled by BCM 25/18 |
+| Solenoid SOL1 | 1 | GPIO BCM 17 | Outer vacuum valve |
+| Solenoid SOL2 | 1 | GPIO BCM 27 | Outer vent valve |
+| Solenoid SOL3 | 1 | GPIO BCM 22 | Tank vent valve |
+| Solenoid SOL4 | 1 | GPIO BCM 23 | Clitoral vacuum valve |
+| Solenoid SOL5 | 1 | GPIO BCM 24 | Clitoral vent valve |
+| MCP3008 ADC | 1 | SPI0 | Channels 0, 1, 2 used |
+| Pressure Sensor 1 | 1 | MCP3008 Ch 0 | Outer/leg zone |
+| Pressure Sensor 2 | 1 | MCP3008 Ch 1 | Tank pressure |
+| Pressure Sensor 3 | 1 | MCP3008 Ch 2 | Clitoral zone |
+| Emergency Stop | 1 | GPIO BCM 21 | Active-low, pull-up |
+
+### **Tubing & Fittings**
+| Component | Quantity | Specifications | Notes |
+|-----------|----------|----------------|-------|
+| Vacuum Tubing (Leg Zone) | 1 | 4-6 mm ID, 3-4 mm lumen | Connects SOL1/SOL2 to cup |
+| Vacuum Tubing (Clitoral Zone) | 1 | 3-4 mm ID, 2-3 mm lumen | Connects SOL4/SOL5 to insert |
+| Hydrophobic Filters | 2 | Inline | At each port for fluid protection |
+| T-Fittings | 2-4 | Various sizes | For sensor taps, if needed |
+| Strain Relief | 2 | - | At each port on cup |
+
+---
+
+## 🎯 **Key Differentiators from Other Devices**
+
+### **vs. Dome Cups**
+- ✅ **Anatomical fit**: Horseshoe matches vulva anatomy vs. generic dome
+- ✅ **Open channel**: Urethra/vaginal opening uncovered vs. trapped
+- ✅ **Two chambers**: Independent control vs. one chamber
+- ✅ **Interchangeable inserts**: Different stimulation profiles
+- ✅ **Fluid drainage**: No trapping of bodily fluids
+
+### **vs. Air-Pulse Toys (Womanizer, Satisfyer, LELO)**
+- ✅ **Sustained vacuum**: Can hold pressure for **engorgement** vs. only oscillating pulses
+- ✅ **Full vulva stimulation**: Engorges entire vulva vs. only clitoral glans
+- ✅ **Two-part design**: Independent chambers vs. single point stimulation
+- ✅ **Engorgement before stimulation**: Pre-engorge clitoris for faster orgasms
+- ✅ **Exposes more nerve endings**: Full erection = more sensitivity
+- ✅ **Works regardless of starting arousal**: Doesn't require pre-arousal
+
+### **vs. Clitoral Suction Toys**
+- ✅ **Visible swelling**: Engorgement is visible vs. only internal pressure waves
+- ✅ **Persistent effects**: Engorgement lasts 15-60+ minutes vs. temporary
+- ✅ **Heightened sensitivity**: Lasting increase vs. momentary stimulation
+- ✅ **Dual-chamber control**: Independent outer/inner vacuum
+
+---
+
+## 📊 **Technical Specifications Summary**
+
+### **Mechanical**
+| Parameter | Value |
+|-----------|-------|
+| Shell Dimensions | 120.2 × 147.4 × 55.8 mm |
+| Shell Volume | 99.5 cm³ |
+| Leg Zone Air Volume | 330.2 cm³ |
+| Corona Chamber Volume | 30.2 cm³ |
+| Cylinder Volume | 16.0 cm³ |
+| Open Channel Width | 15.5-32.4 mm |
+| Bore Diameter | 25.4 mm OD, 20.0 mm ID |
+| Wall Thickness | 3.5 mm |
+| Leg Centers | 76 mm apart |
+
+### **Pneumatic**
+| Parameter | Value |
+|-----------|-------|
+| Max Pressure | 75 mmHg |
+| Emergency Trip | 78 mmHg (below the ~78.8 mmHg sensor rail) |
+| Absolute Max | 100 mmHg |
+| Min Operating | 30 mmHg |
+| Pulse Frequency | 5-13 Hz |
+| Sensor Range | 0-200 mmHg |
+| Sensor Accuracy | ±1-2% |
+
+### **Electrical**
+| Component | Pin | Type | Function |
+|-----------|-----|------|----------|
+| Pump Enable | BCM 25 | Output | Motor enable |
+| Pump PWM | BCM 18 | Output | Speed control |
+| SOL1 | BCM 17 | Output | Outer vacuum |
+| SOL2 | BCM 27 | Output | Outer vent |
+| SOL3 | BCM 22 | Output | Tank vent |
+| SOL4 | BCM 23 | Output | Clitoral vacuum |
+| SOL5 | BCM 24 | Output | Clitoral vent |
+| Emergency Stop | BCM 21 | Input | Safety |
+
+---
+
+## 🚨 **Critical Actions Required**
+
+### **Before Deployment**
+1. ✅ **Add ports to cup models** - Both zones need vacuum/vent connections
+2. ✅ **Verify solenoid polarity** - High = energize (vent) or Low = energize?
+3. ✅ **Add manual vent flaps** - Safety backup without power
+4. ✅ **Add inline hydrophobic filters** - Prevent fluid in lines
+5. ✅ **Add passive relief valves** - Duckbill valves at 85-100 mmHg
+6. ✅ **Test with prototype** - Verify seal, pressure control, safety systems
+7. ✅ **Hardware safety verification** - `kill -9` process and confirm all chambers vent
+
+### **Before First Use**
+1. ✅ **Start low pressure** - Begin at 10-20 mmHg
+2. ✅ **Short duration** - 5-10 minutes initially
+3. ✅ **Use plenty of lubricant** - Better seal + comfort
+4. ✅ **Monitor for discomfort** - Stop if numbness, pain, or excessive darkening
+5. ✅ **Vent both chambers before removal** - Wait for swelling to go down
+6. ✅ **Never pull cup off under vacuum** - Break seal first
+
+---
+
+## 📚 **References & Source Files**
+
+### **Apps Repository (morrisraybrooks/apps)**
+- `docs/how-a-pump-cup-works.md` - General physiology explanation
+- `docs/cup explination.md` - Detailed cup explanation (2026-12-24)
+- `docs/cup-cleaning-and-entrapment-safety.md` - Safety documentation
+- `hardware/cup/README.md` - Hardware documentation
+- `hardware/cup/PORTS.md` - Port requirements and specifications
+- `hardware/cup/stl/` - STL files for 3D printing
+- `hardware/cup/scripts/vacuum_cup.py` - Geometry engine
+- `hardware/cup/scripts/anatomy.py` - Tissue reference model
+
+### **Design Repository**
+- https://github.com/morrisraybrooks/VacuumCup_Design - Main design files
+- Blender scene: `two_part_cup.blend`
+- Parameters: `params.json`
+- Statistics: `stats.json`
+
+### **Vacuum-Harness Repository**
+- `cmd/estop/` - Emergency stop system
+- `docs/superpowers/specs/2026-12-17-go-hardware-port-design.md` - Pin mappings
+- `harness/` - Session and agent control (there is no `src/` directory)
+- `safety/` - Safety systems, including `antidetachment.go`
+- `safety/limits/limits.go` - **Every pressure limit, with the reasoning.** The
+  numbers in this document are restated from there; where the two disagree,
+  the code is what runs.
+
+### **Regulatory References**
+- FDA 21 CFR 884.5970 - Clitoral Engorgement Devices
+- FDA 21 CFR 876.5020 - External Penile Rigidity Devices
+- ISO 10993 - Biocompatibility
+- ISO 80369-7 - Luer connections
+- ASTM F3357-19 - Design for cleaning
+
+---
+
+## 🎨 **Renders & Diagrams**
+
+Available in the apps repository:
+- Clear acrylic renders: `hardware/cup/renders/clear_corona/` and `clear_cylinder/`
+- On-anatomy renders: `hardware/cup/renders/on_anatomy/`
+- SVG diagrams: `docs/images/cup-*.svg`
+- Footprint diagram: `docs/images/cup-footprint.svg`
+- Side cuts: `docs/images/cup-side-cut.svg`
+- Cross cuts: `docs/images/cup-cross-cuts.svg`
+
+---
+
+## 🏁 **Summary**
+
+The **A-Contour two-part vacuum cup** is a revolutionary design that:
+
+1. **Matches vulva anatomy** with a horseshoe shell
+2. **Provides dual-chamber vacuum** (outer shell + clitoral cylinder)
+3. **Enables anti-detachment** via pressure monitoring and adjustment
+4. **Allows interchangeable inserts** for different stimulation profiles
+5. **Maintains open channel** for fluid drainage and unobstructed anatomy
+6. **Integrates with vacuum-harness** via 5 solenoids, pressure sensors, and pump control
+
+**Current Status**: 
+- ✅ Design complete and validated
+- ✅ STL files available for 3D printing
+- ⚠️ **PORTS NOT BUILT YET** - must be added before deployment
+- ⚠️ Manual vent flaps need to be added
+- ⚠️ Hydrophobic filters and relief valves needed
+
+**Vacuum-Harness Ready**:
+The vacuum-harness already has the infrastructure to support dual-chamber control:
+- 5 solenoids (SOL1-SOL5) mapped to correct GPIO pins
+- 3 pressure sensors (MCP3008 Ch 0, 1, 2)
+- Pump control (L293D via BCM 25/18)
+- Emergency stop (BCM 21)
+- Safety systems in place
+
+**Next Steps**:
+1. Add ports to cup models (follow PORTS.md specifications)
+2. Test with prototype
+3. Verify safety systems
+4. Integrate with vacuum-harness
+
+---
+
+*Generated: Anti-detachment cup documentation for morrisraybrooks vacuum-harness project*

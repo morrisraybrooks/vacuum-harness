@@ -257,6 +257,16 @@ type GameSession struct {
 }
 
 // GameConfig represents game configuration
+// GameConfig is a game's settings.
+//
+// AUDITED 2026-12-24, after toLower was found returning "" and silently
+// disabling every preset, and EnableRules was found declared, set by all
+// seven presets, and read by nothing. Twelve of these twenty-seven fields
+// were in the same state. Each one below that nothing acts on is marked
+// NOT READ, with what it would have to change if wired. A preset that sets
+// a NOT READ field is writing documentation, not configuring a game.
+//
+// See TestTheDeadConfigInventoryIsCurrent, which pins the list.
 type GameConfig struct {
 	// Game settings
 	GameType       GameType       `json:"gameType"`
@@ -267,24 +277,45 @@ type GameConfig struct {
 	// Duration
 	DurationMs          int64 `json:"durationMs"`
 	UseInfiniteDuration bool  `json:"useInfiniteDuration"`
-	CountdownFrom       int64 `json:"countdownFrom"`
+	// CountdownFrom: NOT READ, and never written either — no preset sets it
+	// and nothing consults it. Dead weight.
+	CountdownFrom int64 `json:"countdownFrom"`
 
 	// Targets
 	TargetEdges     int     `json:"targetEdges"`
 	TargetPatterns  int     `json:"targetPatterns"`
 	TargetScore     float64 `json:"targetScore"`
 	TargetIntensity float64 `json:"targetIntensity"`
-	TargetTimeMs    int64   `json:"targetTimeMs"`
+	// TargetTimeMs: NOT READ. The endurance preset sets 3600000 and nothing
+	// checks elapsed time against it, so endurance has no time target.
+	TargetTimeMs int64 `json:"targetTimeMs"`
 
 	// Rules
-	EnableRules    bool   `json:"enableRules"`
-	StrictMode     bool   `json:"strictMode"`
-	PermissiveMode bool   `json:"permissiveMode"`
-	AllowOrgasms   bool   `json:"allowOrgasms"`
-	OrgasmPenalty  string `json:"orgasmPenalty"`
+	EnableRules bool `json:"enableRules"`
+	// StrictMode: NOT READ. Nothing tightens rule enforcement, so this is
+	// indistinguishable from PermissiveMode and from neither being set.
+	StrictMode bool `json:"strictMode"`
+	// PermissiveMode: NOT READ. Nothing loosens rule enforcement either.
+	PermissiveMode bool `json:"permissiveMode"`
+	AllowOrgasms   bool `json:"allowOrgasms"`
+	// OrgasmPenalty: NOT READ, and the most consequential of these. All
+	// seven presets set it — "end_game", "reset_progress", "penalty",
+	// "none" — and nothing enforces any of them. On the agent side an
+	// orgasm in edge training costs exactly nothing, which is the same
+	// defect the harness side had until Game.PenaltySeconds.
+	OrgasmPenalty string `json:"orgasmPenalty"`
 
 	// Difficulty modifiers
-	IntensityMultiplier   float64 `json:"intensityMultiplier"`
+	//
+	// IntensityMultiplier: WRITE-ONLY. The only code touching it is
+	// RuleActionIncreaseDifficulty, which multiplies it by 1.1; nothing ever
+	// reads the product to scale anything. It accumulates and is never
+	// applied, so the "easy" preset's 0.50 halves nothing and endurance's
+	// 1.50 raises nothing — a preset's intensity figure is decorative.
+	// Wiring it needs care in one direction: 1.2 and 1.5 multiplied into a
+	// level would exceed full scale.
+	IntensityMultiplier float64 `json:"intensityMultiplier"`
+	// SensitivityMultiplier: WRITE-ONLY, the same way and in the same place.
 	SensitivityMultiplier float64 `json:"sensitivityMultiplier"`
 
 	// Scoring
@@ -295,14 +326,26 @@ type GameConfig struct {
 	AutoStart bool `json:"autoStart"`
 
 	// Consequences
-	EnableConsequences bool   `json:"enableConsequences"`
-	ConsequenceStyle   string `json:"consequenceStyle"` // strict, lenient, random
+	//
+	// EnableConsequences: NOT READ. A ConsequenceDirector is constructed in
+	// cmd/server and runs, but it never consults the game's config, so a
+	// game cannot turn consequences off.
+	EnableConsequences bool `json:"enableConsequences"`
+	// ConsequenceStyle: NOT READ, for the same reason — nothing selects a
+	// style. Values would be strict, lenient or random.
+	ConsequenceStyle string `json:"consequenceStyle"`
 
 	// Patterns
-	PatternSet        string `json:"patternSet"`
+	//
+	// PatternSet: NOT READ. TypePatternPlay has no preset and nothing
+	// selects a pattern set from config.
+	PatternSet string `json:"patternSet"`
+	// PatternDifficulty: NOT READ, for the same reason.
 	PatternDifficulty string `json:"patternDifficulty"`
 
 	// Custom data
+	//
+	// NOT READ. An escape hatch nothing opens.
 	CustomSettings map[string]interface{} `json:"customSettings,omitempty"`
 }
 

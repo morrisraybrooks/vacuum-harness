@@ -369,7 +369,11 @@ type ArousalAnalyst struct {
 
 	// Cycle tracking
 	currentCycle *ArousalCycle
-	cycleHistory []ArousalCycle
+	// refractoryPeriod is how long after a cycle ends before a new one may
+	// begin. A field rather than a literal so the timer can be tested
+	// without a ten-second wait.
+	refractoryPeriod time.Duration
+	cycleHistory     []ArousalCycle
 
 	// Pattern tracking
 	patterns       map[string]ArousalPattern
@@ -407,6 +411,7 @@ func NewArousalAnalyst() *ArousalAnalyst {
 			"Analyzes arousal levels, patterns, and predicts orgasms",
 		),
 		config:              DefaultArousalConfig(),
+		refractoryPeriod:    10 * time.Second,
 		isActive:            false,
 		currentLevel:        0.0,
 		currentArousalLevel: ArousalLevelNone,
@@ -1390,10 +1395,26 @@ func (a *ArousalAnalyst) endCurrentCycle(detection ArousalDetection, hadOrgasm b
 	a.LogInfo(fmt.Sprintf("Arousal cycle ended: %s (duration: %dms, peak: %.2f, orgasm: %v)",
 		cycle.ID, cycle.DurationMs, cycle.PeakLevel, hadOrgasm))
 
-	// Start new cycle after refractory period
+	// Clear the cycle once the refractory period is up, so a new one may
+	// begin.
+	//
+	// This wrote a.currentCycle with NO LOCK, while seven other sites read
+	// it under a.mu, and one of these goroutines is armed per cycle end so
+	// several overlap — the race detector caught two writing the same word.
+	//
+	// It also cleared unconditionally. If a new cycle had begun in the
+	// meantime, which is exactly what the refractory ending allows, the old
+	// cycle's timer destroyed the live one. It now clears only the cycle it
+	// was armed for.
+	done := a.currentCycle
+	period := a.refractoryPeriod
 	go func() {
-		time.Sleep(10 * time.Second)
-		a.currentCycle = nil
+		time.Sleep(period)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.currentCycle == done {
+			a.currentCycle = nil
+		}
 	}()
 }
 

@@ -126,6 +126,9 @@ type Session struct {
 	// reaching the number their goal named. See noteAnotherRequestLocked.
 	extraOrgasms int
 
+	// planningTurns counts exchanges spent in the opening stage. See
+	// maxPlanningTurns.
+	planningTurns int
 	// planning is true during the opening planning stage, when the Planner
 	// talks WITH the user to agree the arc before the Operator runs anything.
 	planning bool
@@ -367,6 +370,18 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 			s.startedAt = time.Now()
 		}
 		s.mu.Unlock()
+
+		if !pt.Ready {
+			// One more exchange spent. The stage ends on its own once there
+			// have been enough of them, whatever the model decides.
+			s.mu.Lock()
+			s.notePlanningTurnLocked()
+			began := !s.planning
+			s.mu.Unlock()
+			if began {
+				pt.Ready = true
+			}
+		}
 
 		if !pt.Ready {
 			// Still planning: return the Planner's line and wait for the user.
@@ -1460,6 +1475,24 @@ func clampDurations(a Action) Action {
 // pressure supervisor's ceiling and any penalty cap, and the ramp still
 // governs how fast the level may climb. Raising intent cannot breach any of
 // those, by construction.
+// maxPlanningTurns is how many exchanges the opening planning stage may
+// take before the session begins anyway.
+//
+// THE STAGE HAD NO END OF ITS OWN. It lasts until the model sets
+// ready:true, and nothing made that happen. The planner prompt says "do not
+// interrogate", but only once the user states NUMBERS outright, so a user
+// answering in plain words gets asked again and again — and no hardware
+// acts while planning, so the session is nothing but questions. One real
+// Edge Training setup ran five exchanges, with the user giving duration,
+// feel and a safeword, while the machine asked about intensity TWICE and
+// never started.
+//
+// Three is enough to agree an arc. What the model has by then is a plan it
+// can revise: replanning happens continuously once something is actually
+// happening, so an imperfect start costs a turn, where an endless setup
+// costs the whole session.
+const maxPlanningTurns = 3
+
 const climaxIntensityFloor = 0.70
 
 // denialWords mark a goal that asks NOT to finish. Checked before any
@@ -1901,4 +1934,25 @@ func (s *Session) restGate() string {
 	log.Printf("session %s: continuous draw reached %s — resting %.0fs",
 		s.ID, run.Round(time.Second), minRestSec)
 	return fmt.Sprintf("refused: %s of continuous draw; resting %.0fs", run.Round(time.Second), minRestSec)
+}
+
+// notePlanningTurnLocked records one planning exchange and ends the stage
+// once there have been enough of them. Caller holds s.mu.
+//
+// A session the user has already stopped is left alone: the cap exists to
+// get things started, never to restart them.
+func (s *Session) notePlanningTurnLocked() {
+	if !s.planning || s.done {
+		return
+	}
+	s.planningTurns++
+	if s.planningTurns < maxPlanningTurns {
+		return
+	}
+	s.planning = false
+	s.needReplan = false
+	s.turnsSincePlan = 0
+	s.startedAt = time.Now()
+	log.Printf("session %s: %d planning exchanges — beginning with the arc as it stands",
+		s.ID, s.planningTurns)
 }

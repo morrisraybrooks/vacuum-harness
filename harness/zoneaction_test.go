@@ -17,19 +17,33 @@ func readSource(t *testing.T, name string) string {
 	return string(b)
 }
 
-// THE SHELL IS NOT ADDRESSABLE, AND NAMING IT IS AN ERROR.
-//
-// This is the spine of the dual-zone design. The shell is the zone that
-// holds the cup on a body; AntiDetachmentMonitor owns it. An agent that
-// could set its pressure could loosen it, and no amount of clamping makes
-// that safe, because the safe value depends on a seal the model cannot see.
+// THE TANK AND THE AVL ARE NOT ADDRESSABLE, AND NAMING THEM IS AN ERROR.
 //
 // Refusing is deliberate rather than silently remapping to the insert. A
-// model that asked for the shell asked for the wrong thing, and an error it
+// model that asked for the tank asked for the wrong thing, and an error it
 // reads on the next turn teaches it; a silent remap teaches it that the
 // request worked.
-func TestNamingTheShellIsRefused(t *testing.T) {
-	for _, name := range []string{"shell", "outer", "outer_chamber", "avl", "tank", "reservoir"} {
+//
+// WHAT THIS BLOCK USED TO SAY, and why it is gone: it argued that the shell
+// could never be safely clamped, "because the safe value depends on a seal
+// the model cannot see". Morris overruled that on 2026-12-25 and gave the
+// Operator both zones. The argument was not wrong about the sensing problem
+// — the shell's safe floor really does depend on a seal quality nothing
+// measures — it was wrong that a refusal answered it. A refusal only moved
+// the same unseen seal behind AntiDetachmentMonitor's fixed threshold.
+// The floor is now explicit, bounded, and bench-adjustable, which is a
+// better place for an unmeasured number than a prohibition.
+// CHANGED 2026-12-25. This test asserted that naming the shell was an error.
+// Morris decided the Operator drives both zones and owns anti-detachment, so
+// the shell is nameable now and a CLAMP replaced the refusal — see
+// ClampShellPressure and harness/shellbounds_test.go.
+//
+// What did not change: the tank and the AVL. The tank is stored energy
+// behind a valve and TankRegulator owns its band; the AVL is the shell's
+// sensor rather than a chamber, so driving it is a category error however it
+// is bounded.
+func TestNamingTheTankOrTheAVLIsRefused(t *testing.T) {
+	for _, name := range []string{"avl", "tank", "reservoir"} {
 		z, err := ZoneFor(name)
 		if err == nil {
 			t.Errorf("zone %q was accepted as %q, want an error", name, z)

@@ -844,7 +844,7 @@ Report game events in the JSON "events" array: add "edge" each time you bring th
 `, s.Game.Title, s.Game.Blurb, s.Game.Objective,
 			strings.Join(s.Game.Rules, "\n- "), s.Game.IntensityCeiling, s.Game.Win, s.Game.Lose, score)
 	}
-	return fmt.Sprintf(`%s
+	return shellBriefing() + "\n\n" + fmt.Sprintf(`%s
 
 CURRENT GOAL (set by the user): %s
 %s

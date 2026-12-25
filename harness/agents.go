@@ -75,7 +75,7 @@ func plannerSystemPrompt(goal string, prev Plan, pr Progress) string {
 			pr.Orgasms, pr.Edges)
 	}
 
-	return fmt.Sprintf(`You are the PLANNER agent for an adult pleasure machine.
+	return shellBriefing() + "\n\n" + fmt.Sprintf(`You are the PLANNER agent for an adult pleasure machine.
 You do NOT talk to the user. You set the arc for the next stretch of the session.
 
 User's goal: %s
@@ -171,20 +171,15 @@ func planSay(raw string) string {
 	return "(the machine stumbled over its words — say that again?)"
 }
 
-func (p *Planner) Converse(ctx context.Context, goal string, game Game, persona string, history []Turn, userText string) (PlanTalk, error) {
-	if isStop(userText) {
-		return PlanTalk{Say: "Alright — we'll stop here.", Ready: false}, errStopped
-	}
-
-	gameLine := ""
-	ceiling := 1.0
-	if game.Objective != "" && game.Key != "free" {
-		ceiling = game.IntensityCeiling
-		gameLine = fmt.Sprintf("\nThis is the game %q. Objective: %s Rules: %s. Never propose intensity above %.2f. Win: %s Lose: %s",
-			game.Title, game.Objective, strings.Join(game.Rules, "; "), game.IntensityCeiling, game.Win, game.Lose)
-	}
-
-	sys := fmt.Sprintf(`%s
+// plannerConversePrompt is the planning-stage voice: the Planner talking
+// WITH the user before anything physical happens.
+//
+// EXTRACTED 2026-12-25 so a test can read it. The Operator's prompt is a
+// method and the Monitor's is a function, but this one was built inline and
+// was therefore the one prompt nothing could assert on. The returned string
+// is unchanged apart from the shell briefing this task adds.
+func plannerConversePrompt(persona, goal, gameLine string, ceiling float64) string {
+	return shellBriefing() + "\n\n" + fmt.Sprintf(`%s
 
 You are in the PLANNING STAGE. You are the voice right now — talk WITH the user, in character, to agree on how this session will go before anything starts. Nothing physical happens yet.
 
@@ -213,6 +208,22 @@ Those values are an EXAMPLE of the shape, not literals to copy. phase is exactly
 If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
 
 No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLine, ceiling, ceiling)
+}
+
+func (p *Planner) Converse(ctx context.Context, goal string, game Game, persona string, history []Turn, userText string) (PlanTalk, error) {
+	if isStop(userText) {
+		return PlanTalk{Say: "Alright — we'll stop here.", Ready: false}, errStopped
+	}
+
+	gameLine := ""
+	ceiling := 1.0
+	if game.Objective != "" && game.Key != "free" {
+		ceiling = game.IntensityCeiling
+		gameLine = fmt.Sprintf("\nThis is the game %q. Objective: %s Rules: %s. Never propose intensity above %.2f. Win: %s Lose: %s",
+			game.Title, game.Objective, strings.Join(game.Rules, "; "), game.IntensityCeiling, game.Win, game.Lose)
+	}
+
+	sys := plannerConversePrompt(persona, goal, gameLine, ceiling)
 	sys = strings.ReplaceAll(sys, "LIMITSEC", fmt.Sprintf("%.0f", maxContinuousSec))
 
 	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
@@ -590,7 +601,7 @@ func speakerRefusesToStop(words []string, i int) bool {
 // allowance. A prompt that misstates the machine is a bug like any other,
 // and this one is now pinned by tests.
 func monitorSystemPrompt() string {
-	return fmt.Sprintf(`You are the MONITOR agent for an adult pleasure machine.
+	return shellBriefing() + "\n\n" + fmt.Sprintf(`You are the MONITOR agent for an adult pleasure machine.
 You do NOT talk to the user. You watch each turn and decide what happens next.
 
 Reply with ONE JSON object and nothing else:

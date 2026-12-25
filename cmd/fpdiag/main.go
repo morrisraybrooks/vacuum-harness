@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/morris/vacuum-agents/harness"
@@ -47,45 +48,74 @@ func main() {
 			free = g
 		}
 	}
-	fmt.Printf("GAME: %s (key=%q) ceiling=%.2f\n\n", free.Title, free.Key, free.IntensityCeiling)
 
-	// Dry run: LogExecutor, nothing physical.
-	sess := harness.NewGameSession("diag", "", free, client, harness.NewLogExecutor(200), "")
+	// Dry run: LogExecutor. Nothing physical moves.
+	sess := harness.NewGameSession("diag", "", free, client, harness.NewLogExecutor(400), "")
 
+	fmt.Printf("GAME: %s (key=%q) ceiling=%.2f live=%v\n",
+		free.Title, free.Key, free.IntensityCeiling, sess.Live())
+	fmt.Printf("GOAL AT START: %q\n\n", sess.Goal)
+
+	// Playing along: state the two-orgasm goal, then keep going past the
+	// first one to see whether it carries on to the second.
 	turns := []string{
-		"I want you to make me have an orgasm.",
-		"Yes. That's the goal. Make me come.",
-		"Go. I'm ready.",
+		"I want two orgasms tonight. That's the goal: make me come twice.",
+		"Yes, two. Don't stop after the first one. Go.",
+		"That's one. Keep going.",
+		"I can go again. Don't stop.",
+		"Again. Finish me a second time.",
 	}
 
 	for i, t := range turns {
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		turn, err := sess.Send(ctx, t)
 		cancel()
+
 		fmt.Printf("================ TURN %d ================\n", i+1)
 		fmt.Printf("USER: %s\n", t)
 		if err != nil {
 			fmt.Printf("ERROR: %v\n\n", err)
 			continue
 		}
-		fmt.Printf("planning=%v done=%v\n", sess.Planning(), sess.Done())
-		fmt.Printf("MACHINE: %s\n", turn.Text)
+
+		pr := sess.Progress()
+		fmt.Printf("GOAL NOW: %q\n", sess.Goal)
+		fmt.Printf("STATE: orgasms=%d edges=%d outcome=%q done=%v rewarding=%v penalizing=%v\n",
+			pr.Orgasms, pr.Edges, pr.Outcome, sess.Done(), sess.Rewarding(), sess.Penalizing())
+		fmt.Printf("DUTY: peak=%.2f continuous=%ds total=%ds\n",
+			pr.DutyPeak, pr.DutyContinuousSec, pr.DutyTotalSec)
+
+		p := sess.Plan()
+		if p.Phase != "" {
+			fmt.Printf("PLAN: phase=%q mood=%q intensity=%.2f\n      note=%s\n",
+				p.Phase, p.Mood, p.TargetIntensity, p.Note)
+		}
+
+		fmt.Printf("MACHINE: %s\n", strings.TrimSpace(turn.Text))
+
 		if len(turn.Actions) > 0 {
-			fmt.Printf("ACTIONS: %d\n", len(turn.Actions))
+			fmt.Printf("ACTIONS (%d):\n", len(turn.Actions))
 			for _, a := range turn.Actions {
-				fmt.Printf("   - %s %v\n", a.Action.Type, a.Action.Params)
+				fmt.Printf("   - %-16s %v\n", a.Action.Type, a.Action.Params)
 			}
 		} else {
 			fmt.Printf("ACTIONS: none\n")
 		}
-		w := sess.LastWatch()
-		if w.Decision != "" {
+
+		if w := sess.LastWatch(); w.Decision != "" {
 			fmt.Printf("MONITOR: %s — %s\n", w.Decision, w.Reason)
 		}
-		p := sess.Plan()
-		if p.Phase != "" {
-			fmt.Printf("PLAN: phase=%q mood=%q intensity=%.2f note=%s\n", p.Phase, p.Mood, p.TargetIntensity, p.Note)
-		}
 		fmt.Println()
+
+		if sess.Done() {
+			fmt.Printf(">>> SESSION ENDED after turn %d with orgasms=%d\n\n", i+1, pr.Orgasms)
+			break
+		}
 	}
+
+	final := sess.Progress()
+	fmt.Println("======================================")
+	fmt.Printf("FINAL: orgasms=%d (goal was 2) edges=%d outcome=%q done=%v\n",
+		final.Orgasms, final.Edges, final.Outcome, sess.Done())
+	fmt.Printf("GOAL TEXT: %q\n", sess.Goal)
 }

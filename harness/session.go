@@ -702,14 +702,20 @@ func extractJSONObject(raw string) string {
 // These rules are authoritative for the clear cases; subtler judgements
 // (e.g. an orgasm permitted or not) stay with the Monitor.
 func (s *Session) applyEvents(events []string) string {
-	if !(s.Game.Objective != "" && s.Game.Key != "free") {
-		return ""
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.outcome != "" {
 		return s.outcome
 	}
+
+	// COUNT ALWAYS. This function used to begin by returning early unless
+	// the game had an objective and was not free play, which meant free play
+	// counted nothing at all: no edge, no orgasm, ever. Asked for two
+	// orgasms it delivered them and then reported having done so out of its
+	// own conversation, with Progress().Orgasms still reading 0 — a goal of
+	// "twice" cannot be followed through by a session that cannot count to
+	// two. Counting and judging are different jobs; conflating them is what
+	// suppressed the scoreboard.
 	for _, e := range events {
 		switch strings.ToLower(strings.TrimSpace(e)) {
 		case "edge":
@@ -718,6 +724,14 @@ func (s *Session) applyEvents(events []string) string {
 			s.orgasms++
 		}
 	}
+
+	// JUDGE ONLY WHERE THERE IS SOMETHING TO JUDGE. Free play has no target
+	// edge count, no timed win and no orgasm-loses rule, so none of the
+	// rules below can fire for it; the guard stays, on the judging alone.
+	if s.Game.Objective == "" || s.Game.Key == "free" {
+		return ""
+	}
+
 	// Lose: an orgasm in a game where that ends it.
 	if s.Game.OrgasmLoses && s.orgasms > 0 {
 		s.loseLocked()

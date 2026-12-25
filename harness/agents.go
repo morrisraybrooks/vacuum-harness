@@ -66,8 +66,10 @@ You do NOT talk to the user. You set the arc for the next stretch of the session
 
 User's goal: %s
 
-Reply with ONE JSON object and nothing else:
-{"phase":"`+plannerPhases+`","target_intensity":0.0-1.0,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0-1.0}
+Reply with ONE JSON object and nothing else, in exactly this shape:
+{"phase":"build","target_intensity":0.65,"approx_seconds":180,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0}
+
+Those values are an EXAMPLE of the shape, not literals to copy. phase is exactly ONE of: `+plannerPhases+`. target_intensity and limit_intensity are each a single number between 0.0 and 1.0, and approx_seconds a single whole number between 30 and 600. Never answer with a range ("0.0-1.0") or with alternatives separated by "|" — those are not numbers and not values, and a reply containing them cannot be read.
 
 Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.
 
@@ -113,6 +115,33 @@ type PlanTalk struct {
 // Converse runs the Planner as the voice of the planning phase. It talks WITH
 // the user in character — proposing an arc, asking what they want, refining —
 // and sets Ready true once the user agrees to begin. No hardware acts yet.
+// planSay recovers the line to show the user from a planner reply.
+//
+// The fallback here used to be `pt.Say = strings.TrimSpace(raw)`, which on
+// malformed JSON showed the user the WHOLE object as the machine's speech —
+// schema placeholders included. In one live free-play session four turns of
+// five came back as a raw blob beginning {"say":"Good girl, ...
+//
+// The model malforms it by copying the prompt's own schema style into its
+// values: the schema prints "phase" as a pipe-separated enum and
+// target_intensity as a range, and the model answers in kind with
+// "target_intensity":0.0-1.00, which is not a number. The Operator path has
+// salvageSay for exactly this; the planner simply never called it.
+//
+// Order: the say string if one can be found, then prose with no JSON in it
+// at all, then a line that admits the stumble. Never the raw object.
+func planSay(raw string) string {
+	if say := salvageSay(raw); say != "" {
+		return say
+	}
+	txt := strings.TrimSpace(raw)
+	// Prose with no JSON object in it is just speech.
+	if !strings.Contains(txt, "{") {
+		return txt
+	}
+	return "(the machine stumbled over its words — say that again?)"
+}
+
 func (p *Planner) Converse(ctx context.Context, goal string, game Game, persona string, history []Turn, userText string) (PlanTalk, error) {
 	if isStop(userText) {
 		return PlanTalk{Say: "Alright — we'll stop here.", Ready: false}, errStopped
@@ -140,8 +169,10 @@ Your job this stage:
 - Keep every proposed intensity at or below %.2f.
 - Keep it to one or two sentences a turn. This is foreplay, not a form.
 
-Reply with ONE JSON object and nothing else:
-{"say":"<what you say to the user, in character>","plan":{"phase":"`+plannerPhases+`","target_intensity":0.0-%.2f,"approx_seconds":30-600,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0-1.0},"ready":<true|false>}
+Reply with ONE JSON object and nothing else, in exactly this shape:
+{"say":"what you say to the user, in character","plan":{"phase":"tease","target_intensity":0.45,"approx_seconds":120,"mood":"how the operator should sound","note":"one line of tactical guidance for the operator","limit_intensity":0.0},"ready":false}
+
+Those values are an EXAMPLE of the shape, not literals to copy. phase is exactly ONE of: `+plannerPhases+`. target_intensity is a single number between 0.0 and %.2f; limit_intensity a single number between 0.0 and 1.0; approx_seconds a single whole number between 30 and 600; ready is true or false. Never answer with a range ("0.0-1.00") or with alternatives separated by "|" — those are not numbers and not values, and a reply containing them cannot be read.
 
 If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
 
@@ -162,8 +193,7 @@ No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLin
 		_ = json.Unmarshal([]byte(obj), &pt)
 	}
 	if strings.TrimSpace(pt.Say) == "" {
-		// Salvage: show whatever the model said rather than going silent.
-		pt.Say = strings.TrimSpace(raw)
+		pt.Say = planSay(raw)
 	}
 	if pt.Plan.TargetIntensity > ceiling {
 		pt.Plan.TargetIntensity = ceiling
@@ -214,7 +244,9 @@ func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan,
 You do NOT talk to the user. You watch each turn and decide what happens next.
 
 Reply with ONE JSON object and nothing else:
-{"decision":"continue|adapt|replan|stop","reason":"short","safeword":false,"outcome":""}
+{"decision":"continue","reason":"short","safeword":false,"outcome":""}
+
+Those values are an EXAMPLE of the shape, not literals to copy. decision is exactly ONE of: continue, adapt, replan, stop. Never answer with alternatives separated by "|" — that is not a value, and a reply containing it cannot be read.
 
 - continue: the current plan is working, keep going.
 - adapt: the operator should adjust tone/intensity but the plan still holds.

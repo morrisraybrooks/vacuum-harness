@@ -111,6 +111,10 @@ type Session struct {
 	// has moved on from what the plan was aiming at. See planStaleLocked.
 	planSetAt    time.Time
 	eventsAtPlan int
+	// userLimit is a hard ceiling the USER stated in their own words. It
+	// latches: only the user lowering it changes it. Distinct from
+	// Plan.LimitIntensity, which the model also writes. See effectiveLimit.
+	userLimit float64
 
 	// planning is true during the opening planning stage, when the Planner
 	// talks WITH the user to agree the arc before the Operator runs anything.
@@ -270,6 +274,9 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// The user saying "go" ends the planning stage, whatever the model does
 	// with its "ready" flag; see leaveplanningIfToldLocked. Read before
 	// `planning` is captured below, or the decision lands a turn late.
+	// A ceiling the user states binds from the moment they say it, and
+	// latches; see noteUserLimitLocked.
+	s.noteUserLimitLocked(userText)
 	s.leaveplanningIfToldLocked(userText)
 	history := make([]Turn, len(s.history))
 	copy(history, s.history)
@@ -318,7 +325,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 		s.mu.Lock()
 		if pt.Plan.Phase != "" {
-			pt.Plan.LimitIntensity = tightest(s.plan.LimitIntensity, pt.Plan.LimitIntensity)
+			pt.Plan.LimitIntensity = s.effectiveLimitLocked(pt.Plan.LimitIntensity)
 			s.plan = pt.Plan
 		}
 		if pt.Ready {
@@ -359,7 +366,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		s.mu.Lock()
 		// A replan may lower the user's limit but never raise it, and never
 		// drop it: otherwise a later phase quietly undoes what they set.
-		plan.LimitIntensity = tightest(s.plan.LimitIntensity, plan.LimitIntensity)
+		plan.LimitIntensity = s.effectiveLimitLocked(plan.LimitIntensity)
 		s.plan = plan
 		s.needReplan = false
 		s.turnsSincePlan = 0
@@ -970,7 +977,10 @@ func (s *Session) stopNow(reason string, safeword bool) Turn {
 // Callers must not hold s.mu.
 func (s *Session) cap() float64 {
 	s.mu.Lock()
-	limit := s.plan.LimitIntensity
+	// BOTH ceilings bind: the one the user stated in their own words, which
+	// latches for the session, and the one the current plan carries, which
+	// does not. See effectiveLimit for why they are kept apart.
+	limit := tightest(s.userLimit, s.plan.LimitIntensity)
 	ceiling := s.pressureCeiling
 	penalty := s.penalizing
 	s.mu.Unlock()
@@ -1363,8 +1373,9 @@ func (s *Session) applyClimaxFloorLocked() {
 
 	// And so does the ceiling the user set themselves. A floor written in
 	// code must never undo a limit a person stated out loud.
-	if s.plan.LimitIntensity > 0 && s.plan.TargetIntensity > s.plan.LimitIntensity {
-		s.plan.TargetIntensity = s.plan.LimitIntensity
+	if lim := tightest(s.userLimit, s.plan.LimitIntensity); lim > 0 &&
+		s.plan.TargetIntensity > lim {
+		s.plan.TargetIntensity = lim
 	}
 }
 
@@ -1387,3 +1398,118 @@ func (s *Session) leaveplanningIfToldLocked(userText string) {
 // of the game ceiling, the user's limit, the pressure supervisor's ceiling
 // and any penalty cap. It is what execCapped actually enforces.
 func (s *Session) Cap() float64 { return s.cap() }
+
+// limitPhraseRe matches a ceiling the user states in their own words: a
+// limiting phrase and a number together. A limiting phrase is required —
+// a bare number is a TARGET, not a ceiling, and the planning prompt
+// explicitly invites the user to give one ("0.8 for ten minutes"). Reading
+// that as a hard cap would shut down a session the user was opening up.
+var limitPhraseRe = regexp.MustCompile(
+	`(?:never above|never past|nothing above|nothing past|not above|no higher than|no more than|max(?:imum)?|under|below|cap(?:ped)? at|dont go past|do not go past|dont go above|do not go above)\s+(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?`)
+
+// limitMaxRe matches the trailing form: "0.3 max".
+var limitMaxRe = regexp.MustCompile(`(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?\s+max(?:imum)?\b`)
+
+// parseUserLimit reads a hard intensity ceiling out of the user's own words.
+// Zero means they stated none.
+//
+// This exists because Plan.LimitIntensity is documented as "a hard ceiling
+// the USER set" and nothing ever verified the user said it. The planner
+// populates the field on its own — observed live at 1.00 with no limit
+// stated — and the latch kept the tightest value for the rest of the
+// session, so one spurious low number would cap everything after it with no
+// way back up. A ceiling that binds forever has to come from the person.
+func parseUserLimit(text string) float64 {
+	t := strings.ToLower(strings.TrimSpace(text))
+	if t == "" {
+		return 0
+	}
+	t = strings.ReplaceAll(t, "'", "")
+
+	// "half" and "halfway", which people say more often than 0.5.
+	for _, phrase := range []string{
+		"past half", "above half", "over half", "under half", "past halfway",
+		"above halfway", "no more than half", "max half",
+	} {
+		if strings.Contains(t, phrase) {
+			return 0.5
+		}
+	}
+
+	m := limitPhraseRe.FindStringSubmatch(t)
+	if m == nil {
+		m = limitMaxRe.FindStringSubmatch(t)
+	}
+	if m == nil {
+		return 0
+	}
+	return limitValue(m[1], m[2], m[3])
+}
+
+// limitValue turns a matched number into a 0..1 fraction. "40%" and "0.4"
+// are the same ceiling; "40" on its own, with no decimal and no percent
+// sign, is read as a percentage too, because nobody means forty times full
+// power.
+func limitValue(whole, frac, pct string) float64 {
+	s := whole
+	if frac != "" {
+		s += "." + frac
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	if pct != "" || (frac == "" && v > 1) {
+		v /= 100
+	}
+	if v <= 0 || v > 1 {
+		return 0
+	}
+	return v
+}
+
+// noteUserLimitLocked records a ceiling the user stated. Caller holds s.mu.
+// It only ever tightens: the user may lower their own ceiling at any time,
+// and nothing raises it.
+func (s *Session) noteUserLimitLocked(text string) {
+	if v := parseUserLimit(text); v > 0 {
+		s.userLimit = tightest(s.userLimit, v)
+	}
+}
+
+// UserLimit is the ceiling the user stated in their own words, or zero.
+func (s *Session) UserLimit() float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.userLimit
+}
+
+// effectiveLimit combines the user's stated ceiling with the one the current
+// plan carries. The user's latches and binds every later plan; the plan's own
+// value binds only while that plan is current.
+//
+// THAT SPLIT IS THE FIX. Both used to go through one latch, so a limit the
+// model invented became as permanent as one the user had stated out loud —
+// and unlike the user's, there was no one to ask to lift it.
+//
+// Dropping the model's value outright would have been the wrong repair: if
+// the user states a ceiling in words this code fails to parse, the model's
+// reading of it is the only thing standing between them and a machine that
+// ignores what they said. So it still binds. It just no longer outlives the
+// plan that asserted it.
+func (s *Session) effectiveLimit(planLimit float64) float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.effectiveLimitLocked(planLimit)
+}
+
+// effectiveLimitLocked is effectiveLimit with s.mu already held. Every place
+// that settles a plan's limit goes through it, so a test of effectiveLimit
+// is a test of the real path.
+//
+// It did not used to be: the latch lived inline in Send, the test exercised
+// a helper beside it, and restoring the old buggy latch left the test
+// passing. A test that cannot fail when the bug comes back is not a test.
+func (s *Session) effectiveLimitLocked(planLimit float64) float64 {
+	return tightest(s.userLimit, planLimit)
+}

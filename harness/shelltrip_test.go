@@ -40,3 +40,23 @@ func TestATripOnAnAlreadyEndedSessionIsSafe(t *testing.T) {
 		t.Errorf("endReason = %q after a second trip, want %q", got, EndGripFailure)
 	}
 }
+
+// A SECOND TRIP MUST NOT RE-RUN THE STOP'S ACTIONS.
+//
+// Probe note: deleting ShellTripped's `if s.Done()` guard broke none of the
+// tests above, because noteEndLocked already refuses to overwrite an ending.
+// That protects the RECORD, not the HARDWARE — without the guard, stopNow
+// runs again and re-issues its vent actions on a session whose lines may be
+// gone. This is the test the guard actually needs.
+func TestASecondTripIssuesNoFurtherActions(t *testing.T) {
+	exec := NewLogExecutor(40)
+	s := NewGameSession("t", "play", Game{Objective: "edge"}, nil, exec, "")
+
+	s.ShellTripped()
+	after := len(exec.Log())
+
+	s.ShellTripped()
+	if got := len(exec.Log()); got != after {
+		t.Errorf("a second trip issued %d more actions; the stop must not re-run", got-after)
+	}
+}

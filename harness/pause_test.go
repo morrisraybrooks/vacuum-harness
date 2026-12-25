@@ -4,7 +4,7 @@ import "testing"
 
 // THE PAGE THIS MACHINE IS PLAYED ON HAD NO STOP BUTTON AND NO PAUSE.
 //
-// The dashboard served by cmd/server has START, PAUSE and END, a live
+// The old dashboard had START, PAUSE and END, a live
 // intensity scale and a safety panel. The chat console — the page actually
 // used — had "Start session" and "Send", and the only way to halt it was to
 // type the word "stop" into the chat box, mid-session, by someone with low

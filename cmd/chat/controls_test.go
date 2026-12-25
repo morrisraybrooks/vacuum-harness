@@ -12,7 +12,7 @@ import (
 
 // THE CONSOLE COULD NOT STOP THE MACHINE EXCEPT BY TYPING.
 //
-// The dashboard cmd/server serves has START, PAUSE and END buttons, a live
+// The old dashboard had START, PAUSE and END buttons, a live
 // intensity scale and a safety panel. The chat console — the page this
 // machine is actually played on — had "Start session" and "Send". Halting
 // meant typing the word "stop" into the chat box, mid-session, by someone

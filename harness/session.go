@@ -1973,7 +1973,8 @@ func (s *Session) notePlanningTurnLocked() {
 // Pause holds the machine at rest without ending the session.
 //
 // THE PAGE THIS MACHINE IS PLAYED ON HAD NO PAUSE AND NO STOP BUTTON. The
-// dashboard cmd/server serves has START, PAUSE and END; the chat console —
+// dashboard cmd/server served had START, PAUSE and END (both are gone now);
+// the chat console —
 // the page actually used — had "Start session" and "Send", and the only way
 // to halt it was to type the word "stop" into the chat box, mid-session.
 //

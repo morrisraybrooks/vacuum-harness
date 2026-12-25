@@ -430,9 +430,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			TargetEdges:         15,
 			TargetScore:         1500.0,
 			IntensityMultiplier: 1.0,
-			EnableRules:         true,
-			AllowOrgasms:        false,
-			OrgasmPenalty:       "end_game",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        true,
+			AllowOrgasms:       false,
+			OrgasmPenalty:      "end_game",
 		}
 	case "denial", "denial_training":
 		return GameConfig{
@@ -443,9 +446,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			TargetEdges:         20,
 			TargetScore:         2000.0,
 			IntensityMultiplier: 0.8,
-			EnableRules:         true,
-			AllowOrgasms:        false,
-			OrgasmPenalty:       "reset_progress",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        true,
+			AllowOrgasms:       false,
+			OrgasmPenalty:      "reset_progress",
 		}
 	case "orgasmcontrol", "orgasm_control":
 		return GameConfig{
@@ -456,9 +462,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			TargetPatterns:      10,
 			TargetScore:         500.0,
 			IntensityMultiplier: 1.2,
-			EnableRules:         true,
-			AllowOrgasms:        true,
-			OrgasmPenalty:       "penalty",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        true,
+			AllowOrgasms:       true,
+			OrgasmPenalty:      "penalty",
 		}
 	case "endurance", "endurance_test":
 		return GameConfig{
@@ -469,9 +478,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			UseInfiniteDuration: true,
 			TargetEdges:         50,
 			IntensityMultiplier: 1.5,
-			EnableRules:         true,
-			AllowOrgasms:        false,
-			OrgasmPenalty:       "end_game",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        true,
+			AllowOrgasms:       false,
+			OrgasmPenalty:      "end_game",
 		}
 	case "ruination", "ruin":
 		return GameConfig{
@@ -482,9 +494,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			TargetEdges:         10,
 			TargetScore:         500.0,
 			IntensityMultiplier: 1.0,
-			EnableRules:         false,
-			AllowOrgasms:        true,
-			OrgasmPenalty:       "none",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        false,
+			AllowOrgasms:       true,
+			OrgasmPenalty:      "none",
 		}
 	case "free_play", "freeplay", "free":
 		// Open play. Nothing to win, nothing to lose, nothing withheld: the
@@ -499,9 +514,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			GameDifficulty:      DifficultyNormal,
 			UseInfiniteDuration: true,
 			IntensityMultiplier: 1.0,
-			EnableRules:         false,
-			AllowOrgasms:        true,
-			OrgasmPenalty:       "none",
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        false,
+			AllowOrgasms:       true,
+			OrgasmPenalty:      "none",
 		}
 	case "easy":
 		return GameConfig{
@@ -511,9 +529,12 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			DurationMs:          1800000,
 			TargetEdges:         5,
 			IntensityMultiplier: 0.5,
-			EnableRules:         false,
-			AllowOrgasms:        false,
-			OrgasmPenalty:       string(PenaltyNone),
+			// Stated rather than inherited: an unlisted bool is false, which
+			// would run no consequences at all. See TestEveryPresetStatesWhetherConsequencesRun.
+			EnableConsequences: true,
+			EnableRules:        false,
+			AllowOrgasms:       false,
+			OrgasmPenalty:      string(PenaltyNone),
 		}
 	default:
 		return DefaultGameConfig()

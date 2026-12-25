@@ -130,6 +130,12 @@ type Session struct {
 	// the goal box, cleared once the opening turn has carried it.
 	safewordNotice string
 
+	// activePattern is the preset the session is running, or "" for none.
+	// It feeds the Operator's prompt with a playbook in set_intensity and
+	// wait terms. Cleared when the session stops, so a vented machine never
+	// advertises a cycle for the Operator to resume.
+	activePattern Mode
+
 	// edgesThisTurn bounds how many edge claims one exchange may credit.
 	edgesThisTurn int
 
@@ -844,7 +850,7 @@ Report game events in the JSON "events" array: add "edge" each time you bring th
 `, s.Game.Title, s.Game.Blurb, s.Game.Objective,
 			strings.Join(s.Game.Rules, "\n- "), s.Game.IntensityCeiling, s.Game.Win, s.Game.Lose, score)
 	}
-	return shellBriefing() + "\n\n" + fmt.Sprintf(`%s
+	return shellBriefing() + s.activePatternBlock() + "\n\n" + fmt.Sprintf(`%s
 
 CURRENT GOAL (set by the user): %s
 %s
@@ -859,20 +865,32 @@ You drive the machine. Each turn you MUST reply with ONE JSON object and nothing
 Available actions and params:
 - set_intensity {"level": 0.0-1.0}
 - pulse {"intensity": 0.0-1.0, "duration_ms": 1-30000}
-- set_pattern {"pattern": "name"}
+- set_pattern {"pattern": "name"}   RECORDS THE NAME ONLY. It drives NOTHING.
 - tens {"intensity": 0.0-1.0, "duration_ms": 1-30000}
 - speak {"text": "spoken line"}
 - wait {"seconds": 1-120}
 - end_session {}
 
 Rules:
+- set_pattern DOES NOT RUN A PRESET. It writes the name into the record and
+  nothing else — there is no pattern engine underneath you. If you want a
+  preset run, YOU run it, with set_intensity and wait, in the shape given
+  above. Emitting set_pattern and then describing a hold you did not command
+  is telling her something happened to her body that did not.
+- WHAT set_intensity ACTUALLY MEANS: 0.0 is vented and 1.0 is %.0f mmHg, in a
+  straight line. So 0.25 is about %.0f mmHg, 0.50 is %.0f, 0.75 is about %.0f.
+  You cannot send mmHg; convert, and say the mmHg out loud if you want her to
+  hear it. Nothing you say changes a pressure — only an action does.
+- Never report a pressure, a hold, or a chamber state you did not command in
+  this turn's actions. If you did not send it, it did not happen.
 - Keep intensity and tens values within 0.0 to 1.0.
 - Use "actions": [] when you are only talking.
 - Set "done": true when you have finished this turn (set false if you want to see action results and keep going).
 - Pursue the goal actively; you are in control of the session.
 - DELIVER the goal. Unless a game rule above tells you to hold something back, see the user's stated goal through to completion rather than stalling at the edge of it. Tease on the way there, then finish what they asked for.
 - Do not keep asking the user to agree or to beg once they have told you what they want and said to begin. Act.
-- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode, winBlock)
+- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode, winBlock,
+		MaxZonePressureMmHg, IntensityToMmHg(0.25), IntensityToMmHg(0.50), IntensityToMmHg(0.75))
 }
 
 // parseReply extracts the JSON object from the model's text, tolerating
@@ -1180,6 +1198,11 @@ func (s *Session) stopNow(reason string, safeword bool) Turn {
 	s.mu.Lock()
 	s.penalizing = false
 	s.rewarding = false
+	// The preset dies with the session too. A stopped session still
+	// advertising a running cycle would put the playbook in front of an
+	// Operator whose machine has just been vented, and the whole point of
+	// the playbook is that the Operator acts on it.
+	s.activePattern = ""
 	// Record how this ended, before anything else can relabel it. The
 	// caller knows what it is: a safeword, the console's STOP, or the arc
 	// running out. Filing every ending as "finished" is what made the

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -303,5 +304,52 @@ func TestAPatternClickIsRecordedInTheTranscript(t *testing.T) {
 	body := indexHTML[start : start+1200]
 	if !strings.Contains(body, "addTurn({role:'user'") {
 		t.Error("applyPattern does not add a user turn; the replan would appear with no stated cause")
+	}
+}
+
+// THE PRESET MUST BE RECORDED ON THE SESSION, not only phrased at the
+// Planner. The Operator's prompt carries the playbook off the session, so a
+// preset that reached only the Planner left the agent that chooses actions
+// with nothing to act on — which is how a 45-second hold became wait 2s.
+func TestStartingWithAPatternRecordsItOnTheSession(t *testing.T) {
+	src := readChatSource(t, "main.go")
+	if !strings.Contains(src, "SetActivePattern(startPattern)") {
+		t.Error("handleNew does not record the opening preset on the session")
+	}
+	ps := readChatSource(t, "patterns.go")
+	if !strings.Contains(ps, "sess.SetActivePattern(m)") {
+		t.Error("handlePattern does not record the preset on the session")
+	}
+	// Order matters: recording it after the ask would leave the very turn
+	// that starts the preset running without its playbook.
+	set := strings.Index(ps, "sess.SetActivePattern(m)")
+	ask := strings.Index(ps, "patternAsk(m)")
+	if set < 0 || ask < 0 || set > ask {
+		t.Error("the preset is recorded after the ask; the turn that starts it would not carry the playbook")
+	}
+}
+
+func readChatSource(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	return string(b)
+}
+
+// THE TURN BUDGET HAS ONE SOURCE. The playbook tells the Operator to fit one
+// round inside a turn; if the handler's timeout drifts from the constant the
+// playbook reasons about, that advice silently becomes wrong and the waits
+// get dropped again.
+func TestTheHandlersUseTheSharedTurnBudget(t *testing.T) {
+	for _, f := range []string{"main.go", "patterns.go"} {
+		src := readChatSource(t, f)
+		if strings.Contains(src, "100*time.Second") {
+			t.Errorf("%s hardcodes a 100s turn timeout instead of harness.TurnBudgetSeconds", f)
+		}
+	}
+	if !strings.Contains(readChatSource(t, "patterns.go"), "harness.TurnBudgetSeconds") {
+		t.Error("patterns.go does not use the shared turn budget")
 	}
 }

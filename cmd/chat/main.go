@@ -431,12 +431,14 @@ func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 		// mid-session: the page is cached and editable, and an unknown mode
 		// must not reach session creation.
 		goal := body.Goal
+		var startPattern harness.Mode
 		if body.Pattern != "" {
 			m, err := validatePattern(body.Pattern)
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
+			startPattern = m
 			// It goes in as an opening ask to the Planner, which is decision
 			// 1: a preset becomes a plan and never reaches hardware direct.
 			if goal != "" {
@@ -450,9 +452,17 @@ func handleNew(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 			return
 		}
 		s := mgr.CreateGame(goal, body.Game)
+		// A preset chosen before the session starts is recorded on it too,
+		// so the Operator's opening turn already carries the playbook.
+		if startPattern != "" {
+			if err := s.SetActivePattern(startPattern); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+		}
 		mem.Started(s.ID, body.Game, goal)
 		// Let the machine take the opening turn from the goal/game.
-		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), harness.TurnBudgetSeconds*time.Second)
 		defer cancel()
 		turn, err := s.Send(ctx, "")
 		if err != nil {
@@ -490,7 +500,7 @@ func handleSend(mgr *harness.Manager, mem *chatMemory) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id and text required"})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), harness.TurnBudgetSeconds*time.Second)
 		defer cancel()
 		turn, err := mgr.Send(ctx, body.SessionID, body.Text)
 		if err != nil {

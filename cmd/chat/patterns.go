@@ -148,11 +148,20 @@ func handlePattern(mgr *harness.Manager) http.HandlerFunc {
 			return
 		}
 		// Check the session exists BEFORE spending a model call on it.
-		if _, ok := mgr.Get(body.SessionID); !ok {
+		sess, ok := mgr.Get(body.SessionID)
+		if !ok {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "session is no longer available"})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+		// Record it on the session BEFORE the ask, so the Operator's own
+		// prompt carries the playbook on the very turn that answers this.
+		// Setting it afterwards would leave the first turn — the one that
+		// actually starts the preset — running without it.
+		if err := sess.SetActivePattern(m); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), harness.TurnBudgetSeconds*time.Second)
 		defer cancel()
 		turn, err := mgr.Send(ctx, body.SessionID, patternAsk(m))
 		if err != nil {

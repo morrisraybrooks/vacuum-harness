@@ -38,6 +38,19 @@ type Game struct {
 	// is worth something and still not safe. Games whose point IS the
 	// spoiled or commanded finish (ruination, orgasm control) stay at 0.
 	RewardChance float64 `json:"reward_chance"`
+
+	// PenaltySeconds is how long post-orgasm overstimulation runs when the
+	// player LOSES this game. Zero means the loss carries no consequence.
+	//
+	// Losing had the same problem winning did, inverted: a loss stopped the
+	// session exactly like a win, so coming early ended the game and shut
+	// the machine off — the very thing the player wanted. Losing paid better
+	// than winning.
+	//
+	// NEVER set this on a game whose lose condition can be a safeword or a
+	// tap-out (endurance). A penalty attached to that punishes the safeword
+	// itself, and a safeword that costs something is not a safeword.
+	PenaltySeconds int `json:"penalty_seconds"`
 }
 
 // Games is the built-in catalog, in picker order. "free" is open play.
@@ -71,6 +84,7 @@ var Games = []Game{
 		TargetEdges:      10,
 		OrgasmLoses:      true,
 		RewardChance:     0.5,
+		PenaltySeconds:   30,
 	},
 	{
 		Key:       "denial",
@@ -90,6 +104,7 @@ var Games = []Game{
 		OrgasmLoses:      true,
 		TimedWin:         true,
 		RewardChance:     0.25,
+		PenaltySeconds:   45,
 	},
 	{
 		Key:       "orgasm_control",
@@ -106,6 +121,7 @@ var Games = []Game{
 		Minutes:          20,
 		Win:              "The player orgasms only on command, exactly as instructed.",
 		Lose:             "The player orgasms without permission.",
+		PenaltySeconds:   30,
 	},
 	{
 		Key:       "endurance",
@@ -138,6 +154,7 @@ var Games = []Game{
 		Minutes:          15,
 		Win:              "You successfully ruin the orgasm — built to the edge, then cut off.",
 		Lose:             "The player gets a full, satisfying orgasm (you let it complete).",
+		PenaltySeconds:   20,
 	},
 }
 

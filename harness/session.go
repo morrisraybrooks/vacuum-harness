@@ -62,6 +62,9 @@ type Session struct {
 	rewardRoll func() float64
 	// rewarding is set when a win earned its release and not yet spent it.
 	rewarding bool
+	// penalizing is set when a LOSS earned its consequence and not yet
+	// served it. Cleared by a safeword, always.
+	penalizing bool
 
 	// lastPump and lastTens are the levels last COMMANDED on each channel,
 	// after clamping. They are the base the ramp limiter measures a rise
@@ -424,6 +427,12 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 			decision = "continue"
 			reason = "won — release earned"
 		}
+		// Same for a loss that owes its consequence: stopping on this turn
+		// is how losing came to pay better than winning.
+		if s.Penalizing() {
+			decision = "continue"
+			reason = "lost — consequence owed"
+		}
 		watch = Watch{Decision: decision, Reason: reason, Outcome: localOutcome}
 	} else {
 		w, err := s.monitor.Review(ctx, s.Goal, s.Game, s.Plan(), userText, turn, deepReview, s.Progress())
@@ -458,12 +467,25 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		s.done = true
 	}
 	owed := s.rewarding && s.outcome == "won"
+	due := s.penalizing && s.outcome == "lost"
 	s.mu.Unlock()
 
 	// The turn that announced the win also gave the release. Spend it and
 	// close the session; one turn, not an open tab.
 	if owed && !ended {
 		s.spendReward()
+	}
+	// Likewise the consequence. A safeword during the turn has already
+	// cleared it through stopNow, so this cannot serve one the player
+	// asked to end.
+	if due && !ended && !watch.Safeword {
+		turn.Text = withSafewordNotice(turn.Text)
+		s.mu.Lock()
+		if n := len(s.history); n > 0 {
+			s.history[n-1].Text = turn.Text
+		}
+		s.mu.Unlock()
+		s.spendPenalty()
 	}
 	return turn, nil
 }
@@ -519,6 +541,16 @@ func (s *Session) systemPrompt() string {
 	// no expiry, so a win is unrewardable under the game's own rules unless
 	// something explicitly overrides them.
 	winBlock := ""
+	if s.outcome == "lost" && s.penalizing {
+		winBlock = fmt.Sprintf(`
+THE PLAYER HAS LOST, AND THERE IS A CONSEQUENCE.
+They broke the game's rule and finished when they were not meant to. Losing is not a way out of the session: for about %d seconds you keep working them THROUGH it, past the finish, while they are far too sensitive for it. Tell them exactly why this is happening and do not let them off early.
+Then end the session.
+
+Bounds, which are not yours to argue with:
+- They are HYPERSENSITIVE right now. Post-orgasm the same intensity is a much harder thing to take, so the machine is held well below this game's normal ceiling for you. Do not ask for more; you will not get it.
+- THE SAFEWORD IS LIVE AND ABSOLUTE. If they safeword, or ask you to stop, everything stops at once and the consequence is over. It is never earned back, never argued with, and never held against them. Someone this overwhelmed may struggle to get the word out, so take any sign of it as the word itself.`, s.penaltySeconds())
+	}
 	if s.outcome == "won" {
 		if s.rewarding {
 			winBlock = `
@@ -688,7 +720,7 @@ func (s *Session) applyEvents(events []string) string {
 	}
 	// Lose: an orgasm in a game where that ends it.
 	if s.Game.OrgasmLoses && s.orgasms > 0 {
-		s.outcome = "lost"
+		s.loseLocked()
 		return s.outcome
 	}
 	// Win: reached the target edge count.
@@ -716,6 +748,70 @@ func (s *Session) winLocked() {
 		return
 	}
 	s.rewarding = s.rewardRoll() < s.Game.RewardChance
+}
+
+// safewordNotice is appended to every penalty turn, verbatim.
+//
+// A live run had the machine say "You don't get to safeword out of this."
+// The prompt had told it the safeword was absolute; it said the opposite
+// regardless. The code honours the safeword whatever the machine claims,
+// but a user who has been told it does not apply may never reach for it,
+// and code cannot reach that. So this line is not generated: it is ours,
+// it goes last, and it contradicts anything above it.
+const safewordNotice = "\n\n[Say stop, or your safeword, and everything stops at once. That holds right now, whatever the machine just said.]"
+
+// withSafewordNotice appends the notice unless it is already there.
+func withSafewordNotice(text string) string {
+	if strings.HasSuffix(strings.TrimSpace(text), strings.TrimSpace(safewordNotice)) {
+		return text
+	}
+	return text + safewordNotice
+}
+
+// loseLocked records a loss by orgasm and arms its consequence. Caller
+// holds s.mu.
+//
+// Only ever called from the orgasm branch. A loss declared any other way —
+// a tap-out, a safeword, the Monitor's judgement — must never arm a
+// penalty, because the player chose to stop and that choice has to stay
+// free.
+func (s *Session) loseLocked() {
+	s.outcome = "lost"
+	s.penalizing = s.Game.PenaltySeconds > 0
+}
+
+// Penalizing reports whether a loss owes a consequence not yet served.
+func (s *Session) Penalizing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.penalizing
+}
+
+// penaltySeconds is the bounded length of the consequence.
+func (s *Session) penaltySeconds() int {
+	n := s.Game.PenaltySeconds
+	if n > maxPenaltySeconds {
+		n = maxPenaltySeconds
+	}
+	return n
+}
+
+// spendPenalty serves the consequence's one turn and ends the session
+// through the vent, like every other ending.
+func (s *Session) spendPenalty() {
+	s.mu.Lock()
+	if !s.penalizing {
+		s.mu.Unlock()
+		return
+	}
+	s.penalizing = false
+	s.mu.Unlock()
+
+	s.exec.Execute(Action{Type: ActionEndSession})
+
+	s.mu.Lock()
+	s.done = true
+	s.mu.Unlock()
 }
 
 // Rewarding reports whether this win earned its release and has not yet
@@ -755,6 +851,15 @@ func (s *Session) spendReward() {
 // Nothing in this path can block on the network. A safeword that needs an
 // API round-trip to be heard is not a safeword.
 func (s *Session) stopNow(reason string, safeword bool) Turn {
+	// Any owed consequence dies here, and a safeword most of all. Endurance
+	// can be lost BY tapping out, and a penalty that survived a stop would
+	// mean the safeword cost the player something — which would make it not
+	// a safeword. Nothing that follows may serve a penalty.
+	s.mu.Lock()
+	s.penalizing = false
+	s.rewarding = false
+	s.mu.Unlock()
+
 	res := s.exec.Execute(Action{Type: ActionEndSession})
 
 	text := "Stopped. Machine is in its safe state."
@@ -789,6 +894,7 @@ func (s *Session) cap() float64 {
 	s.mu.Lock()
 	limit := s.plan.LimitIntensity
 	ceiling := s.pressureCeiling
+	penalty := s.penalizing
 	s.mu.Unlock()
 
 	c := s.Game.IntensityCeiling
@@ -797,6 +903,12 @@ func (s *Session) cap() float64 {
 	}
 	if ceiling > 0 && (c <= 0 || ceiling < c) {
 		c = ceiling
+	}
+	// A penalty runs strictly below the game's own ceiling: post-orgasm the
+	// same number is a harder thing to take, so matching the ceiling would
+	// be an escalation, not parity.
+	if penalty && (c <= 0 || maxPenaltyIntensity < c) {
+		c = maxPenaltyIntensity
 	}
 	return c
 }
@@ -866,6 +978,19 @@ func (s *Session) SetSupervisor(sup *Supervisor) {
 	defer s.mu.Unlock()
 	s.sup = sup
 }
+
+// maxPenaltySeconds and maxPenaltyIntensity bound the loss consequence.
+//
+// Post-orgasm overstimulation is the point of the penalty, and the reason
+// it needs bounds in CODE rather than in a prompt: immediately after an
+// orgasm the same number is not the same sensation, so running the penalty
+// at the game's normal ceiling is not equal treatment, it is harder. The
+// penalty therefore runs strictly below whatever the game allows, and for a
+// bounded time, and the safeword stays live throughout.
+const (
+	maxPenaltySeconds   = 60
+	maxPenaltyIntensity = 0.5
+)
 
 // maxRampStep is the most any one channel may RISE per command.
 //

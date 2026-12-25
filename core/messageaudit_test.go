@@ -23,45 +23,25 @@ import (
 // listenedButNeverSent have a handler in production and no publisher. They
 // are inbound API: something outside could send one, nothing inside does.
 var listenedButNeverSent = map[string]string{
-	"MessageCreateGame":    "bus route into GameDirector.CreateGame; the HTTP API calls the method directly",
-	"MessageStartGame":     "bus route into GameDirector.StartGame; same",
-	"MessageEndGame":       "bus route into GameDirector.EndGame; same",
-	"MessageDialogueSpeak": "bus route into DialogueAgent.Speak; nothing asks it to speak over the bus",
-	"MessageSafetyVeto":    "bus route into SafetyGuardianAgent.VetAction, which IS called directly from cmd/server's consequence path",
-	"MessageMotionData":    "MotionJudge's only live input; nothing publishes motion data because no accelerometer is fitted",
+	"MessageSafetyVeto": "bus route into SafetyGuardianAgent.VetAction, which IS called directly from the chat console's guard",
+	"MessagePing":       "BaseAgent answers pings; the SystemMonitor that sent them went with cmd/server, so nothing pings any more",
 }
 
 // sentButNeverListened are published and nothing subscribes. Each one is a
 // fact that leaves the system and is never read.
 var sentButNeverListened = map[string]string{
-	"MessageCalibrationComplete": "MotionJudge announces calibration; nobody waits for it",
-	"MessageGameCreated":         "GameDirector announces creation; consumers use MessageGameStarted",
-	"MessageUserSpeech":          "DialogueAgent announces what it heard; nothing acts on the transcript",
+	"MessagePong": "BaseAgent still answers a ping it will never receive; the only listener was the SystemMonitor",
 }
 
 // declaredButUnused are message types that exist as constants and are
-// neither published nor handled anywhere. These are dead vocabulary rather
-// than broken wiring: nothing is silently dropped, because nothing is sent.
-// They are the names someone expected the system to need.
+// neither published nor handled anywhere.
 //
-// MessageConsequenceRequest joined this list when its only publisher was
-// removed: MotionJudge sent it to a director that had no handler for it,
-// alongside a MessageMotionViolation that the director DOES handle, so
-// wiring it up would have punished every violation twice.
-var declaredButUnused = map[string]string{
-	"MessageConsequenceRequest":  "was MotionJudge's duplicate punishment request; sender removed",
-	"MessageRewardRequest":       "consequences are triggered by category, not requested by message",
-	"MessagePunishmentRequest":   "same",
-	"MessageFluidData":           "the fluid analyst has no sensors to report from",
-	"MessageEjaculationDetected": "same; it emits MessageOrgasmDetected instead",
-	"MessageLeakageDetected":     "same",
-	"MessageSystemWarning":       "the monitor logs and changes state rather than broadcasting",
-	"MessageSystemError":         "same",
-	"MessageSystemCritical":      "same",
-	"MessageCalibrationStart":    "calibration is started by a direct call",
-	"MessageAgentHeartbeat":      "liveness is MessagePing/MessagePong",
-	"MessageAgentError":          "agents log errors; nothing collects them over the bus",
-}
+// Empty since the agent bus was removed. Twenty of the twenty-four message
+// types went with it: they were the vocabulary of GameDirector,
+// DialogueAgent, FluidAnalyst, MotionJudge and SystemMonitor, and with
+// those agents gone the names described nothing. Four remain, and all four
+// are about stopping or answering: EmergencyStop, SafetyVeto, Ping, Pong.
+var declaredButUnused = map[string]string{}
 
 func productionGoFiles(t *testing.T) map[string]string {
 	t.Helper()
@@ -153,7 +133,11 @@ func TestEveryMessageTypeIsWiredOrAccountedFor(t *testing.T) {
 	}
 	decl := regexp.MustCompile(`(?m)^\s*(Message[A-Za-z0-9_]+)\s+MessageType\s*=`)
 	matches := decl.FindAllStringSubmatch(string(src), -1)
-	if len(matches) < 10 {
+	// The floor guards the regex, not the vocabulary: it catches a pattern
+	// that silently stopped matching. It was 10 when the agent bus declared
+	// twenty-four types. Four remain — EmergencyStop, SafetyVeto, Ping,
+	// Pong — so a floor of 10 now fails on the truth instead of on a bug.
+	if len(matches) < 3 {
 		t.Fatalf("found only %d message types in types.go; the pattern is wrong", len(matches))
 	}
 

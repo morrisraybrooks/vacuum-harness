@@ -17,48 +17,20 @@ type MessageType string
 
 const (
 	// Game events
-	MessageGameCreated    MessageType = "game_created"
-	MessageCreateGame     MessageType = "create_game"
-	MessageGameStarted    MessageType = "game_started"
-	MessageStartGame      MessageType = "start_game"
-	MessageGameEnded      MessageType = "game_ended"
-	MessageEndGame        MessageType = "end_game"
-	MessageGamePaused     MessageType = "game_paused"
-	MessageGameResumed    MessageType = "game_resumed"
-	MessageEdgeDetected   MessageType = "edge_detected"
-	MessageOrgasmDetected MessageType = "orgasm_detected"
 
 	// Agent events
-	MessageConsequenceRequest MessageType = "consequence_request"
-	MessageRewardRequest      MessageType = "reward_request"
-	MessagePunishmentRequest  MessageType = "punishment_request"
-	MessageDialogueSpeak      MessageType = "dialogue_speak"
-	MessageUserSpeech         MessageType = "user_speech"
 
 	// Motion events
-	MessageMotionData      MessageType = "motion_data"
-	MessageMotionViolation MessageType = "motion_violation"
 
 	// Fluid events
-	MessageFluidData           MessageType = "fluid_data"
-	MessageFluidDetected       MessageType = "fluid_detected"
-	MessageEjaculationDetected MessageType = "ejaculation_detected"
-	MessageLeakageDetected     MessageType = "leakage_detected"
 
 	// System events
-	MessageSystemWarning  MessageType = "system_warning"
-	MessageSystemError    MessageType = "system_error"
-	MessageSystemCritical MessageType = "system_critical"
-	MessageEmergencyStop  MessageType = "emergency_stop"
-	MessageSafetyVeto     MessageType = "safety_veto"
+	MessageEmergencyStop MessageType = "emergency_stop"
+	MessageSafetyVeto    MessageType = "safety_veto"
 
 	// Calibration events
-	MessageCalibrationStart    MessageType = "calibration_start"
-	MessageCalibrationComplete MessageType = "calibration_complete"
 
 	// Monitoring events
-	MessageAgentHeartbeat MessageType = "agent_heartbeat"
-	MessageAgentError     MessageType = "agent_error"
 
 	// Generic
 	MessagePing MessageType = "ping"

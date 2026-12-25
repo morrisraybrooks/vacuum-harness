@@ -8,8 +8,8 @@ import (
 
 // An agent must not receive its own broadcast. Agents emit an event and also
 // subscribe to it so that OTHER agents can request the same thing: the game
-// director emits MessageGamePaused from inside PauseGame, and handles
-// MessageGamePaused by calling PauseGame. Delivering its own emission back to
+// director emits MessageSafetyVeto from inside PauseGame, and handles
+// MessageSafetyVeto by calling PauseGame. Delivering its own emission back to
 // it re-entered PauseGame while it still held its lock, and the session hung.
 func TestABroadcastIsNotDeliveredBackToItsSender(t *testing.T) {
 	bus := NewMessageBus(DefaultMessageBusConfig())
@@ -20,14 +20,14 @@ func TestABroadcastIsNotDeliveredBackToItsSender(t *testing.T) {
 	bus.RegisterAgentHandler("speaker", func(msg *AgentMessage) {
 		atomic.AddInt64(&sawOwn, 1)
 	})
-	bus.Subscribe("speaker", MessageGamePaused)
+	bus.Subscribe("speaker", MessageSafetyVeto)
 
 	bus.RegisterAgentHandler("listener", func(msg *AgentMessage) {
 		atomic.AddInt64(&sawOther, 1)
 	})
-	bus.Subscribe("listener", MessageGamePaused)
+	bus.Subscribe("listener", MessageSafetyVeto)
 
-	if err := bus.Broadcast(NewAgentMessage(MessageGamePaused, "speaker")); err != nil {
+	if err := bus.Broadcast(NewAgentMessage(MessageSafetyVeto, "speaker")); err != nil {
 		t.Fatalf("Broadcast: %v", err)
 	}
 	time.Sleep(100 * time.Millisecond)

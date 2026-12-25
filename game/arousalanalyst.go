@@ -360,6 +360,12 @@ type ArousalAnalyst struct {
 	// History
 	detectionHistory []ArousalDetection
 	levelHistory     []float64
+	// rawLevelHistory holds the levels computed straight from the sensors,
+	// before any smoothing. The moving average runs over THESE. levelHistory
+	// holds the published output, which is what the exponential smoothing
+	// below works against; averaging the output into itself is a feedback
+	// loop, not a filter.
+	rawLevelHistory []float64
 
 	// Cycle tracking
 	currentCycle *ArousalCycle
@@ -411,6 +417,7 @@ func NewArousalAnalyst() *ArousalAnalyst {
 		lastMetrics:         make(map[string]ArousalMetric),
 		detectionHistory:    make([]ArousalDetection, 0),
 		levelHistory:        make([]float64, 0),
+		rawLevelHistory:     make([]float64, 0),
 		cycleHistory:        make([]ArousalCycle, 0),
 		patterns:            make(map[string]ArousalPattern),
 		activePatterns:      make(map[string]ArousalPattern),
@@ -453,6 +460,7 @@ func (a *ArousalAnalyst) Initialize(config core.AgentConfig) error {
 	a.lastMetrics = make(map[string]ArousalMetric)
 	a.detectionHistory = make([]ArousalDetection, 0)
 	a.levelHistory = make([]float64, 0)
+	a.rawLevelHistory = make([]float64, 0)
 	a.currentCycle = nil
 	a.cycleHistory = make([]ArousalCycle, 0)
 	a.patterns = make(map[string]ArousalPattern)
@@ -672,17 +680,28 @@ func (a *ArousalAnalyst) startAnalysisLoop(stop <-chan struct{}) {
 }
 
 func (a *ArousalAnalyst) analyze() {
-	// Read under the lock: Stop writes this field, and a bare read here
-	// raced the analysis goroutine.
-	a.mu.RLock()
-	active := a.isActive
-	a.mu.RUnlock()
-	if !active {
+	// The WHOLE analysis holds the write lock.
+	//
+	// Only the isActive read used to be locked. Everything after it -
+	// the metrics, levelHistory, cycleHistory, currentCycle, the current
+	// level/state/phase/trend, the detection history and the statistics -
+	// was read and written with no lock at all, while Stop() and every
+	// Get*() accessor took one. The race detector found nine distinct races
+	// the first time this agent was run with live sensors.
+	//
+	// Holding it across the whole body is safe here because nothing in the
+	// body delivers on the message bus: the two emits are started with `go`,
+	// and the cycle and threshold helpers only touch local state. GetConfig()
+	// is the BaseAgent's own lock, not this one.
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if !a.isActive {
 		return
 	}
 
 	// Read all sensors
-	a.readSensors()
+	a.readSensorsLocked()
 
 	// Calculate arousal level
 	level, normalized, confidence := a.calculateArousalLevel()
@@ -710,19 +729,33 @@ func (a *ArousalAnalyst) analyze() {
 		detection.Predictions = a.predictArousal(normalized, trend)
 	}
 
-	// Check for edge
-	if a.config.EnableEdgeDetection && !a.currentArousalLevel.IsCrossingEdge(arousalLevel) {
-		if normalized >= a.config.EdgeDetectionThreshold {
-			detection.IsPeak = true
-			detection.IsOrgasm = false
+	// Check for edge: the MOMENT the level crosses the edge threshold.
+	//
+	// There is one definition of the edge here, and it is
+	// EdgeDetectionThreshold. There used to be two that had to coincide on a
+	// single pass - a band-index crossing AND a threshold test - calibrated
+	// to different numbers: the band crossing fired when the level reached
+	// ArousalLevelHigh at 0.75, while the inner test demanded 0.85. The
+	// crossing pass therefore failed the threshold, and no later pass was a
+	// crossing, so the edge was lost outright.
+	//
+	// The test was also negated, which had the opposite effect: the edge
+	// fired on every pass EXCEPT the crossing. With the analysis loop running
+	// every 100ms, sustained high arousal emitted ten edges a second, each
+	// driving the consequence director and, on wired hardware, a TENS shock.
+	// An edge is a moment, not a state.
+	crossedEdge := a.currentLevel < a.config.EdgeDetectionThreshold &&
+		normalized >= a.config.EdgeDetectionThreshold
+	if a.config.EnableEdgeDetection && crossedEdge {
+		detection.IsPeak = true
+		detection.IsOrgasm = false
 
-			// Emit edge detected
-			go a.emitEdgeDetected(detection)
+		// Emit edge detected
+		go a.emitEdgeDetected(detection)
 
-			// Start cycle if not already started
-			if a.currentCycle == nil {
-				a.startNewCycle(detection)
-			}
+		// Start cycle if not already started
+		if a.currentCycle == nil {
+			a.startNewCycle(detection)
 		}
 	}
 
@@ -773,10 +806,10 @@ func (a *ArousalAnalyst) analyze() {
 // Sensor Reading
 // =============================================================================
 
-func (a *ArousalAnalyst) readSensors() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
+// readSensorsLocked reads every wired sensor. The caller holds a.mu for
+// writing: this is called from analyze(), which holds it across the whole
+// analysis, and sync.RWMutex is not reentrant.
+func (a *ArousalAnalyst) readSensorsLocked() {
 	// Clear current metrics
 	a.metrics = make([]ArousalMetric, 0)
 
@@ -816,7 +849,21 @@ func (a *ArousalAnalyst) readSensors() {
 		}
 	}
 
-	// Read pressure
+	// Read pressure.
+	//
+	// DELIBERATELY NOT WIRED. Vacuum pressure is the machine's own output,
+	// not a measurement of the person: feeding it back in as arousal makes a
+	// loop, where the pump working harder reads as the person responding more
+	// and escalates the consequences that drive the pump. The other inputs
+	// here all measure someone. Decided 2026-12-24.
+	//
+	// If that is ever revisited, note that this channel is calibrated for
+	// BAROMETRIC pressure - hectopascals, 0..1000 - while the machine's
+	// sensor reports vacuum in mmHg over 0..78.8. The whole span of the real
+	// sensor normalises into the bottom 8% here, and the -1.0 that
+	// adc.PressureFromRaw returns for a RAILED sensor - maximum vacuum, past
+	// the emergency stop - clamps to 0.0 and reads as no arousal at all.
+	// Recalibrate the range and handle the rail sentinel before trusting it.
 	if a.readPressureSensor != nil {
 		value, err := a.readPressureSensor()
 		if err == nil {
@@ -930,20 +977,39 @@ func (a *ArousalAnalyst) calculateArousalLevel() (float64, float64, float64) {
 		level = weightedSum / totalWeight
 	}
 
-	// Apply smoothing
+	// Record what the sensors actually said, before any smoothing touches it.
+	a.rawLevelHistory = append(a.rawLevelHistory, level)
+	if len(a.rawLevelHistory) > 1000 {
+		a.rawLevelHistory = a.rawLevelHistory[1:]
+	}
+
+	// Apply the moving average over the RAW readings, current one included.
+	//
+	// This used to average levelHistory - the published OUTPUT - and assign
+	// the result over `level`, discarding the reading just computed. An
+	// average of its own past averages has no input at all, and a window full
+	// of zeros averages to zero forever: an analyst that started calm read
+	// 0.000 with the sensor at its minimum and still read 0.000 with the
+	// sensor pinned at its MAXIMUM. The sensors had stopped reaching the
+	// output entirely.
+	if a.config.UseMovingAverage && a.config.MovingAverageWindow > 1 {
+		sum := 0.0
+		n := 0
+		for i := len(a.rawLevelHistory) - 1; i >= 0 && n < a.config.MovingAverageWindow; i-- {
+			sum += a.rawLevelHistory[i]
+			n++
+		}
+		if n > 0 {
+			level = sum / float64(n)
+		}
+	}
+
+	// Then smooth that against the last published level. This stage is a
+	// genuine exponential filter: it reads the output, which is what an EMA
+	// is supposed to do.
 	if len(a.levelHistory) > 0 && a.config.SmoothingFactor > 0 {
 		lastLevel := a.levelHistory[len(a.levelHistory)-1]
 		level = lastLevel*(1-a.config.SmoothingFactor) + level*a.config.SmoothingFactor
-	}
-
-	// Apply moving average if enabled
-	if a.config.UseMovingAverage && len(a.levelHistory) >= a.config.MovingAverageWindow {
-		sum := 0.0
-		start := len(a.levelHistory) - a.config.MovingAverageWindow
-		for i := start; i < len(a.levelHistory); i++ {
-			sum += a.levelHistory[i]
-		}
-		level = sum / float64(a.config.MovingAverageWindow)
 	}
 
 	// Clamp to 0-1
@@ -2138,8 +2204,11 @@ func (al ArousalLevel) IsCrossingEdge(newLevel ArousalLevel) bool {
 	currentIndex := getArousalLevelIndex(al)
 	newIndex := getArousalLevelIndex(newLevel)
 
-	// Edge threshold is around VeryHigh (index 4)
-	edgeIndex := 4
+	// Edge threshold is VeryHigh, which is index 5, and which begins at a
+	// normalised 0.85 - the same number as the default EdgeDetectionThreshold.
+	// This said 4, which is ArousalLevelHigh and begins at 0.75, so the helper
+	// disagreed both with its own comment and with the threshold.
+	edgeIndex := 5
 
 	return currentIndex < edgeIndex && newIndex >= edgeIndex
 }

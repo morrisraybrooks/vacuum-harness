@@ -87,8 +87,8 @@ func main() {
 
 		p := sess.Plan()
 		if p.Phase != "" {
-			fmt.Printf("PLAN: phase=%q mood=%q intensity=%.2f\n      note=%s\n",
-				p.Phase, p.Mood, p.TargetIntensity, p.Note)
+			fmt.Printf("PLAN: phase=%q intensity=%.2f LIMIT=%.2f cap=%.2f\n      note=%s\n",
+				p.Phase, p.TargetIntensity, p.LimitIntensity, sess.Cap(), p.Note)
 		}
 
 		fmt.Printf("MACHINE: %s\n", strings.TrimSpace(turn.Text))

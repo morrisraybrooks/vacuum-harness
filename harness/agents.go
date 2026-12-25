@@ -399,3 +399,79 @@ func hasConcern(s string) bool {
 	}
 	return false
 }
+
+// isGo reports whether the user has clearly said to begin.
+//
+// THE PLANNING STAGE WOULD NOT END WITHOUT THIS. The session left planning
+// only when the model returned "ready": true, and across live runs it kept
+// interrogating instead — asking for a safeword and for preferences on every
+// one of five turns, after the user had already said "Go." Every turn came
+// back with no actions, nothing ran, and the climax floor never armed,
+// because it is gated on having left planning. The Converse prompt already
+// instructs it to set ready on exactly these words. It did not.
+//
+// The user saying go IS the agreement the planning stage exists to reach, so
+// it is read here instead of being asked of the model.
+//
+// Erring the opposite way from isStop: a stop is taken on any hint, a go
+// only on a clear one. Starting by mistake is the costlier error, so an
+// unrecognised go merely leaves the user in a conversation, which they can
+// end by saying it more plainly.
+func isGo(s string) bool {
+	words := safewordFields(s)
+	if len(words) == 0 {
+		return false
+	}
+	joined := " " + strings.Join(words, " ") + " "
+
+	// A safeword outranks everything, whatever else the sentence says.
+	if isStop(s) {
+		return false
+	}
+
+	// The negations that use the word and mean the opposite.
+	for _, neg := range []string{
+		" dont go ", " do not go ", " dont start ", " do not start ",
+		" dont begin ", " not yet ", " dont do it ", " do not do it ",
+	} {
+		if strings.Contains(joined, neg) {
+			return false
+		}
+	}
+
+	// Hesitation cancels a go. "I was ready an hour ago but let's talk limits
+	// first" is not permission to begin.
+	//
+	// These are phrases, not bare words: a plain " first " guard rejected
+	// "Yes, two. Don't stop after the first one. Go." — a real sentence from
+	// a live run, and about as clear a go as a person gives.
+	for _, hold := range []string{
+		" wait ", " hold on ", " lets talk ", " let us talk ", " but first ",
+		" but lets ", " talk limits ", " discuss ", " options ", " not yet ",
+	} {
+		if strings.Contains(joined, hold) {
+			return false
+		}
+	}
+
+	// Multi-word signals.
+	for _, p := range []string{
+		" lets go ", " let us go ", " im ready ", " i am ready ", " do it ",
+		" ok go ", " okay go ", " go ahead ", " green light ",
+	} {
+		if strings.Contains(joined, p) {
+			return true
+		}
+	}
+
+	// Single words, matched whole so "going" and "ready-ish" do not trip it.
+	// "going" is deliberately absent: "I'm going to tell you what I want" is
+	// not a start signal.
+	for _, w := range words {
+		switch w {
+		case "go", "start", "begin", "ready":
+			return true
+		}
+	}
+	return false
+}

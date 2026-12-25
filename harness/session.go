@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -266,6 +267,10 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// built from the real request instead of a blank.
 	s.adoptGoal(userText)
 	s.mu.Lock()
+	// The user saying "go" ends the planning stage, whatever the model does
+	// with its "ready" flag; see leaveplanningIfToldLocked. Read before
+	// `planning` is captured below, or the decision lands a turn late.
+	s.leaveplanningIfToldLocked(userText)
 	history := make([]Turn, len(s.history))
 	copy(history, s.history)
 	needReplan := s.needReplan || s.planStaleLocked()
@@ -360,6 +365,8 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		s.turnsSincePlan = 0
 		s.planSetAt = time.Now()
 		s.eventsAtPlan = s.edges + s.orgasms
+		// Code decides the finish, not the model: see applyClimaxFloorLocked.
+		s.applyClimaxFloorLocked()
 		s.mu.Unlock()
 	}
 
@@ -740,6 +747,11 @@ func (s *Session) planStaleLocked() bool {
 		return true // no plan at all yet
 	}
 	if s.edges+s.orgasms > s.eventsAtPlan {
+		return true
+	}
+	// A finish is due and the plan is not aiming at one: refresh now rather
+	// than waiting for a phase budget to expire.
+	if s.climaxDueLocked() && s.plan.Phase != "climax" {
 		return true
 	}
 	if s.plan.ApproxSeconds > 0 && !s.planSetAt.IsZero() &&
@@ -1209,3 +1221,169 @@ func (s *Session) recordDuty(a Action) {
 		s.duty.Level(now, 0)
 	}
 }
+
+// climaxIntensityFloor is the lowest target_intensity a plan may carry while
+// the session is driving for a finish the user asked for and has not had.
+//
+// NOT BENCH CALIBRATED. It is a plausible "enough to finish" number, not a
+// measured one, and it belongs on the same calibration list as
+// maxPenaltyIntensity and maxRampStep.
+//
+// It is a floor on the PLAN, which is intent. It is not what reaches the
+// hardware: cap() still applies the game ceiling, the user's own limit, the
+// pressure supervisor's ceiling and any penalty cap, and the ramp still
+// governs how fast the level may climb. Raising intent cannot breach any of
+// those, by construction.
+const climaxIntensityFloor = 0.70
+
+// denialWords mark a goal that asks NOT to finish. Checked before any
+// counting, because a false positive here drives the machine at somebody who
+// asked it not to — the one error in this file that is not recoverable by
+// saying "sorry" afterwards.
+var denialWords = []string{
+	"no orgasm", "no orgasms", "don't let me come", "dont let me come",
+	"do not let me come", "deny me", "denial", "no finish", "without coming",
+	"without finishing", "not allowed to come", "no release",
+}
+
+// numberWords are the counts a person actually says out loud.
+var numberWords = map[string]int{
+	"one": 1, "once": 1, "a": 1, "an": 1,
+	"two": 2, "twice": 2, "both": 2,
+	"three": 3, "thrice": 3,
+	"four": 4, "five": 5, "six": 6,
+	"seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+
+// goalClimaxTarget reports how many orgasms the user's stated goal asks for.
+// Zero means the goal names none, asks for none, or cannot be read — and
+// zero never arms the floor.
+//
+// This exists because the planner would not reliably commit to finishing. It
+// was told the goal and the counted record and asked to plan the remainder,
+// and across repeated runs of the same five turns it delivered 0, then 8,
+// then 0, then 1: an earlier wording of the cooldown rule suppressed climax
+// entirely, and one without it overshot a goal of two to eight. The thing
+// that matters most was the thing the model was least steady about, so it is
+// decided here instead.
+func goalClimaxTarget(goal string) int {
+	g := strings.ToLower(strings.TrimSpace(goal))
+	if g == "" {
+		return 0
+	}
+
+	// Denial first, and it is absolute.
+	for _, w := range denialWords {
+		if strings.Contains(g, w) {
+			return 0
+		}
+	}
+
+	// Does the goal ask to finish at all?
+	finishWords := []string{"orgasm", "come", "cum", "climax", "finish", "release"}
+	var asksToFinish bool
+	for _, w := range finishWords {
+		if strings.Contains(g, w) {
+			asksToFinish = true
+			break
+		}
+	}
+	if !asksToFinish {
+		return 0
+	}
+
+	// A digit anywhere wins: "3 orgasms", "give me 2".
+	if m := digitRe.FindStringSubmatch(g); len(m) > 1 {
+		n, err := strconv.Atoi(m[1])
+		if err == nil && n > 0 && n <= 20 {
+			return n
+		}
+	}
+
+	// Then a spoken number: "two orgasms", "make me come twice".
+	for _, f := range strings.FieldsFunc(g, func(r rune) bool {
+		return !('a' <= r && r <= 'z')
+	}) {
+		if n, ok := numberWords[f]; ok && f != "a" && f != "an" {
+			return n
+		}
+	}
+
+	// It asks to finish and names no number: that is one.
+	return 1
+}
+
+var digitRe = regexp.MustCompile(`\b(\d{1,2})\b`)
+
+// climaxDueLocked reports whether the session must be driving for a finish
+// right now. Caller holds s.mu.
+//
+// All three have to hold: the user has left the planning stage (so they have
+// said to begin), their goal asks for a number of orgasms, and the counted
+// record is short of it.
+func (s *Session) climaxDueLocked() bool {
+	// A finished session is never due anything. Send already refuses on
+	// s.done before reaching any of this, but a floor that drives hardware
+	// does not get to rely on its caller checking first.
+	if s.done {
+		return false
+	}
+	if s.planning {
+		return false
+	}
+	target := goalClimaxTarget(s.Goal)
+	if target <= 0 {
+		return false
+	}
+	return s.orgasms < target
+}
+
+// applyClimaxFloorLocked raises the plan to a finish when one is due.
+// Caller holds s.mu.
+//
+// It only ever RAISES intent, never lowers it, and every real boundary still
+// binds afterwards: the game's ceiling is re-applied here, the user's own
+// limit is re-applied here and never modified, and cap() — which is what
+// execCapped actually enforces — is untouched by any of this.
+func (s *Session) applyClimaxFloorLocked() {
+	if !s.climaxDueLocked() {
+		return
+	}
+
+	s.plan.Phase = "climax"
+	if s.plan.TargetIntensity < climaxIntensityFloor {
+		s.plan.TargetIntensity = climaxIntensityFloor
+	}
+
+	// The game's ceiling binds a forced climax exactly as it binds a planned
+	// one. ruination finishes at its own ceiling, not at this floor.
+	if s.Game.IntensityCeiling > 0 && s.plan.TargetIntensity > s.Game.IntensityCeiling {
+		s.plan.TargetIntensity = s.Game.IntensityCeiling
+	}
+
+	// And so does the ceiling the user set themselves. A floor written in
+	// code must never undo a limit a person stated out loud.
+	if s.plan.LimitIntensity > 0 && s.plan.TargetIntensity > s.plan.LimitIntensity {
+		s.plan.TargetIntensity = s.plan.LimitIntensity
+	}
+}
+
+// leaveplanningIfToldLocked ends the planning stage when the user has
+// plainly said to begin. Caller holds s.mu.
+//
+// The model is asked to signal this with "ready": true and does not reliably
+// do it; see isGo. This does not skip the planning stage, it ends one the
+// user has already finished.
+func (s *Session) leaveplanningIfToldLocked(userText string) {
+	if !s.planning || s.done {
+		return
+	}
+	if isGo(userText) {
+		s.planning = false
+	}
+}
+
+// Cap exposes the effective intensity ceiling for diagnostics: the tightest
+// of the game ceiling, the user's limit, the pressure supervisor's ceiling
+// and any penalty cap. It is what execCapped actually enforces.
+func (s *Session) Cap() float64 { return s.cap() }

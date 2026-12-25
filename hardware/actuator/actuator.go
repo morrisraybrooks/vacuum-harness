@@ -294,6 +294,33 @@ func (a *Actuator) SetOuterVentValve(open bool) error {
 	return a.setValve(PinSol2, open, "outer chamber vent")
 }
 
+// SetInnerVacuumValve opens or closes SOL4, the clitoral cylinder vacuum
+// feed. High is open, matching the vent sequence.
+//
+// SOL4 and SOL5 have been in the pin map since the port with nothing able to
+// open them: the insert, which is the half of the cup that stimulates, was
+// unreachable from software. These are its one-valve-at-a-time surface, the
+// same shape the shell already had, for the zone regulator in the dual-zone
+// design.
+func (a *Actuator) SetInnerVacuumValve(open bool) error {
+	return a.setValve(PinSol4, open, "clitoral cylinder vacuum")
+}
+
+// SetInnerVentValve opens or closes SOL5, the clitoral cylinder vent. High is
+// open.
+//
+// CLOSING THIS REMOVES THE ESCAPE PATH for the insert, exactly as closing
+// SOL2 does for the shell. A zone regulator closes it to hold a pressure and
+// must reopen it when it stands down. EnterFullVentState always reopens it
+// and nothing here may prevent that: a caller holding this shut against a
+// vent is a bug in the caller.
+//
+// Never hold this closed with SOL4 open and unattended. That is the one
+// combination that fills a chamber with no way out.
+func (a *Actuator) SetInnerVentValve(open bool) error {
+	return a.setValve(PinSol5, open, "clitoral cylinder vent")
+}
+
 func (a *Actuator) setValve(pin int, open bool, what string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

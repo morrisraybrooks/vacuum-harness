@@ -30,7 +30,25 @@ const (
 // Channels carrying pressure sensors.
 const (
 	// OuterSealChannel is the outer V-seal chamber. (SensorInterface.h line 128)
+	// The shell: the zone that holds the cup on, watched by the
+	// anti-detachment monitor.
 	OuterSealChannel = 0
+
+	// TankChannel is the vacuum reservoir.
+	//
+	// Named for the dual-zone design, where the tank is what makes two zones
+	// from one pump: the pump charges it and the valves meter it out. Until
+	// now it was watched by cmd/estop as a bare 1 and used by nothing else.
+	TankChannel = 1
+
+	// InnerChannel is the clitoral cylinder — the insert, the half of the cup
+	// that stimulates.
+	//
+	// This is also the sensor AntiDetachmentMonitor.SetSwellingIndicator has
+	// been waiting for since the port. Without it a rising insert pressure and
+	// a failing seal are the same reading on the shell, so the monitor cannot
+	// tell a person swelling from a cup slipping off.
+	InnerChannel = 2
 	// ChannelCount is the number of channels an MCP3008 has.
 	ChannelCount = 8
 )

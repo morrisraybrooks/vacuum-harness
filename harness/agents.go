@@ -365,6 +365,21 @@ func isStop(s string) bool {
 		}
 	}
 
+	// "stop <verb>ing" is a demand to change what the machine is doing, not
+	// to halt it. "Stop being gentle with me" ended a live session at the
+	// moment it was being told it was too gentle — the opposite of what was
+	// asked, and it teaches the one lesson this system cannot afford to
+	// teach: avoid the word "stop".
+	//
+	// Deliberately narrow. Only "stop" DIRECTLY followed by a behaviour
+	// word, and only when no other stop word is present. "stop", "stop
+	// now", "stop it", "please stop" and "stop, I am done" all still halt,
+	// because a safeword that goes unheard costs far more than a session
+	// halted by mistake.
+	if stopsABehaviourNotTheMachine(words) {
+		return false
+	}
+
 	// Any whole word. Matching on words, not substrings, so "stopper" does
 	// not trip it. Erring toward stopping: a session halted by mistake costs
 	// a restart, a safeword that goes unheard costs much more.
@@ -488,4 +503,37 @@ func isGo(s string) bool {
 		}
 	}
 	return false
+}
+
+// behaviourAfterStop are the words that turn "stop" into a request to stop
+// DOING something rather than to stop the machine. A gerund, or one of the
+// few bare verbs people use the same way.
+var behaviourAfterStop = map[string]bool{
+	"being": true, "teasing": true, "holding": true, "going": true,
+	"treating": true, "messing": true, "playing": true, "asking": true,
+	"edging": true, "denying": true, "waiting": true, "talking": true,
+	"pretending": true, "fucking": true, "acting": true, "trying": true,
+}
+
+// stopsABehaviourNotTheMachine reports whether every "stop" in the sentence
+// is followed by a behaviour, and no other stop word appears.
+//
+// If ANY stop word stands on its own — a bare "stop", or "red", "halt",
+// "safeword" anywhere — this returns false and the machine halts. One
+// sentence containing both a demand and a safeword is treated as a
+// safeword.
+func stopsABehaviourNotTheMachine(words []string) bool {
+	sawStop := false
+	for i, w := range words {
+		switch w {
+		case "red", "halt", "safeword":
+			return false
+		case "stop":
+			if i+1 >= len(words) || !behaviourAfterStop[words[i+1]] {
+				return false
+			}
+			sawStop = true
+		}
+	}
+	return sawStop
 }

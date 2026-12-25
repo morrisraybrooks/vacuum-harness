@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/rand"
 	"regexp"
 	"strconv"
@@ -303,6 +304,10 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// turn when the planning stage just ended this call.
 	var launchLine string
 
+	// localOutcome is set by whichever step's events decide the game, which
+	// is why it is declared out here rather than after the loop.
+	var localOutcome string
+
 	// PLANNING STAGE: the Planner talks WITH the user to agree the arc before
 	// anything runs. It stays in this stage until the user says to begin (or
 	// stops). No hardware acts here.
@@ -382,7 +387,6 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		sayParts = append(sayParts, launchLine)
 	}
 	var allResults []Result
-	var events []string
 	ended := false
 
 	// OPERATOR agent: run the current plan — talk and drive the machine.
@@ -402,17 +406,43 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 				ended = true
 			}
 		}
-		events = append(events, reply.Events...)
+		// SCORE EACH STEP AS IT HAPPENS, not once at the end of the turn.
+		//
+		// A turn is this loop, several model calls deep. Events used to be
+		// accumulated across all of them and scored after it finished, so
+		// the count could not change while the machine was still acting:
+		// the Operator drove on at climax through every remaining step
+		// before anything noticed the goal had been met. A goal of two
+		// reached three in one run and six in another.
+		//
+		// The count is never trimmed to fit. Over-counting stops the
+		// machine early, under-counting lets it drive on, so when the
+		// Operator's reporting is loose the error must fall on the side
+		// that stops.
+		if len(reply.Events) > 0 {
+			if out := s.applyEvents(reply.Events); out != "" {
+				localOutcome = out
+			}
+		}
+
+		// THE NUMBER THE USER SAID IS THE NUMBER THEY CONSENTED TO. Once the
+		// count reaches it, stop driving — in this turn, not the next one.
+		s.mu.Lock()
+		met := s.goalMetLocked()
+		s.mu.Unlock()
+		if met {
+			allResults = append(allResults, s.windDown("goal met"))
+			break
+		}
+
 		// Stop looping when the agent is done talking/acting this turn.
 		if reply.Done || ended || len(reply.Actions) == 0 {
 			break
 		}
 	}
 
-	// Score the game events the Operator reported, then apply the local
-	// win/lose rules. These rules are authoritative over the Monitor for the
-	// clear cases (edge count, orgasm, time).
-	localOutcome := s.applyEvents(events)
+	// Events were scored per step above, as they arrived. applyEvents is
+	// idempotent on an empty slice, so nothing is double counted here.
 
 	turn := Turn{
 		Role:    "machine",
@@ -1512,4 +1542,36 @@ func (s *Session) effectiveLimit(planLimit float64) float64 {
 // passing. A test that cannot fail when the bug comes back is not a test.
 func (s *Session) effectiveLimitLocked(planLimit float64) float64 {
 	return tightest(s.userLimit, planLimit)
+}
+
+// goalMetLocked reports whether the user has had the number of orgasms their
+// goal asked for. Caller holds s.mu.
+//
+// The exact complement of climaxDueLocked for a goal that names a number:
+// the machine is either still working toward it or finished with it.
+func (s *Session) goalMetLocked() bool {
+	target := goalClimaxTarget(s.Goal)
+	if target <= 0 {
+		return false
+	}
+	return s.orgasms >= target
+}
+
+// windDown brings the machine off a finish. Called WITHOUT s.mu, like the
+// action loop it runs in: execCapped takes the lock itself.
+//
+// Breaking out of the Operator's loop is not enough on its own, because
+// set_intensity persists: stopping mid-turn would leave the pump wherever
+// the last climax step put it until the user happened to say something.
+//
+// This is NOT a safeword. Meeting the goal is completion, not an emergency,
+// so the session stays open — the user may well want to say what happens
+// next, and venting out from under them would answer that for them.
+func (s *Session) windDown(reason string) Result {
+	res := s.execCapped(Action{
+		Type:   ActionSetIntensity,
+		Params: map[string]interface{}{"level": 0.0},
+	})
+	log.Printf("session %s: %s — intensity returned to 0", s.ID, reason)
+	return res
 }

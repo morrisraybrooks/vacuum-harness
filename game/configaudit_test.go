@@ -23,22 +23,24 @@ import (
 // OrgasmPenalty came off it on 2026-12-24: the ratchet caught the three new
 // reads and failed until the entry went, which is the whole point of it.
 var deadConfigFields = map[string]string{
-	"CountdownFrom":      "never written either; dead weight",
-	"TargetTimeMs":       "endurance sets 3600000, nothing checks elapsed time against it",
-	"StrictMode":         "nothing tightens rule enforcement",
-	"PermissiveMode":     "nothing loosens rule enforcement",
-	"EnableConsequences": "the ConsequenceDirector never consults game config",
-	"ConsequenceStyle":   "same",
-	"PatternSet":         "nothing selects a pattern set from config",
-	"PatternDifficulty":  "same",
-	"CustomSettings":     "an escape hatch nothing opens",
+	// Emptied on 2026-12-25. Nine fields went rather than being marked:
+	// CountdownFrom, TargetTimeMs, StrictMode, PermissiveMode, PatternSet,
+	// PatternDifficulty, CustomSettings, SensitivityMultiplier and
+	// ConsequenceStyle. None had a consumer that could exist without
+	// inventing the feature behind it, no client sent any of them, and a
+	// field that looks configurable and is not had already cost two bugs.
+	//
+	// The ratchet stays: add a GameConfig field nothing reads and it belongs
+	// here, marked where it is declared, until something reads it.
 }
 
 // writeOnlyConfigFields accumulate but are never applied: the only code
 // touching them multiplies them, and nothing reads the product.
 var writeOnlyConfigFields = map[string]string{
-	"IntensityMultiplier":   "only ever *= 1.1; easy's 0.50 halves nothing",
-	"SensitivityMultiplier": "only ever *= 1.1; never applied",
+	// Emptied on 2026-12-25. IntensityMultiplier is read now: the
+	// consequence path in cmd/server softens by it, which is the one place a
+	// game's config reaches the pump. SensitivityMultiplier was deleted —
+	// there is no arousal input wired for it to scale.
 }
 
 // EVERY DEAD FIELD MUST SAY SO WHERE SOMEONE SETTING IT WILL LOOK.

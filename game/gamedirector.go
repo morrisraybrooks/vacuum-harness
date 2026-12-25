@@ -318,27 +318,16 @@ type GameConfig struct {
 	// Duration
 	DurationMs          int64 `json:"durationMs"`
 	UseInfiniteDuration bool  `json:"useInfiniteDuration"`
-	// CountdownFrom: NOT READ, and never written either — no preset sets it
-	// and nothing consults it. Dead weight.
-	CountdownFrom int64 `json:"countdownFrom"`
 
 	// Targets
 	TargetEdges     int     `json:"targetEdges"`
 	TargetPatterns  int     `json:"targetPatterns"`
 	TargetScore     float64 `json:"targetScore"`
 	TargetIntensity float64 `json:"targetIntensity"`
-	// TargetTimeMs: NOT READ. The endurance preset sets 3600000 and nothing
-	// checks elapsed time against it, so endurance has no time target.
-	TargetTimeMs int64 `json:"targetTimeMs"`
 
 	// Rules
-	EnableRules bool `json:"enableRules"`
-	// StrictMode: NOT READ. Nothing tightens rule enforcement, so this is
-	// indistinguishable from PermissiveMode and from neither being set.
-	StrictMode bool `json:"strictMode"`
-	// PermissiveMode: NOT READ. Nothing loosens rule enforcement either.
-	PermissiveMode bool `json:"permissiveMode"`
-	AllowOrgasms   bool `json:"allowOrgasms"`
+	EnableRules  bool `json:"enableRules"`
+	AllowOrgasms bool `json:"allowOrgasms"`
 	// OrgasmPenalty is what an orgasm costs in a game that did not want
 	// one: one of the OrgasmPenaltyKind values, enforced by AddOrgasm.
 	// Empty means none. An unrecognised value is refused by
@@ -357,8 +346,6 @@ type GameConfig struct {
 	// Wiring it needs care in one direction: 1.2 and 1.5 multiplied into a
 	// level would exceed full scale.
 	IntensityMultiplier float64 `json:"intensityMultiplier"`
-	// SensitivityMultiplier: WRITE-ONLY, the same way and in the same place.
-	SensitivityMultiplier float64 `json:"sensitivityMultiplier"`
 
 	// Scoring
 	UseScoring    bool          `json:"useScoring"`
@@ -373,22 +360,10 @@ type GameConfig struct {
 	// cmd/server and runs, but it never consults the game's config, so a
 	// game cannot turn consequences off.
 	EnableConsequences bool `json:"enableConsequences"`
-	// ConsequenceStyle: NOT READ, for the same reason — nothing selects a
-	// style. Values would be strict, lenient or random.
-	ConsequenceStyle string `json:"consequenceStyle"`
-
-	// Patterns
-	//
-	// PatternSet: NOT READ. TypePatternPlay has no preset and nothing
-	// selects a pattern set from config.
-	PatternSet string `json:"patternSet"`
-	// PatternDifficulty: NOT READ, for the same reason.
-	PatternDifficulty string `json:"patternDifficulty"`
 
 	// Custom data
 	//
 	// NOT READ. An escape hatch nothing opens.
-	CustomSettings map[string]interface{} `json:"customSettings,omitempty"`
 }
 
 // DefaultGameConfig returns a default game configuration
@@ -406,25 +381,16 @@ func DefaultGameConfig() GameConfig {
 		TargetScore:     1000.0,
 		TargetIntensity: 80.0,
 
-		EnableRules:    true,
-		StrictMode:     false,
-		PermissiveMode: false,
-		AllowOrgasms:   false,
-		OrgasmPenalty:  "reset_progress",
+		EnableRules:   true,
+		AllowOrgasms:  false,
+		OrgasmPenalty: "reset_progress",
 
-		IntensityMultiplier:   1.0,
-		SensitivityMultiplier: 1.0,
+		IntensityMultiplier: 1.0,
 
 		UseScoring:    true,
 		ScoringSystem: DefaultScoringSystem(),
 
 		EnableConsequences: true,
-		ConsequenceStyle:   "strict",
-
-		PatternSet:        "default",
-		PatternDifficulty: "normal",
-
-		CustomSettings: make(map[string]interface{}),
 	}
 }
 
@@ -501,7 +467,6 @@ func GetGameConfigPreset(presetName string) GameConfig {
 			GameDifficulty:      DifficultyExpert,
 			DurationMs:          3600000,
 			UseInfiniteDuration: true,
-			TargetTimeMs:        3600000,
 			TargetEdges:         50,
 			IntensityMultiplier: 1.5,
 			EnableRules:         true,
@@ -780,7 +745,6 @@ func (d *GameDirector) loadGameLibrary() {
 		GameDifficulty: DifficultyBeginner,
 		DurationMs:     1800000,
 		TargetPatterns: 10,
-		PatternSet:     "basic",
 	}
 
 	d.gamePresets["pattern_advanced"] = GameConfig{
@@ -790,7 +754,6 @@ func (d *GameDirector) loadGameLibrary() {
 		GameDifficulty: DifficultyExpert,
 		DurationMs:     3600000,
 		TargetPatterns: 20,
-		PatternSet:     "advanced",
 	}
 
 	// Endurance games
@@ -1824,9 +1787,18 @@ func (d *GameDirector) applyRuleAction(session *GameSession, rule *GameRule) err
 		d.emitProgressUpdated(*session)
 
 	case RuleActionIncreaseDifficulty:
-		// Increase difficulty
+		// THIS USED TO DO NOTHING AT ALL. It multiplied IntensityMultiplier
+		// and SensitivityMultiplier, and nothing read either, so a rule whose
+		// whole job was to make the game harder changed two numbers and went
+		// home.
+		//
+		// The multiplier now softens consequences (see configScale in
+		// cmd/server), where it can only reduce. So raising it toward 1 means
+		// LESS softening, which is what increasing the difficulty should feel
+		// like, and it stops mattering once it reaches 1 rather than running
+		// away upward. SensitivityMultiplier is gone: it scaled nothing, and
+		// no arousal input is wired for it to scale.
 		session.Config.IntensityMultiplier *= 1.1
-		session.Config.SensitivityMultiplier *= 1.1
 		d.emitDifficultyChanged(*session, "increased")
 
 	case RuleActionAddTime:

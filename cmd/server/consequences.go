@@ -64,10 +64,82 @@ func wireConsequences(d *game.ConsequenceDirector, g *safety.SafetyGuardianAgent
 	d.SetHardwareCallback(hardwareAction(g, m, lvl))
 }
 
+// gameConfigSource reports the configuration of the game now running, and
+// false when none is. GameDirector.GetCurrentGameSnapshot satisfies it.
+type gameConfigSource func() (game.GameConfig, bool)
+
+// gameConfigFrom adapts a game-session snapshot to the config source.
+//
+// A PAUSED OR ENDED GAME DOES NOT SOFTEN ANYTHING. Its settings describe a
+// session nobody is in, and reading them would let a game that finished an
+// hour ago keep suppressing a consequence, or keep halving one. Only a game
+// that is actually running speaks for what happens now.
+func gameConfigFrom(snapshot func() (game.GameSession, bool)) gameConfigSource {
+	return func() (game.GameConfig, bool) {
+		s, ok := snapshot()
+		if !ok || s.State != game.GameStateRunning {
+			return game.GameConfig{}, false
+		}
+		return s.Config, true
+	}
+}
+
+// wireConsequencesWithGame is wireConsequences plus the running game's own
+// settings, which the ConsequenceDirector never used to consult at all.
+func wireConsequencesWithGame(d *game.ConsequenceDirector, g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel, src gameConfigSource) {
+	d.SetHardwareCallback(hardwareActionWithConfig(g, m, lvl, src))
+}
+
+// hardwareAction keeps the no-game behaviour for callers that have no
+// director to ask.
+func hardwareAction(g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel) func(game.Consequence, game.ConsequenceAction) bool {
+	return hardwareActionWithConfig(g, m, lvl, nil)
+}
+
+// configScale is the factor the running game applies to a consequence, and
+// false when the consequence must not run at all.
+//
+// IT MAY ONLY SOFTEN. The presets set IntensityMultiplier from 0.5 to 1.8,
+// and applying the top of that range in full would make every punishment on
+// this machine up to 80% harder than it is today — a change to what the
+// hardware does to a body, made by switching on a field nobody has been
+// able to feel yet. Reducing fixes the dangerous direction, which is the
+// beginner preset asking for 0.5 and the machine delivering full scale, and
+// cannot introduce a new one.
+//
+// A zero or negative multiplier is nonsense rather than an instruction to
+// stop, so it is ignored: a config typo must not quietly become a mute
+// button that looks like a working session.
+func configScale(src gameConfigSource) (float64, bool) {
+	if src == nil {
+		return 1, true
+	}
+	cfg, running := src()
+	if !running {
+		return 1, true
+	}
+	if !cfg.EnableConsequences {
+		return 0, false
+	}
+	mult := cfg.IntensityMultiplier
+	if mult <= 0 || mult >= 1 {
+		return 1, true
+	}
+	return mult, true
+}
+
 // hardwareAction builds the callback. It is separate from wireConsequences so
 // it can be exercised directly, without a test-only hook on the director.
-func hardwareAction(g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel) func(game.Consequence, game.ConsequenceAction) bool {
+func hardwareActionWithConfig(g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLevel, src gameConfigSource) func(game.Consequence, game.ConsequenceAction) bool {
 	return func(c game.Consequence, a game.ConsequenceAction) bool {
+		// What the running game says about consequences, before anything is
+		// asked of the guardian or the hardware.
+		scale, allowed := configScale(src)
+		if !allowed {
+			log.Printf("consequence %q (%s): the running game has consequences switched off, refused",
+				c.Name, a.Type)
+			return false
+		}
 		// Refuse an out-of-range percentage before anyone is asked anything.
 		if a.Intensity < 0 || a.Intensity > maxActionPercent {
 			log.Printf("consequence %q (%s): intensity %.1f is outside 0..%.0f%%, refused",
@@ -83,6 +155,15 @@ func hardwareAction(g *safety.SafetyGuardianAgent, m actuator, lvl *intensityLev
 			log.Printf("consequence %q (%s): level %.3f is outside 0..%.1f, refused",
 				c.Name, a.Type, level, maxActionIntensity)
 			return false
+		}
+
+		// The running game's softening, applied BEFORE the guardian is asked,
+		// so what it vets is the figure the hardware will actually be given.
+		if scale < 1 {
+			was := level
+			level *= scale
+			log.Printf("consequence %q (%s): the running game softens %.3f to %.3f",
+				c.Name, a.Type, was, level)
 		}
 
 		dur := time.Duration(a.DurationMs) * time.Millisecond

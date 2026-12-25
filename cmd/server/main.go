@@ -192,7 +192,14 @@ func (s *Server) initAgents() error {
 	// rather than being built inline: every action it takes goes through the
 	// guardian's veto. See wireConsequences.
 	consequences := game.NewConsequenceDirector()
-	wireConsequences(consequences, guardian, vent, level)
+
+	// The game director gets a named reference too, so the consequence
+	// director can consult the running game's settings. It never used to:
+	// EnableConsequences read as off and the pump still ran, and the
+	// IntensityMultiplier the presets set from 0.5 to 1.8 reached nothing at
+	// all. See configScale.
+	director := game.NewGameDirector()
+	wireConsequencesWithGame(consequences, guardian, vent, level, gameConfigFrom(director.GetCurrentGameSnapshot))
 
 	// Give the dialogue agent a voice. Nothing called SetTTSCallbacks before,
 	// so it fell through to its simulated path: it slept for a length based
@@ -204,7 +211,7 @@ func (s *Server) initAgents() error {
 	agents := []core.Agent{
 		talker,
 		fluid.NewFluidAnalyst(),
-		game.NewGameDirector(),
+		director,
 		game.NewArousalAnalyst(),
 		motion.NewMotionJudgeAgent(),
 		guardian,

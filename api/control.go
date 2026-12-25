@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 
@@ -225,7 +226,11 @@ func (s *Server) handlePauseSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeTransitionResult(w, gd, id, gd.PauseGame(id, true))
+	err := gd.PauseGame(id, true)
+	if err == nil {
+		s.pauseSealMonitor()
+	}
+	writeTransitionResult(w, gd, id, err)
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +238,11 @@ func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeTransitionResult(w, gd, id, gd.ResumeGame(id))
+	err := gd.ResumeGame(id)
+	if err == nil {
+		s.resumeSealMonitor()
+	}
+	writeTransitionResult(w, gd, id, err)
 }
 
 // handleEndSession ends a session. It is not an emergency stop: the physical
@@ -291,6 +300,38 @@ func (s *Server) safetyGuardian() *safety.SafetyGuardianAgent {
 func (s *Server) setSessionActive(active bool) {
 	if g := s.safetyGuardian(); g != nil {
 		g.SetSessionActive(active)
+	}
+	// The seal monitor runs with the SESSION, not with the server.
+	//
+	// At rest, with no cup attached, the AVL reads about atmosphere - and the
+	// monitor reads atmosphere as a failing seal. Started at boot it would
+	// close the vent and run the pump on an empty machine, so it starts here
+	// and stops when the session ends.
+	if m := s.sealMonitor(); m != nil {
+		var err error
+		if active {
+			err = m.Start()
+		} else {
+			err = m.Stop()
+		}
+		if err != nil {
+			log.Printf("api: seal monitor (active=%v): %v", active, err)
+		}
+	}
+}
+
+// pauseSealMonitor and resumeSealMonitor follow a paused session. A paused
+// session is still a sealed one - the cup is attached and the vacuum is
+// standing - so the monitor pauses rather than standing down.
+func (s *Server) pauseSealMonitor() {
+	if m := s.sealMonitor(); m != nil {
+		m.Pause()
+	}
+}
+
+func (s *Server) resumeSealMonitor() {
+	if m := s.sealMonitor(); m != nil {
+		m.Resume()
 	}
 }
 

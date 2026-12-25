@@ -17,6 +17,12 @@ type fakeVent struct {
 	failWith error
 }
 
+// The outer-chamber valves are part of the actuator interface so that a
+// machine which cannot work one valve at a time fails to build. These fakes
+// do not exercise them; the anti-detachment tests do.
+func (f *fakeVent) SetOuterVacuumValve(open bool) error { return nil }
+func (f *fakeVent) SetOuterVentValve(open bool) error   { return nil }
+
 func (f *fakeVent) SafeState() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -22,6 +22,9 @@ const defaultBindHost = "127.0.0.1"
 // Server serves the harness API.
 type Server struct {
 	mu sync.RWMutex
+	// seal is the anti-detachment monitor, started and stopped with the
+	// session. Nil when none is wired.
+	seal SealMonitor
 
 	messageBus   *core.MessageBus
 	orchestrator *core.Orchestrator
@@ -86,6 +89,30 @@ func (s *Server) SetMessageBus(bus *core.MessageBus) {
 
 // SetOrchestrator sets the orchestrator reference so the API can report agent
 // state and reach agents.
+// SealMonitor is the anti-detachment monitor's lifecycle, as the session
+// drives it. Narrow on purpose: the API layer starts and stops the seal watch,
+// it does not read or change its thresholds.
+type SealMonitor interface {
+	Start() error
+	Stop() error
+	Pause()
+	Resume()
+}
+
+// SetSealMonitor attaches the anti-detachment monitor to the session
+// lifecycle. Optional: with none attached the session behaves as before.
+func (s *Server) SetSealMonitor(m SealMonitor) {
+	s.mu.Lock()
+	s.seal = m
+	s.mu.Unlock()
+}
+
+func (s *Server) sealMonitor() SealMonitor {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seal
+}
+
 func (s *Server) SetOrchestrator(o *core.Orchestrator) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -144,6 +144,18 @@ func (m *ActuatorMachine) SetIntensity(level float64) error {
 	return m.act.SetPumpDuty(level)
 }
 
+// SetOuterVacuumValve and SetOuterVentValve expose the outer chamber (AVL)
+// valves one at a time, for the anti-detachment monitor. Everything else in
+// this type drives the whole machine; these two do not, so the caller owns
+// putting the vent back. SafeState always reopens it regardless.
+func (m *ActuatorMachine) SetOuterVacuumValve(open bool) error {
+	return m.act.SetOuterVacuumValve(open)
+}
+
+func (m *ActuatorMachine) SetOuterVentValve(open bool) error {
+	return m.act.SetOuterVentValve(open)
+}
+
 // Pulse holds intensity for d, then restores the previous amplitude.
 //
 // The sleep holds no lock, so a vent is never queued behind it. If a vent

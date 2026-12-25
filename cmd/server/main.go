@@ -35,9 +35,13 @@ type Server struct {
 	// closeHardware releases the GPIO and SPI the guardian is wired to. It is
 	// never nil: openMachine returns a no-op for dry-run.
 	closeHardware func()
-	isRunning     bool
-	startTime     time.Time
-	port          int
+
+	// antiDetach watches the seal. Stopped before the hardware is released,
+	// so its 100Hz loop is not still driving valves while the lines go back.
+	antiDetach *safety.AntiDetachmentMonitor
+	isRunning  bool
+	startTime  time.Time
+	port       int
 
 	bindHost       string
 	allowedOrigins []string
@@ -103,6 +107,14 @@ func (s *Server) Init() error {
 	s.apiServer.SetConfig(s.loadedConfigPath, s.loadedConfig, s.loadedClamps)
 	s.apiServer.SetMessageBus(s.messageBus)
 	s.apiServer.SetOrchestrator(s.orchestrator)
+	// The seal watch is driven by the SESSION, not by the server: at rest the
+	// AVL reads about atmosphere, which the monitor reads as a failing seal,
+	// so starting it at boot would close the vent and run the pump on an
+	// empty machine.
+	if s.antiDetach != nil {
+		s.apiServer.SetSealMonitor(s.antiDetach)
+		log.Println("Anti-detachment monitor follows the session lifecycle")
+	}
 	log.Println("API server initialized")
 
 	log.Println("Server initialized successfully")
@@ -157,6 +169,20 @@ func (s *Server) initAgents() error {
 	level := newIntensityLevel()
 	wireGuardian(guardian, reader, vent, level)
 	log.Printf("Safety guardian wired to %s", hwMode)
+
+	// The anti-detachment monitor: the reference implementation's "most
+	// critical safety feature". Every constant it needs was ported and tested
+	// long before any of the logic was, so the numbers were validated and
+	// nothing read them.
+	//
+	// It is started by Start(), not here, and stopped before the hardware is
+	// released. wireDetachment also subscribes it to bus emergency stops, so a
+	// stop raised by any other agent stands it down; see wireDetachment for
+	// why that path is load-bearing rather than tidy.
+	// Handed to the API server in Init, once it exists: initAgents runs first,
+	// so s.apiServer is still nil here.
+	s.antiDetach = wireDetachment(reader, vent, s.messageBus)
+	log.Printf("Anti-detachment monitor wired to %s", hwMode)
 
 	// Create agents
 	monitor := monitoring.NewSystemMonitor()
@@ -270,6 +296,16 @@ func (s *Server) Stop() error {
 	if s.orchestrator != nil {
 		if err := s.orchestrator.StopAll(); err != nil {
 			log.Printf("Warning: Failed to stop all agents: %v", err)
+		}
+	}
+
+	// The seal monitor stops before the lines go back: it drives valves on its
+	// own goroutine, and a 100Hz loop still running while the GPIO is released
+	// would be writing to lines it no longer owns. Stopping it also reopens
+	// the vent if a correction was standing.
+	if s.antiDetach != nil {
+		if err := s.antiDetach.Stop(); err != nil {
+			log.Printf("Warning: Failed to stop the anti-detachment monitor: %v", err)
 		}
 	}
 

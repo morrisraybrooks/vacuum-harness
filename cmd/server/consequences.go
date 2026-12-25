@@ -14,6 +14,13 @@ type actuator interface {
 	Pulse(intensity float64, d time.Duration) error
 	Tens(intensity float64, d time.Duration) error
 	SafeState() error
+
+	// The outer-chamber valves, for the anti-detachment monitor. Here rather
+	// than behind a type assertion so that a machine which cannot work one
+	// valve at a time fails to build, instead of silently leaving the seal
+	// unmonitored at runtime.
+	SetOuterVacuumValve(open bool) error
+	SetOuterVentValve(open bool) error
 }
 
 const (

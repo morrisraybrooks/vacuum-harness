@@ -119,6 +119,16 @@ func (dryRunVent) SafeState() error {
 	return nil
 }
 
+func (dryRunVent) SetOuterVacuumValve(open bool) error {
+	log.Printf("machine: DRY-RUN, would set the outer vacuum valve open=%v", open)
+	return nil
+}
+
+func (dryRunVent) SetOuterVentValve(open bool) error {
+	log.Printf("machine: DRY-RUN, would set the outer VENT valve open=%v", open)
+	return nil
+}
+
 func (dryRunVent) SetIntensity(level float64) error {
 	log.Printf("machine: DRY-RUN, would set intensity to %.2f", level)
 	return nil

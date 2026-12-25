@@ -722,11 +722,11 @@ You drive the machine. Each turn you MUST reply with ONE JSON object and nothing
 
 Available actions and params:
 - set_intensity {"level": 0.0-1.0}
-- pulse {"intensity": 0.0-1.0, "duration_ms": number}
+- pulse {"intensity": 0.0-1.0, "duration_ms": 1-30000}
 - set_pattern {"pattern": "name"}
-- tens {"intensity": 0.0-1.0, "duration_ms": number}
+- tens {"intensity": 0.0-1.0, "duration_ms": 1-30000}
 - speak {"text": "spoken line"}
-- wait {"seconds": number}
+- wait {"seconds": 1-120}
 - end_session {}
 
 Rules:
@@ -1267,9 +1267,16 @@ func (s *Session) execCapped(a Action) Result {
 	case ActionTens:
 		key, channel = "intensity", "tens"
 	default:
+		// wait carries a run-length too, and nothing below this switch would
+		// see it.
+		a = clampDurations(a)
 		s.recordDuty(a)
 		return s.exec.Execute(a)
 	}
+
+	// Length is bounded before the intensity arithmetic: a safe level held
+	// for sixteen minutes is not a safe action.
+	a = clampDurations(a)
 
 	c := s.cap()
 	if zero {
@@ -1344,6 +1351,64 @@ func (s *Session) recordDuty(a Action) {
 		// rather than leaving it accumulating forever.
 		s.duty.Level(now, 0)
 	}
+}
+
+// maxStimulationMs is the longest a single pulse or TENS burst may run, and
+// maxWaitSeconds the longest a single wait may hold.
+//
+// NOT BENCH CALIBRATED. Neither safety/limits nor the C++ reference carries
+// a continuous-stimulation duration anywhere, so this number was chosen,
+// not derived: 30s sits in family with the penalty durations already in
+// this file (20-45s) and matches what "a pulse" means — a burst, not a
+// stretch. The figure needs a bench session; the BOUND does not. Before
+// this, duration_ms went straight into a time.Duration and
+// ActuatorMachine.Pulse sleeps for it with the pump held at that duty the
+// whole time, so one action could drive for as long as it liked. A live run
+// asked for 999999ms: sixteen and a half minutes.
+//
+// A long pulse is shortened, never refused. The model asked for a long
+// pulse because it wanted one, and the longest safe pulse keeps that
+// intent; refusing would drop the stimulation and leave the machine
+// wherever it already was.
+const (
+	maxStimulationMs = 30000.0
+	maxWaitSeconds   = 120.0
+)
+
+// clampDurations shortens any run-length an action carries. It returns a
+// copy: the Operator's own action is evidence of what it asked for, and
+// rewriting it in place would erase the difference between the request and
+// what the machine was told to do.
+func clampDurations(a Action) Action {
+	var key string
+	var limit float64
+	switch a.Type {
+	case ActionPulse, ActionTens:
+		key, limit = "duration_ms", maxStimulationMs
+	case ActionWait:
+		key, limit = "seconds", maxWaitSeconds
+	default:
+		return a
+	}
+	if a.Params == nil {
+		return a
+	}
+	got := num(a.Params, key)
+	if got >= 0 && got <= limit {
+		return a
+	}
+	out := Action{Type: a.Type, Params: make(map[string]interface{}, len(a.Params))}
+	for k, v := range a.Params {
+		out.Params[k] = v
+	}
+	// A NEGATIVE DURATION IS NOT A SHORT ONE. Sleep returns at once, but the
+	// duty tracker would book negative time against the session.
+	if got < 0 {
+		out.Params[key] = 0.0
+	} else {
+		out.Params[key] = limit
+	}
+	return out
 }
 
 // climaxIntensityFloor is the lowest target_intensity a plan may carry while

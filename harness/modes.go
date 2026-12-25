@@ -65,10 +65,23 @@ func (p Profile) Steady() bool { return p.Hz == 0 && p.DwellSec == 0 }
 var profiles = map[Mode]Profile{
 	// Steady and gentle: a seal with a little draw, meant to be wearable.
 	// At the gentle ceiling rather than the normal one.
+	// 35 is deliberately the same number as MonitorHoldMmHg. A hold is a
+	// hold, whoever is asking for it, and two different "resting" pressures
+	// in one machine is a thing nobody would be able to keep straight.
 	ModeHold: {Mode: ModeHold, Low: 35, High: 35},
 
 	// Steady and deeper: sustained vacuum, held long enough for swelling.
-	// This is the mode the cup doc's engorgement claim rests on.
+	//
+	// THIS IS THE INSERT, NOT THE LABIA. The cup doc also describes an
+	// engorgement range of 30-50 mmHg, and that is a DIFFERENT thing: the
+	// shell engorging the labia majora, which Morris scheduled as a later
+	// feature with its own numbers on 2026-12-25. The shell's job today is
+	// grip and nothing else. These two share the word "engorge" and no
+	// other property — different chamber, different volume, different
+	// range, different feature.
+	//
+	// 55 is legal here because the insert's ceiling is the hard cap
+	// (70 mmHg), not the shell's 50. ladder_test.go enforces that.
 	ModeEngorge: {Mode: ModeEngorge, Low: 55, High: 55},
 
 	// A square wave the valves can follow. 8 Hz sits mid-range, away from

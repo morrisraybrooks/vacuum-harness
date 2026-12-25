@@ -53,10 +53,37 @@ const (
 	// EmergencyStopPressureMmHg is the hard trip. Above this the machine enters
 	// the spec 5.5 full-vent state and latches.
 	//
-	// Was 80.0, which sat ABOVE the 78.8 mmHg sensor rail: the pressure e-stop
-	// could never fire on a genuine over-pressure, because the channel pinned
-	// before the threshold was reached. Now just inside the rail so it can.
-	EmergencyStopPressureMmHg = 78.0
+	// THE LADDER THIS SITS IN, all of it vacuum below atmosphere:
+	//
+	//	 0.00  vented, open to air
+	//	10.00  shell floor / minimum seal      MinSealPressureMmHg
+	//	35.00  monitor hold                    harness.MonitorHoldMmHg
+	//	50.00  shell ceiling / therapeutic max MaxPressureTherapeuticMmHg
+	//	60.00  warning                         WarningThresholdMmHg
+	//	70.00  insert ceiling / hard cap       MaxPressureStimulationMmHg
+	//	74.00  emergency trip                  THIS
+	//	78.78  sensor rail, measured           adc.MaxRepresentablePressure
+	//
+	// ladder_test.go enforces the order and both of this rung's margins.
+	//
+	// IT HAS BEEN WRONG TWICE. First 80.0, which sat ABOVE the 78.78 mmHg
+	// rail, so the pressure e-stop could never fire: the channel pinned
+	// before the threshold was reached. Then 78.0, which is inside the rail
+	// by 0.78 mmHg — about ten ADC counts. That is reachable in arithmetic
+	// and not in practice: a threshold that close to the top can only be
+	// crossed when the sensor is essentially pinned, which makes it a
+	// railed-sensor detector wearing a pressure trip's name, and leaves a
+	// genuine over-pressure between 70 and 78 unanswered.
+	//
+	// 74.0 has real margin on both sides: 4.0 above the hard cap, so normal
+	// overshoot at 70 does not fire the emergency path, and 4.78 below the
+	// rail, so a real over-pressure crosses it while the sensor is still
+	// reporting a number rather than its maximum.
+	//
+	// NOT BENCH CALIBRATED, like every pressure here. What the bench decides
+	// is where 70 and 74 actually are; what it cannot change is that the trip
+	// must sit between the cap and the rail with room either side.
+	EmergencyStopPressureMmHg = 74.0
 
 	// TissueDamageRiskMmHg was 150.0, labelled "hard limit never to be
 	// exceeded". 150 mmHg is mid-therapeutic-range: a normal operating

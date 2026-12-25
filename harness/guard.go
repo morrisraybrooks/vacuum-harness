@@ -28,12 +28,14 @@ type Vetoer interface {
 // GuardedExecutor runs every action past a Vetoer before the executor
 // underneath sees it.
 //
-// THE CHAT PATH NEVER HAD THE GUARDIAN. Two comments in this package
-// promised it — "not the SafetyGuardian (wired later)", "the SafetyGuardian
-// will wrap this layer later" — and later never came. Everything protecting
+// THE CHAT PATH NEVER HAD THE GUARDIAN. Two comments in this package used
+// to promise it — "not the SafetyGuardian (wired later)" in executor.go and
+// "the SafetyGuardian will wrap this layer later" in executor_hw.go — and
+// later never came. Both now describe this file instead, so the quotes are
+// history: do not go looking for them. Everything protecting
 // a chat session was the harness's own work: the goal gate, the duration
-// caps, the ramp limiter, the pressure supervisor. The agent that cmd/server
-// runs every single action past was not in the path at all, which mattered
+// caps, the ramp limiter, the pressure supervisor. The guardian agent was
+// not in the path at all, which mattered
 // most exactly where the harness's own ceilings do the least: Free Play
 // allows 1.00, so the ramp limiter's step size was the only thing between
 // the model and the pump, and a live session climbed from 0 to 0.95 in six

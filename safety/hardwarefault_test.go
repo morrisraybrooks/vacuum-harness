@@ -68,9 +68,8 @@ func TestNoHardwareFaultMeansNoViolation(t *testing.T) {
 
 // WITHOUT A SOURCE, THE CHECK MUST STAY SILENT RATHER THAN SAY "HEALTHY".
 //
-// This is the same rule the missing temperature sensor already follows in
-// cmd/server: a fake reading that always looks healthy is how the pressure
-// check came to report safe while blind.
+// A fake reading that always looks healthy is how the pressure check came
+// to report safe while blind.
 func TestWithNoFaultSourceTheCheckDoesNotClaimHealth(t *testing.T) {
 	g := readyGuardian(t)
 	// No callback set at all.

@@ -51,8 +51,8 @@ func (h detachmentHW) SetPumpSpeed(percent float64) error {
 
 // chatDetachmentStop builds what the monitor calls when the seal lets go.
 //
-// THE TWO HALVES MUST BE JOINED HERE. cmd/server carries a stop between the
-// monitor and the guardian over the message bus; the chat path has no bus,
+// THE TWO HALVES MUST BE JOINED HERE. There is no message bus on this path
+// to carry a stop from the monitor to the guardian,
 // so without this the monitor would vent the machine and the Operator's very
 // next action would drive it straight back up. Raising the guardian's
 // emergency stop is what makes the refusal last: VetAction checks the stop

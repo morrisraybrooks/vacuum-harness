@@ -8,12 +8,13 @@ import (
 
 // THE CHAT PATH NEVER HAD THE GUARDIAN.
 //
-// Two comments in this package promised it: "not the SafetyGuardian (wired
-// later)" in executor.go and "the SafetyGuardian will wrap this layer later"
-// in executor_hw.go. Later never came. Every protection on the chat path was
+// Two comments in this package used to promise it: "not the SafetyGuardian
+// (wired later)" in executor.go and "the SafetyGuardian will wrap this layer
+// later" in executor_hw.go. Later never came, until this seam; both comments
+// now describe the guard rather than promise it. Every protection on the chat path was
 // the harness's own — the goal gate, the duration caps, the ramp limiter,
-// the pressure supervisor — and the guardian that cmd/server runs every
-// action past was not among them. Free Play, whose ceiling is 1.00, had
+// the pressure supervisor — and the guardian agent was not among them.
+// Free Play, whose ceiling is 1.00, had
 // nothing but the ramp limiter's step size between the model and the pump:
 // a live session climbed 0 to 0.95 in six steps inside one turn.
 //

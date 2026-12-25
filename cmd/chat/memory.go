@@ -13,15 +13,16 @@ import (
 
 // chatMemory remembers the sessions this console actually plays.
 //
-// cmd/server has had a knowledge graph since 5480518, and it records the
-// sessions started through its API. Nobody starts those. The play happens
-// here, and here remembered nothing — so the honest state of the machine's
-// memory was an empty database that looked like a working one.
+// The agent server held the only knowledge graph, recording the sessions
+// started through its API. Nobody started those. The play happens here, and
+// here remembered nothing — so the honest state of the machine's memory was
+// an empty database that looked like a working one.
 //
-// Deploying cmd/server to the device would not have fixed that. The two
-// programs share no state, so the server would have recorded its own empty
-// sessions while this one kept forgetting, and a second process would have
-// been able to open the same pump with no lock between them.
+// Deploying that server to the device would not have fixed it: the two
+// programs shared no state, so it would have gone on recording its own empty
+// sessions while this one kept forgetting, and the device would have gained
+// a second process able to open the same pump with no lock between them.
+// The server is gone. This is the record now.
 type chatMemory struct {
 	kg *knowledge.KnowledgeGraph
 

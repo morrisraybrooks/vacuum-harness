@@ -36,8 +36,9 @@ var ErrNotImplemented = errors.New("not implemented on hardware yet")
 
 // HardwareExecutor runs actions against a real Machine. It is selected only
 // when HARDWARE_LIVE is set and a Machine was successfully opened. It shares
-// the dry-run validator (shape/range check); the SafetyGuardian will wrap
-// this layer later.
+// the dry-run validator (shape/range check). The SafetyGuardian wraps this
+// layer: cmd/chat builds it inside a GuardedExecutor, live and dry-run
+// alike, so nothing reaches the pump without the agent seeing it first.
 type HardwareExecutor struct {
 	mu  sync.Mutex
 	m   Machine

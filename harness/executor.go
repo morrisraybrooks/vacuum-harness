@@ -121,7 +121,9 @@ func describe(a Action) string {
 }
 
 // validate rejects actions that are malformed or out of the 0..1 band. This
-// is shape-checking only, not the SafetyGuardian (wired later).
+// is shape-checking only. The SafetyGuardian is a separate layer and IS
+// wired: GuardedExecutor wraps this executor, and every action the model
+// asks for goes past the agent before it reaches here.
 func validate(a Action) error {
 	switch a.Type {
 	case ActionSetIntensity, ActionPulse, ActionTens:

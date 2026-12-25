@@ -9,9 +9,9 @@ import (
 
 // The console's controls.
 //
-// THE PAGE THIS MACHINE IS PLAYED ON HAD NO BUTTONS. The old dashboard
-// cmd/server serves has START, PAUSE and END, a live intensity scale and a
-// safety panel; the chat console had "Start session" and "Send". Halting
+// THE PAGE THIS MACHINE IS PLAYED ON HAD NO BUTTONS. The old dashboard had
+// START, PAUSE and END, a live intensity scale and a safety panel; the chat
+// console had "Start session" and "Send". Halting
 // meant typing the word "stop" into the chat box, mid-session, and waiting
 // for a model round trip to notice it.
 //

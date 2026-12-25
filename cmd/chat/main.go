@@ -90,9 +90,8 @@ func run(ctx context.Context) error {
 		})
 	}
 
-	// The console remembers its own sessions. cmd/server's knowledge graph
-	// records sessions started through its API, which nothing starts; the
-	// play happens here.
+	// The console remembers its own sessions. The history it writes is the
+	// only record this machine keeps of what was actually played.
 	mem := openChatMemory(chatMemoryPath())
 	defer mem.Close()
 
@@ -256,8 +255,8 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 	// One machine owns the GPIO lines; every session shares it (single-user
 	// device). Vent and release on shutdown.
 	// The guardian every action is now put to, and the seal monitor that can
-	// stop it. Both were promised by comments in harness ("the SafetyGuardian
-	// will wrap this layer later") and neither had ever been wired here.
+	// stop it. Both were promised by comments in harness that went unkept for
+	// the life of the chat path; those comments now describe real wiring.
 	//
 	// No current-intensity source exists on the machine, so the adapter is
 	// given none: an absolute level is then sent as the whole increase, which

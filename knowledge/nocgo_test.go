@@ -48,7 +48,7 @@ func TestTheStoreWorksWithoutCgo(t *testing.T) {
 	}
 }
 
-// AND THE EVENT LOG TOO, since that is the half the dashboard reads.
+// AND THE EVENT LOG TOO, since that is the half a session history reads.
 func TestTheEventLogWorksWithoutCgo(t *testing.T) {
 	kg, err := NewKnowledgeGraph(
 		DefaultKnowledgeGraphConfig(filepath.Join(t.TempDir(), "ev.db")))

@@ -1,6 +1,10 @@
 package limits
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/morris/vacuum-agents/hardware/adc"
+)
 
 // The clinical working range for vacuum erection devices is 100-225 mmHg
 // negative gauge pressure (5th International Consultation on Sexual Medicine,
@@ -21,7 +25,11 @@ func TestTheOperatingCeilingIsNotAboveTheEvidence(t *testing.T) {
 // represent. A threshold above the rail can never fire: that was the real
 // defect in the old 80 mmHg trip, which sat above the 78.8 mmHg rail.
 func TestEveryEnforcedThresholdIsReadableBySensor(t *testing.T) {
-	const sensorCeilingMmHg = 78.78 // adc.MaxRepresentablePressure, default calibration
+	// Computed, NOT copied. A hand-written "78.78" here is the same failure as
+	// the hand-written "180" that sat in two agent prompts and went stale the
+	// hour the real constant changed. If the divider or the calibration moves,
+	// this follows it; a literal would not.
+	sensorCeilingMmHg := adc.MaxRepresentablePressure(adc.OuterSealChannel, adc.DefaultCalibration())
 	for _, c := range []struct {
 		name string
 		v    float64
@@ -37,10 +45,27 @@ func TestEveryEnforcedThresholdIsReadableBySensor(t *testing.T) {
 }
 
 // Records the gap honestly: the machine as built cannot reach a therapeutic
-// pressure. If a sensor upgrade ever closes this, the test tells you.
+// pressure, because the sensor front end rails at about 78.8 mmHg and the
+// published therapeutic floor is 100.
+//
+// THIS USED TO BE A t.Log, WHICH IS A TRIPWIRE THAT CANNOT TRIP. A safety
+// test that can only ever pass is worse than no test: it occupies the place
+// where the check should be and reports green while the thing it watches
+// goes wrong.
+//
+// It fails now, and failing is the point. Every number in this package was
+// chosen on the assumption that the sensor rail is the binding constraint.
+// If the enforced ceiling ever reaches the clinical floor, that assumption
+// has been broken by something — a sensor upgrade, a divider change, or a
+// careless edit — and the whole ladder needs re-deriving rather than
+// inheriting. A failing test is how that re-derivation gets forced instead
+// of skipped.
 func TestTheSensorCannotReachTheClinicalFloor(t *testing.T) {
 	if MaxPressureStimulationMmHg >= ClinicalRangeFloorMmHg {
-		t.Log("the enforced ceiling now reaches the clinical floor; the sensor constraint may have been lifted, revisit this package")
+		t.Errorf("the enforced ceiling %.0f now reaches the clinical floor %.0f. "+
+			"Every threshold in this package assumes the sensor rail binds below that floor; "+
+			"that assumption no longer holds, so re-derive the ladder rather than inheriting it",
+			MaxPressureStimulationMmHg, ClinicalRangeFloorMmHg)
 	}
 }
 

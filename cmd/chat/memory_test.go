@@ -19,9 +19,8 @@ func testMemory(t *testing.T) *chatMemory {
 }
 
 // THE SESSIONS THE MACHINE IS ACTUALLY PLAYED ON ARE THE ONES WORTH
-// REMEMBERING. cmd/server records sessions started through its API; nobody
-// starts those. The chat console is where the real play happens, and it
-// remembered nothing.
+// REMEMBERING. The console is where the play happens, and it remembered
+// nothing: the machine kept no record of anything it had ever done.
 func TestChatMemoryRecordsASession(t *testing.T) {
 	m := testMemory(t)
 

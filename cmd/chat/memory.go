@@ -13,16 +13,12 @@ import (
 
 // chatMemory remembers the sessions this console actually plays.
 //
-// The agent server held the only knowledge graph, recording the sessions
-// started through its API. Nobody started those. The play happens here, and
-// here remembered nothing — so the honest state of the machine's memory was
-// an empty database that looked like a working one.
+// The play happens here, and for the life of this console it remembered
+// nothing: the machine kept no record of anything it had ever done.
 //
-// Deploying that server to the device would not have fixed it: the two
-// programs shared no state, so it would have gone on recording its own empty
-// sessions while this one kept forgetting, and the device would have gained
-// a second process able to open the same pump with no lock between them.
-// The server is gone. This is the record now.
+// What a session is worth remembering: the game, the goal, the peak it
+// actually reached, the edges, the orgasms, the phase it ended in, and how
+// it ended.
 type chatMemory struct {
 	kg *knowledge.KnowledgeGraph
 

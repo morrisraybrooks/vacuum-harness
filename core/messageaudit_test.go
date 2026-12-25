@@ -24,23 +24,21 @@ import (
 // are inbound API: something outside could send one, nothing inside does.
 var listenedButNeverSent = map[string]string{
 	"MessageSafetyVeto": "bus route into SafetyGuardianAgent.VetAction, which IS called directly from the chat console's guard",
-	"MessagePing":       "BaseAgent answers pings; the SystemMonitor that sent them went with cmd/server, so nothing pings any more",
+	"MessagePing":       "BaseAgent answers pings; nothing sends them, so the liveness check has no caller",
 }
 
 // sentButNeverListened are published and nothing subscribes. Each one is a
 // fact that leaves the system and is never read.
 var sentButNeverListened = map[string]string{
-	"MessagePong": "BaseAgent still answers a ping it will never receive; the only listener was the SystemMonitor",
+	"MessagePong": "BaseAgent answers a ping it will never receive; nothing listens for the reply",
 }
 
 // declaredButUnused are message types that exist as constants and are
 // neither published nor handled anywhere.
 //
-// Empty since the agent bus was removed. Twenty of the twenty-four message
-// types went with it: they were the vocabulary of GameDirector,
-// DialogueAgent, FluidAnalyst, MotionJudge and SystemMonitor, and with
-// those agents gone the names described nothing. Four remain, and all four
+// Empty, and it should stay empty. Four message types exist, and all four
 // are about stopping or answering: EmergencyStop, SafetyVeto, Ping, Pong.
+// A name added here is vocabulary with nothing behind it.
 var declaredButUnused = map[string]string{}
 
 func productionGoFiles(t *testing.T) map[string]string {

@@ -12,12 +12,10 @@ import (
 
 // THE CONSOLE COULD NOT STOP THE MACHINE EXCEPT BY TYPING.
 //
-// The old dashboard had START, PAUSE and END buttons, a live
-// intensity scale and a safety panel. The chat console — the page this
-// machine is actually played on — had "Start session" and "Send". Halting
-// meant typing the word "stop" into the chat box, mid-session, by someone
-// with low vision who is not in a state to type carefully, and waiting for
-// a model round trip to notice it.
+// The console had "Start session" and "Send". Halting meant typing the word
+// "stop" into the chat box, mid-session, by someone with low vision who is
+// not in a state to type carefully, and waiting for a model round trip to
+// notice it.
 //
 // A button does not wait for a model.
 

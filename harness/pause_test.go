@@ -4,11 +4,9 @@ import "testing"
 
 // THE PAGE THIS MACHINE IS PLAYED ON HAD NO STOP BUTTON AND NO PAUSE.
 //
-// The old dashboard had START, PAUSE and END, a live
-// intensity scale and a safety panel. The chat console — the page actually
-// used — had "Start session" and "Send", and the only way to halt it was to
-// type the word "stop" into the chat box, mid-session, by someone with low
-// vision who is not in a state to be typing carefully.
+// The console had "Start session" and "Send", and the only way to halt it
+// was to type the word "stop" into the chat box, mid-session, by someone
+// with low vision who is not in a state to be typing carefully.
 //
 // Pause is a gate beside the goal gate and the rest gate, and it obeys the
 // same rule they had to be taught: it refuses stimulation and never, ever

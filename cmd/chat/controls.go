@@ -9,11 +9,9 @@ import (
 
 // The console's controls.
 //
-// THE PAGE THIS MACHINE IS PLAYED ON HAD NO BUTTONS. The old dashboard had
-// START, PAUSE and END, a live intensity scale and a safety panel; the chat
-// console had "Start session" and "Send". Halting
-// meant typing the word "stop" into the chat box, mid-session, and waiting
-// for a model round trip to notice it.
+// THE PAGE THIS MACHINE IS PLAYED ON HAD NO BUTTONS — only "Start session"
+// and "Send". Halting meant typing the word "stop" into the chat box,
+// mid-session, and waiting for a model round trip to notice it.
 //
 // Every handler here acts on the session DIRECTLY. None of them calls the
 // LLM, so they work while a turn is in flight and while the model is

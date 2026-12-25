@@ -28,6 +28,43 @@ const (
 	SafetyStateEmergency SafetyState = "emergency"
 )
 
+// stateRank orders the safety states by seriousness.
+//
+// SafetyState is a string type, and the state guard in performSafetyChecks
+// used to be `if newState > a.state`, which compared those strings
+// alphabetically:
+//
+//	critical < emergency < normal < warning
+//
+// So a guard written to escalate only did close to the opposite. Rising
+// into critical or emergency was REFUSED from both normal and warning —
+// the guardian could not reach either of its two most serious states — and
+// falling from emergency or critical back to normal was ALLOWED, so it
+// could leave them on its own during a routine check.
+//
+// An unrecognised state ranks below normal: a typo must not be able to park
+// the guardian above emergency.
+func stateRank(s SafetyState) int {
+	switch s {
+	case SafetyStateNormal:
+		return 1
+	case SafetyStateWarning:
+		return 2
+	case SafetyStateCritical:
+		return 3
+	case SafetyStateEmergency:
+		return 4
+	default:
+		return 0
+	}
+}
+
+// isWorse reports whether a is a more serious state than b. Equal states are
+// not worse, so a routine check does not re-emit a state change every pass.
+func isWorse(a, b SafetyState) bool {
+	return stateRank(a) > stateRank(b)
+}
+
 // SafetyCheckType represents the type of safety check
 type SafetyCheckType string
 
@@ -214,7 +251,10 @@ type SafetyGuardianAgent struct {
 	pendingCheckIntervalMs  int
 	getIntensityFunc        func() float64
 	getMotionViolationsFunc func() int
-	emergencyStopFunc       func(reason EmergencyStopReason) bool
+	// getHardwareFaultFunc answers whether the machine itself has faulted.
+	// Nil means nobody is looking, which is NOT the same as no fault.
+	getHardwareFaultFunc func() (bool, string)
+	emergencyStopFunc    func(reason EmergencyStopReason) bool
 }
 
 // NewSafetyGuardianAgent creates a new SafetyGuardianAgent
@@ -438,8 +478,8 @@ func (a *SafetyGuardianAgent) performSafetyChecks() {
 		}
 	}
 
-	// Update state
-	if newState > a.state {
+	// Update state. Escalate only, by seriousness — never by the alphabet.
+	if isWorse(newState, a.state) {
 		a.state = newState
 		a.emitStateChange()
 	}
@@ -535,10 +575,27 @@ func (a *SafetyGuardianAgent) checkOverheat() (bool, float64, string) {
 	return false, temperature, ""
 }
 
+// checkHardwareFault asks the wired fault source whether the machine itself
+// has faulted.
+//
+// It used to be `// For now, return false` with no source at all, while
+// sitting in the check table beside four working checks — so the guardian
+// ran five checks and answered "no hardware fault" every time, whatever the
+// machine was doing. Unwired it now reports nothing, which is not the same
+// claim; HardwareFaultMonitored says which of the two is happening.
 func (a *SafetyGuardianAgent) checkHardwareFault() (bool, float64, string) {
-	// This would check actual hardware status
-	// For now, return false
-	return false, 0, ""
+	if a.getHardwareFaultFunc == nil {
+		return false, 0, ""
+	}
+
+	faulted, description := a.getHardwareFaultFunc()
+	if !faulted {
+		return false, 0, ""
+	}
+	if description == "" {
+		description = "hardware fault reported with no detail"
+	}
+	return true, 1, description
 }
 
 func (a *SafetyGuardianAgent) checkMotionExcess() (bool, float64, string) {
@@ -558,6 +615,30 @@ func (a *SafetyGuardianAgent) checkMotionExcess() (bool, float64, string) {
 // =============================================================================
 // Veto System
 // =============================================================================
+
+// SetHardwareFaultCallback wires the source that says whether the machine
+// itself has faulted — a sensor that will not answer, a line that will not
+// move. Separate from SetHardwareCallbacks so wiring it does not churn that
+// six-argument signature.
+//
+// Until this is called, checkHardwareFault reports nothing rather than
+// reporting health; see HardwareFaultMonitored.
+func (a *SafetyGuardianAgent) SetHardwareFaultCallback(getFault func() (bool, string)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.getHardwareFaultFunc = getFault
+	a.LogInfo("Hardware fault source wired")
+}
+
+// HardwareFaultMonitored reports whether a fault source is wired at all.
+//
+// The distinction matters: "no fault" and "nobody is looking" are different
+// answers, and the check used to give the first when it meant the second.
+func (a *SafetyGuardianAgent) HardwareFaultMonitored() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.getHardwareFaultFunc != nil
+}
 
 // VetoRequest represents a request to veto an action
 type VetoRequest struct {
@@ -962,6 +1043,17 @@ func isAtLeastAsSevere(level, threshold core.SafetyLevel) bool {
 }
 
 func (a *SafetyGuardianAgent) determineSeverity(checkType SafetyCheckType, value float64) core.SafetyLevel {
+	// A HARDWARE FAULT IS NOT A MAGNITUDE. It is binary: the machine either
+	// answered or it did not, so the ratio arithmetic below has nothing to
+	// work with. getLimit has no limit for it, which meant it fell into the
+	// `limit <= 0` branch and graded SafetyNone — the gentlest grade there
+	// is — so even once the check could fire, the state never moved and
+	// StopOnCritical never saw it. A machine that has faulted is critical,
+	// on the same reasoning as the railed-sensor case below.
+	if checkType == CheckHardwareFault {
+		return core.SafetyCritical
+	}
+
 	limit := a.getLimit(checkType)
 	if limit <= 0 {
 		return core.SafetyNone

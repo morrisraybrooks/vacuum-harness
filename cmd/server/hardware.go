@@ -1,14 +1,17 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/morris/vacuum-agents/hardware/adc"
 	"github.com/morris/vacuum-agents/machine"
 	"github.com/morris/vacuum-agents/safety"
+	"github.com/morris/vacuum-agents/safety/limits"
 )
 
 // wireGuardian connects the safety guardian to a pressure sensor and a vent.
@@ -37,6 +40,10 @@ func wireGuardian(g *safety.SafetyGuardianAgent, r adc.Reader, m actuator, lvl *
 		}
 		return p
 	}
+
+	// The hardware-fault source. Without this the guardian's fifth check
+	// reported "no fault" forever; see hardwareFaultSource.
+	g.SetHardwareFaultCallback(hardwareFaultSource(r))
 
 	g.SetHardwareCallbacks(
 		readPressure,
@@ -150,4 +157,48 @@ func truthyEnv(v string) bool {
 		return true
 	}
 	return false
+}
+
+// hardwareFaultSource builds the guardian's hardware-fault source from the
+// one real fault signal this machine has: a sensor that will not answer.
+//
+// checkHardwareFault sat in the guardian's check table with no source at all
+// and `// For now, return false`, so the guardian ran five checks and said
+// "no hardware fault" every time, whatever the machine was doing.
+//
+// A single dropped sample is noise, not a fault — the SPI line is not
+// perfect and one bad read must not end a session. MaxConsecutiveErrors in
+// a row is a fault: that is the same threshold the C++ reference uses for
+// giving up on a sensor, and it is the point past which the guardian is
+// flying blind rather than merely blinking.
+//
+// It CLEARS on a good read. Latching would mean the first noisy sample of
+// the day ends every session after it, and recovery is a real state: the
+// sensor either answers now or it does not.
+func hardwareFaultSource(r adc.Reader) func() (bool, string) {
+	var mu sync.Mutex
+	consecutive := 0
+
+	return func() (bool, string) {
+		_, err := r.ReadPressure(adc.OuterSealChannel)
+
+		mu.Lock()
+		defer mu.Unlock()
+
+		if err == nil {
+			consecutive = 0
+			return false, ""
+		}
+
+		consecutive++
+		if consecutive < limits.MaxConsecutiveErrors {
+			// Noise. Say so in the log, but do not call it a fault yet.
+			log.Printf("safety: pressure read failed (%v); %d of %d before this counts as a hardware fault",
+				err, consecutive, limits.MaxConsecutiveErrors)
+			return false, ""
+		}
+
+		return true, fmt.Sprintf("the pressure sensor has not answered for %d consecutive reads (last error: %v)",
+			consecutive, err)
+	}
 }

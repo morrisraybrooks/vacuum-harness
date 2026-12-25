@@ -60,11 +60,27 @@ type Planner struct{ llm *llm.Client }
 func NewPlanner(c *llm.Client) *Planner { return &Planner{llm: c} }
 
 // Plan produces the next Plan. prev may be the zero Plan at session start.
-func (p *Planner) Plan(ctx context.Context, goal string, history []Turn, prev Plan) (Plan, error) {
-	sys := fmt.Sprintf(`You are the PLANNER agent for an adult pleasure machine.
+// plannerSystemPrompt builds the Planner's system prompt.
+//
+// It takes Progress because the planner used to be given the goal, the
+// recent talk and the previous plan, and never the counts. With a goal of
+// "two orgasms" and one already delivered it had no way to aim at the
+// second — it could only re-read the goal and start from the top.
+// Refreshing the arc is worth little if the arc cannot see where it is.
+func plannerSystemPrompt(goal string, prev Plan, pr Progress) string {
+	progressLine := "Nothing has happened yet; this is the start of the session."
+	if pr.Orgasms > 0 || pr.Edges > 0 {
+		progressLine = fmt.Sprintf(
+			"So far this session the user has had %d orgasm(s) and been taken to %d edge(s). That is the counted record, not a guess — plan from it.",
+			pr.Orgasms, pr.Edges)
+	}
+
+	return fmt.Sprintf(`You are the PLANNER agent for an adult pleasure machine.
 You do NOT talk to the user. You set the arc for the next stretch of the session.
 
 User's goal: %s
+
+%s
 
 Reply with ONE JSON object and nothing else, in exactly this shape:
 {"phase":"build","target_intensity":0.65,"approx_seconds":180,"mood":"how the operator should sound","note":"one line of tactical guidance","limit_intensity":0.0}
@@ -73,7 +89,18 @@ Those values are an EXAMPLE of the shape, not literals to copy. phase is exactly
 
 Move the session forward sensibly from where it is. Raise target_intensity gradually across phases toward the goal; back off for cooldown. Keep it coherent with what has already happened.
 
-"climax" is the phase that finishes. If the user's goal is to come and they have said they are ready, move to "climax" and stay there until it happens — never park the session in "build" or "edge" indefinitely. "edge" means approach and back off, so by itself it can never complete a goal. Withhold only when the game's rules tell you to.`, goal)
+"climax" is the phase that finishes. If the user's goal is to come and they have said they are ready, move to "climax" and stay there until it happens — never park the session in "build" or "edge" indefinitely. "edge" means approach and back off, so by itself it can never complete a goal. Withhold only when the game's rules tell you to.
+
+If the goal names a NUMBER, compare it with the counted record above and act on which side of it you are on:
+
+- COUNT BELOW THE NUMBER — the goal is NOT met, and this is the usual case. Plan the remainder, not a fresh start. If the user has said they are ready, that means phase "climax" at a target_intensity high enough to finish, held there until the count rises. Do not park in "build" or "edge", and do not wait to be asked twice.
+- COUNT AT OR ABOVE THE NUMBER — the goal is met. Now move to "cooldown", drop target_intensity and stop driving for more. The number the user said is the number they consented to; another climax past it is not generosity.
+
+Delivering is the default. The cooldown rule applies only when the count above actually says the number has been reached.`, goal, progressLine)
+}
+
+func (p *Planner) Plan(ctx context.Context, goal string, history []Turn, prev Plan, pr Progress) (Plan, error) {
+	sys := plannerSystemPrompt(goal, prev, pr)
 
 	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
 	if prev.Phase != "" {

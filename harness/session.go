@@ -105,6 +105,11 @@ type Session struct {
 	needReplan     bool
 	lastWatch      Watch
 	turnsSincePlan int
+	// planSetAt is when the current plan was adopted, and eventsAtPlan the
+	// edge+orgasm count at that moment. Together they say whether the arc
+	// has moved on from what the plan was aiming at. See planStaleLocked.
+	planSetAt    time.Time
+	eventsAtPlan int
 
 	// planning is true during the opening planning stage, when the Planner
 	// talks WITH the user to agree the arc before the Operator runs anything.
@@ -263,7 +268,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	s.mu.Lock()
 	history := make([]Turn, len(s.history))
 	copy(history, s.history)
-	needReplan := s.needReplan
+	needReplan := s.needReplan || s.planStaleLocked()
 	prevPlan := s.plan
 	planning := s.planning
 	s.mu.Unlock()
@@ -338,7 +343,7 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 
 	// PLANNER agent: set or refresh the arc when needed.
 	if needReplan {
-		plan, err := s.planner.Plan(ctx, s.Goal, history, prevPlan)
+		plan, err := s.planner.Plan(ctx, s.Goal, history, prevPlan, s.Progress())
 		if err != nil {
 			return Turn{}, fmt.Errorf("planner: %w", err)
 		}
@@ -353,6 +358,8 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		s.plan = plan
 		s.needReplan = false
 		s.turnsSincePlan = 0
+		s.planSetAt = time.Now()
+		s.eventsAtPlan = s.edges + s.orgasms
 		s.mu.Unlock()
 	}
 
@@ -695,6 +702,51 @@ func extractJSONObject(raw string) string {
 		return ""
 	}
 	return txt[start : end+1]
+}
+
+// maxTurnsPerPlan bounds how long one plan may govern when the model gave
+// no approx_seconds to spend. Without it a plan with ApproxSeconds 0 is
+// immortal, which is the freeze this whole mechanism exists to prevent.
+const maxTurnsPerPlan = 3
+
+// planStaleLocked reports whether the arc is due to move on. Caller holds s.mu.
+//
+// THE ARC USED TO NEVER MOVE. needReplan was set on the first turn and then
+// only when the Monitor returned "replan"; across a live five-turn session
+// the Monitor said "continue — calm turn, plan holding" every turn, so the
+// opening warm-up plan governed all of it. The turn-1 note was still in
+// place at turn 5 and both orgasms were delivered at 30%, because
+// target_intensity is the ceiling and it never rose. The planner is told to
+// "raise target_intensity gradually across phases toward the goal" and was
+// never asked again.
+//
+// turnsSincePlan already existed and was maintained correctly — it was only
+// ever read to pick the Monitor's review depth, never to refresh the plan.
+//
+// Three ways a plan goes stale:
+//
+//  1. Its phase budget is spent. The planner itself said how many seconds
+//     the phase should last; that is a statement about when to move on.
+//  2. An edge or an orgasm was counted since it was made. Whatever it was
+//     aiming at, it is not aiming at it now.
+//  3. Enough turns have passed. The backstop for a model that omitted
+//     approx_seconds, so no plan can outlive the session.
+//
+// This decides only WHEN to re-ask the planner. It grants no intensity: the
+// game ceiling, the user's limit and the ramp all still apply to whatever
+// comes back, and a refresh can lower the user's limit but never raise it.
+func (s *Session) planStaleLocked() bool {
+	if s.plan.Phase == "" {
+		return true // no plan at all yet
+	}
+	if s.edges+s.orgasms > s.eventsAtPlan {
+		return true
+	}
+	if s.plan.ApproxSeconds > 0 && !s.planSetAt.IsZero() &&
+		time.Since(s.planSetAt) >= time.Duration(s.plan.ApproxSeconds)*time.Second {
+		return true
+	}
+	return s.turnsSincePlan >= maxTurnsPerPlan
 }
 
 // applyEvents folds the Operator's reported game events into the scoreboard

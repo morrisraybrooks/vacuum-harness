@@ -25,6 +25,7 @@ import (
 	"github.com/morris/vacuum-agents/harness"
 	"github.com/morris/vacuum-agents/llm"
 	"github.com/morris/vacuum-agents/machine"
+	"github.com/morris/vacuum-agents/safety"
 )
 
 func main() {
@@ -206,8 +207,17 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 	dry := func() harness.Executor { return harness.NewLogExecutor(500) }
 	noCleanup := func() {}
 
+	// THE GUARDIAN RUNS IN DRY-RUN TOO. Not for safety — nothing physical
+	// happens here — but because this is the mode the machine is actually
+	// played in, and a protection that only exists on hardware is one nobody
+	// ever sees working or failing until it matters.
+	guarded := func() harness.Executor {
+		return harness.NewGuardedExecutor(harness.NewLogExecutor(500),
+			newGuardianVetoer(safety.NewSafetyGuardianAgent(), nil))
+	}
+
 	if !truthy(os.Getenv("HARDWARE_LIVE")) {
-		return dry, "DRY-RUN hardware", noCleanup, nil
+		return guarded, "DRY-RUN hardware (guarded)", noCleanup, nil
 	}
 
 	chipPath := os.Getenv("GPIO_CHIP")
@@ -236,8 +246,21 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 	log.Printf("HARDWARE_LIVE: driving real actuator on %s", chipPath)
 	// One machine owns the GPIO lines; every session shares it (single-user
 	// device). Vent and release on shutdown.
-	exec := harness.NewHardwareExecutor(m)
-	cleanup := ventOnce(m)
+	// The guardian every action is now put to, and the seal monitor that can
+	// stop it. Both were promised by comments in harness ("the SafetyGuardian
+	// will wrap this layer later") and neither had ever been wired here.
+	//
+	// No current-intensity source exists on the machine, so the adapter is
+	// given none: an absolute level is then sent as the whole increase, which
+	// makes the guardian stricter rather than trusting a stale number.
+	guardian := safety.NewSafetyGuardianAgent()
+	exec := harness.NewGuardedExecutor(
+		harness.NewHardwareExecutor(m),
+		newGuardianVetoer(guardian, nil),
+	)
+	_, stopDetach := wireChatDetachment(reader, m, guardian)
+	ventCleanup := ventOnce(m)
+	cleanup := func() { stopDetach(); ventCleanup() }
 
 	th, err := pressureThresholds(configPath())
 	if err != nil {
@@ -265,7 +288,7 @@ func selectExecutorWithSensor() (func() harness.Executor, string, func(), *harne
 	log.Printf("pressure supervision: back off at %.1f mmHg, stop at %.1f mmHg, polling %d Hz",
 		th.WarnMmHg, th.StopMmHg, pressurePollHz)
 
-	return func() harness.Executor { return exec }, "LIVE hardware", cleanup, sup
+	return func() harness.Executor { return exec }, "LIVE hardware (guarded)", cleanup, sup
 }
 
 // pressurePollHz is how often a live session reads the sensor. The ladder

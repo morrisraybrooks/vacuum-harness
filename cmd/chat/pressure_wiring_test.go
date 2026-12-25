@@ -70,8 +70,8 @@ func TestDryRunNeedsNoSensor(t *testing.T) {
 	t.Setenv("HARDWARE_LIVE", "")
 	_, mode, cleanup := selectExecutor()
 	defer cleanup()
-	if mode != "DRY-RUN hardware" {
-		t.Fatalf("mode = %q, want DRY-RUN hardware", mode)
+	if !strings.HasPrefix(mode, "DRY-RUN hardware") {
+		t.Fatalf("mode = %q, want a DRY-RUN hardware mode", mode)
 	}
 }
 

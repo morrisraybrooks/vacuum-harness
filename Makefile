@@ -77,7 +77,7 @@ debug:
 build-linux-arm64:
 	@echo "Building for Linux ARM64 (Raspberry Pi)..."
 	@mkdir -p $(BUILD_DIR)/linux_arm64
-	GOOS=linux GOARCH=arm64 $(GOBUILD) $(BUILD_FLAGS) -ldflags="$(LDFLAGS)" -o $(BUILD_DIR)/linux_arm64/$(BINARY) $(MAIN_FILE)
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GOBUILD) $(BUILD_FLAGS) -ldflags="$(LDFLAGS)" -o $(BUILD_DIR)/linux_arm64/$(BINARY) $(MAIN_FILE)
 	@echo "Build complete: $(BUILD_DIR)/linux_arm64/$(BINARY)"
 
 .PHONY: build-linux-amd64

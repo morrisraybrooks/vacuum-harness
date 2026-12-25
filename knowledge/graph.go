@@ -11,7 +11,14 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	// PURE GO, DELIBERATELY. github.com/mattn/go-sqlite3 requires cgo, and a
+	// binary cross-compiled for the Pi defaults to CGO_ENABLED=0 — the
+	// Makefile's arm64 target does not set it — so it linked clean and then
+	// failed at runtime with "requires cgo to work. This is a stub",
+	// remembering nothing while looking perfect. modernc.org/sqlite needs no
+	// cgo and no cross toolchain, so the same source builds a working store
+	// for any target. See TestTheStoreWorksWithoutCgo.
+	_ "modernc.org/sqlite"
 )
 
 // =============================================================================
@@ -240,7 +247,7 @@ func NewKnowledgeGraph(config KnowledgeGraphConfig) (*KnowledgeGraph, error) {
 	}
 
 	// Open database
-	db, err := sql.Open("sqlite3", config.DatabasePath)
+	db, err := sql.Open("sqlite", config.DatabasePath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}

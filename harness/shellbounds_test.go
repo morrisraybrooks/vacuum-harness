@@ -2,6 +2,7 @@ package harness
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -84,5 +85,43 @@ func TestNaNDoesNotSlipThroughTheFloor(t *testing.T) {
 func TestNegativeClampsToTheFloor(t *testing.T) {
 	if got, _ := ClampShellPressure(-20, true); got != ShellFloorMmHg {
 		t.Errorf("got %.1f, want %.1f", got, ShellFloorMmHg)
+	}
+}
+
+// THE TRIPWIRE: THE SHELL'S NAME AND ITS CLAMP MUST SHIP TOGETHER.
+//
+// The spec's anti-goal is "shipping a shell setpoint the Operator can reach
+// before shipping the clamp that bounds it". Today neither is reachable:
+// ZoneFor has no production caller, so nothing from the six slices or from
+// this work touches hardware.
+//
+// The hazard is the DAY someone wires it. ZoneFor and ClampShellPressure are
+// separate functions, so a wiring that resolves a zone and forgets the clamp
+// would ship exactly the anti-goal, and nothing would fail. This test is the
+// thing that fails.
+//
+// It reads the package's own source, following readSource's existing use for
+// the uncalibrated-constant check. If it fires, the fix is not to delete it:
+// it is to call ClampShellPressure on the path that just gained a ZoneFor.
+func TestNamingTheShellAndClampingItAreWiredTogether(t *testing.T) {
+	var zoneForCallers, clampCallers []string
+
+	for _, name := range goSourceFiles(t) {
+		if strings.HasSuffix(name, "_test.go") || name == "zoneaction.go" {
+			continue
+		}
+		src := readSource(t, name)
+		if strings.Contains(src, "ZoneFor(") {
+			zoneForCallers = append(zoneForCallers, name)
+		}
+		if strings.Contains(src, "ClampShellPressure(") {
+			clampCallers = append(clampCallers, name)
+		}
+	}
+
+	if len(zoneForCallers) > 0 && len(clampCallers) == 0 {
+		t.Errorf("ZoneFor is now called from %v, and ClampShellPressure from nowhere.\n"+
+			"A shell setpoint is reachable and unbounded. Call ClampShellPressure on that path.",
+			zoneForCallers)
 	}
 }

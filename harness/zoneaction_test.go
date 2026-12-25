@@ -133,3 +133,23 @@ func TestTheCurveAdmitsItIsUncalibrated(t *testing.T) {
 		t.Error("the intensity curve does not say it is uncalibrated")
 	}
 }
+
+// goSourceFiles lists this package's .go files, for the wiring tripwire in
+// shellbounds_test.go.
+func goSourceFiles(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading package dir: %v", err)
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+			out = append(out, e.Name())
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("no .go files found; the tripwire would pass vacuously")
+	}
+	return out
+}

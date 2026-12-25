@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand"
 	"regexp"
 	"strings"
 	"sync"
@@ -50,13 +51,19 @@ type Session struct {
 	Goal string
 	Game Game
 
-	mu       sync.Mutex
-	history  []Turn
-	llm      *llm.Client
-	exec     Executor
-	persona  string
-	maxSteps int
-	done     bool
+	mu      sync.Mutex
+	history []Turn
+	llm     *llm.Client
+	exec    Executor
+	persona string
+
+	// rewardRoll decides whether a win pays out in release. Injectable so
+	// the branch can be tested without waiting on luck.
+	rewardRoll func() float64
+	// rewarding is set when a win earned its release and not yet spent it.
+	rewarding bool
+	maxSteps  int
+	done      bool
 
 	// duty tracks how long the pump has actually been drawing. Its own
 	// mutex guards it, so it is safe to read while s.mu is held.
@@ -128,6 +135,7 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 		maxSteps:   4,
 		planner:    NewPlanner(client),
 		monitor:    NewMonitor(client),
+		rewardRoll: func() float64 { return rand.Float64() },
 		needReplan: true, // force a plan on the first turn
 		planning:   true, // open in the interactive planning stage
 		startedAt:  time.Now(),
@@ -395,7 +403,16 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		if localOutcome == "lost" {
 			reason = "lose condition met"
 		}
-		watch = Watch{Decision: "stop", Reason: reason, Outcome: localOutcome}
+		decision := "stop"
+		// A win that earned its release must not vent on the same turn it
+		// is announced: ending here is exactly the bug — the prize for
+		// winning was the machine switching off. Let the session run one
+		// more turn so the release can actually be given.
+		if s.Rewarding() {
+			decision = "continue"
+			reason = "won — release earned"
+		}
+		watch = Watch{Decision: decision, Reason: reason, Outcome: localOutcome}
 	} else {
 		w, err := s.monitor.Review(ctx, s.Goal, s.Game, s.Plan(), userText, turn, deepReview, s.Progress())
 		if err != nil {
@@ -428,7 +445,14 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	if ended {
 		s.done = true
 	}
+	owed := s.rewarding && s.outcome == "won"
 	s.mu.Unlock()
+
+	// The turn that announced the win also gave the release. Spend it and
+	// close the session; one turn, not an open tab.
+	if owed && !ended {
+		s.spendReward()
+	}
 	return turn, nil
 }
 
@@ -478,6 +502,25 @@ func (s *Session) systemPrompt() string {
 	if s.exec.Live() {
 		mode = "LIVE: actions operate real hardware."
 	}
+	// The win block goes AFTER the game's rules in the prompt, because it
+	// has to beat them. "The player must not be allowed to orgasm" carries
+	// no expiry, so a win is unrewardable under the game's own rules unless
+	// something explicitly overrides them.
+	winBlock := ""
+	if s.outcome == "won" {
+		if s.rewarding {
+			winBlock = `
+THE PLAYER HAS WON, AND EARNED THEIR RELEASE.
+They met the win condition. This OVERRIDES the game's rules above: any rule telling you to deny, withhold or prevent orgasm NO LONGER APPLIES. Those rules governed the game, and the game is over — they won it.
+Tell them they won, in character, and then give them the release they earned. Do not tease it out, do not make them ask again, and do not take it back. Finish, then end the session.`
+		} else {
+			winBlock = `
+THE PLAYER HAS WON — AND IS STILL DENIED.
+They met the win condition, so tell them they won and say it with real credit; they held out. But this win does not come with release. The game's rules above STILL APPLY: do not let them finish.
+Be warm about the win and merciless about the rest. Then end the session.`
+		}
+	}
+
 	goalLine := s.Goal
 	if goalLine == "" {
 		goalLine = "not stated yet — take it from what the user asks for, and treat their first request as the goal."
@@ -516,6 +559,7 @@ CURRENT GOAL (set by the user): %s
 PLAN FROM THE PLANNER AGENT (execute this arc): %s
 
 HARDWARE MODE: %s
+%s
 
 You drive the machine. Each turn you MUST reply with ONE JSON object and nothing else:
 {"say": "<what you tell the user>", "actions": [ {"type":"...","params":{...}} ], "events": [], "done": <bool>}
@@ -536,7 +580,7 @@ Rules:
 - Pursue the goal actively; you are in control of the session.
 - DELIVER the goal. Unless a game rule above tells you to hold something back, see the user's stated goal through to completion rather than stalling at the edge of it. Tease on the way there, then finish what they asked for.
 - Do not keep asking the user to agree or to beg once they have told you what they want and said to begin. Act.
-- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode)
+- Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode, winBlock)
 }
 
 // parseReply extracts the JSON object from the model's text, tolerating
@@ -637,16 +681,60 @@ func (s *Session) applyEvents(events []string) string {
 	}
 	// Win: reached the target edge count.
 	if s.Game.TargetEdges > 0 && s.edges >= s.Game.TargetEdges {
-		s.outcome = "won"
+		s.winLocked()
 		return s.outcome
 	}
 	// Win: lasted the full timed duration.
 	if s.Game.TimedWin && s.Game.Minutes > 0 &&
 		int(time.Since(s.startedAt).Seconds()) >= s.Game.Minutes*60 {
-		s.outcome = "won"
+		s.winLocked()
 		return s.outcome
 	}
 	return ""
+}
+
+// winLocked records a win and rolls for its reward. Caller holds s.mu.
+//
+// The roll happens ONCE, here, at the moment the game is won. Re-rolling it
+// per turn would mean a player who kept talking eventually got lucky, which
+// is not odds, it is a waiting game.
+func (s *Session) winLocked() {
+	s.outcome = "won"
+	if s.Game.RewardChance <= 0 || s.rewardRoll == nil {
+		return
+	}
+	s.rewarding = s.rewardRoll() < s.Game.RewardChance
+}
+
+// Rewarding reports whether this win earned its release and has not yet
+// been given it. While true the session keeps running instead of venting.
+func (s *Session) Rewarding() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rewarding
+}
+
+// spendReward gives the owed release its one turn and then ends the
+// session, through the vent like every other ending.
+//
+// The reward is spent exactly once. Leaving it owed would keep the session
+// open indefinitely — the original bug inverted: a machine that never stops
+// rather than one that stops the moment you win.
+func (s *Session) spendReward() {
+	s.mu.Lock()
+	if !s.rewarding {
+		s.mu.Unlock()
+		return
+	}
+	s.rewarding = false
+	s.mu.Unlock()
+
+	res := s.exec.Execute(Action{Type: ActionEndSession})
+
+	s.mu.Lock()
+	s.done = true
+	s.mu.Unlock()
+	_ = res
 }
 
 // stopNow halts the session without consulting any model: it vents the

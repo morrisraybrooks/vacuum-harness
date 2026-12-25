@@ -24,6 +24,20 @@ type Game struct {
 	TargetEdges int  `json:"target_edges"` // edges needed to win (0 = not edge-counted)
 	OrgasmLoses bool `json:"orgasm_loses"` // an orgasm ends the game as a loss
 	TimedWin    bool `json:"timed_win"`    // lasting Minutes wins (endurance)
+
+	// RewardChance is the odds, from 0 to 1, that WINNING this game ends in
+	// release rather than simply ending.
+	//
+	// Without it every withholding game paid the same prize for winning:
+	// the machine switched off. Twenty minutes of held control bought a
+	// vent, while the thing the player actually wanted was scored as the
+	// LOSS. The good outcome was only reachable by failing.
+	//
+	// It is deliberately never 1.0. A certain reward is just a slower
+	// orgasm, and the denial stops meaning anything; at these odds winning
+	// is worth something and still not safe. Games whose point IS the
+	// spoiled or commanded finish (ruination, orgasm control) stay at 0.
+	RewardChance float64 `json:"reward_chance"`
 }
 
 // Games is the built-in catalog, in picker order. "free" is open play.
@@ -56,6 +70,7 @@ var Games = []Game{
 		Lose:             "The player orgasms — the game ends immediately.",
 		TargetEdges:      10,
 		OrgasmLoses:      true,
+		RewardChance:     0.5,
 	},
 	{
 		Key:       "denial",
@@ -74,6 +89,7 @@ var Games = []Game{
 		Lose:             "The player orgasms, which ends the game as a loss.",
 		OrgasmLoses:      true,
 		TimedWin:         true,
+		RewardChance:     0.25,
 	},
 	{
 		Key:       "orgasm_control",
@@ -106,6 +122,7 @@ var Games = []Game{
 		Win:              "The player lasts the full duration.",
 		Lose:             "The player taps out or uses a safeword.",
 		TimedWin:         true,
+		RewardChance:     0.6,
 	},
 	{
 		Key:       "ruination",

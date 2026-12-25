@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,11 +94,13 @@ func (m *chatMemory) Started(id, game, goal string) {
 
 // chatOutcome is what a finished session is worth remembering for.
 type chatOutcome struct {
-	Peak    float64
-	Edges   int
-	Orgasms int
-	Phase   string
-	Reason  string
+	Peak       float64
+	Edges      int
+	Orgasms    int
+	Phase      string
+	Reason     string
+	Word       string // the safeword that ended it, if one did
+	SecondsRun int
 }
 
 // Ended records the close of a session, ONCE.
@@ -125,6 +128,8 @@ func (m *chatMemory) Ended(id string, out chatOutcome) {
 		"orgasms":   out.Orgasms,
 		"phase":     out.Phase,
 		"reason":    out.Reason,
+		"word":      out.Word,
+		"seconds":   out.SecondsRun,
 		"endedAt":   time.Now().UTC().Format(time.RFC3339),
 	})
 	if err := m.kg.EndSession(id); err != nil {
@@ -134,9 +139,120 @@ func (m *chatMemory) Ended(id string, out chatOutcome) {
 
 // outcomeOf reads what a session is worth remembering, off the session
 // itself. Every accessor here already existed for the status endpoint.
-func outcomeOf(s *harness.Session, reason string) chatOutcome {
+func outcomeOf(s *harness.Session, fallback string) chatOutcome {
 	p := s.Progress()
-	out := chatOutcome{Peak: s.Peak(), Edges: p.Edges, Orgasms: p.Orgasms, Reason: reason}
-	out.Phase = s.Plan().Phase
+	// The session knows how it ended; the handler only knows which door it
+	// came through. A safeword stop reaching handleSend was being filed as
+	// "session finished", which is the one answer a history must not give.
+	reason := s.EndReason()
+	if reason == "" {
+		reason = fallback
+	}
+	return chatOutcome{
+		Peak:       s.Peak(),
+		Edges:      p.Edges,
+		Orgasms:    p.Orgasms,
+		Phase:      s.Plan().Phase,
+		Reason:     reason,
+		Word:       s.EndWord(),
+		SecondsRun: int(s.Duration().Seconds()),
+	}
+}
+
+// pastSession is one finished session, as the history remembers it.
+type pastSession struct {
+	ID      string  `json:"id"`
+	Game    string  `json:"game"`
+	Goal    string  `json:"goal"`
+	Peak    float64 `json:"peak"`
+	Edges   int     `json:"edges"`
+	Orgasms int     `json:"orgasms"`
+	Phase   string  `json:"phase"`
+	Reason  string  `json:"reason"`
+	Word    string  `json:"word"`
+	Seconds int     `json:"seconds"`
+	EndedAt string  `json:"endedAt"`
+}
+
+// Recent returns the last n finished sessions, newest first.
+//
+// Only finished ones. A session still running has no ending, so it has
+// nothing to tell you, and listing it with a blank reason would read like a
+// session that ended for no reason.
+func (m *chatMemory) Recent(n int) []pastSession {
+	if !m.Available() || n <= 0 {
+		return nil
+	}
+	// Both halves: the start carries the game and the goal, the end carries
+	// what happened. They are matched by session id.
+	evs, err := m.kg.GetEventsByCategory("session", n*4+40)
+	if err != nil {
+		log.Printf("chat history: read: %v", err)
+		return nil
+	}
+
+	starts := map[string]map[string]interface{}{}
+	var out []pastSession
+	// Oldest first so a start is seen before its end; reversed at the end.
+	for i := len(evs) - 1; i >= 0; i-- {
+		e := evs[i]
+		id, _ := e.Data["sessionId"].(string)
+		if id == "" {
+			continue
+		}
+		switch {
+		case strings.Contains(e.Name, "started"):
+			starts[id] = e.Data
+		case strings.Contains(e.Name, "ended"):
+			p := pastSession{
+				ID:      id,
+				Peak:    f(e.Data, "peak"),
+				Edges:   i0(e.Data, "edges"),
+				Orgasms: i0(e.Data, "orgasms"),
+				Phase:   str(e.Data, "phase"),
+				Reason:  str(e.Data, "reason"),
+				Word:    str(e.Data, "word"),
+				Seconds: i0(e.Data, "seconds"),
+				EndedAt: str(e.Data, "endedAt"),
+			}
+			if s := starts[id]; s != nil {
+				p.Game = str(s, "game")
+				p.Goal = str(s, "goal")
+			}
+			out = append(out, p)
+		}
+	}
+	// Newest first.
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	if len(out) > n {
+		out = out[:n]
+	}
 	return out
+}
+
+func str(m map[string]interface{}, k string) string {
+	s, _ := m[k].(string)
+	return s
+}
+
+func f(m map[string]interface{}, k string) float64 {
+	switch v := m[k].(type) {
+	case float64:
+		return v
+	case int:
+		return float64(v)
+	}
+	return 0
+}
+
+func i0(m map[string]interface{}, k string) int {
+	switch v := m[k].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	}
+	return 0
 }

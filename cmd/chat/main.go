@@ -109,6 +109,7 @@ func run(ctx context.Context) error {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
+	mux.HandleFunc("/history", handleHistory(mem))
 	mux.HandleFunc("/api/chat/new", handleNew(mgr, mem))
 	mux.HandleFunc("/api/chat/send", handleSend(mgr, mem))
 	mux.HandleFunc("/api/chat/stop", handleStop(mgr, mem))

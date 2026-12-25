@@ -87,3 +87,73 @@ func TestChatMemoryWithoutAStoreDoesNothing(t *testing.T) {
 }
 
 var _ = knowledge.KnowledgeGraphConfig{}
+
+// A HISTORY NOTHING CAN READ IS A FILE, NOT A RECORD. Sessions were being
+// written to SQLite and never read back by anything, which is the same as
+// not keeping them except that it takes disk.
+func TestRecentSessionsComeBackNewestFirst(t *testing.T) {
+	m := testMemory(t)
+
+	m.Started("sess-1", "edge_training", "first")
+	m.Ended("sess-1", chatOutcome{Peak: 0.7, Edges: 3, Reason: "safeword", Word: "pineapple", SecondsRun: 240})
+	m.Started("sess-2", "endurance", "second")
+	m.Ended("sess-2", chatOutcome{Peak: 0.6, Orgasms: 1, Reason: "finished", SecondsRun: 1800})
+
+	got := m.Recent(10)
+	if len(got) != 2 {
+		t.Fatalf("got %d sessions, want 2", len(got))
+	}
+	if got[0].ID != "sess-2" {
+		t.Errorf("newest first: got %q, want sess-2", got[0].ID)
+	}
+
+	var tapped *pastSession
+	for i := range got {
+		if got[i].ID == "sess-1" {
+			tapped = &got[i]
+		}
+	}
+	if tapped == nil {
+		t.Fatal("the safeword session is missing")
+	}
+	// THE WHOLE POINT: which nights you tapped out of, and at what level.
+	if tapped.Reason != "safeword" {
+		t.Errorf("Reason = %q, want safeword", tapped.Reason)
+	}
+	if tapped.Word != "pineapple" {
+		t.Errorf("Word = %q, want pineapple", tapped.Word)
+	}
+	if tapped.Peak != 0.7 {
+		t.Errorf("Peak = %v, want 0.7", tapped.Peak)
+	}
+	if tapped.Game != "edge_training" {
+		t.Errorf("Game = %q, want edge_training", tapped.Game)
+	}
+	if tapped.Seconds != 240 {
+		t.Errorf("Seconds = %d, want 240", tapped.Seconds)
+	}
+}
+
+// A SESSION STILL RUNNING IS NOT HISTORY YET. It has no ending, so it has
+// nothing to tell you; listing it with a blank reason would read like a
+// session that ended for no reason.
+func TestRecentSkipsSessionsThatHaveNotEnded(t *testing.T) {
+	m := testMemory(t)
+	m.Started("sess-1", "free", "still going")
+
+	if got := m.Recent(10); len(got) != 0 {
+		t.Errorf("got %d sessions, want 0 while it is still running", len(got))
+	}
+}
+
+// AND AN EMPTY HISTORY IS EMPTY, not an error and not nil-panicking.
+func TestRecentOnAnEmptyOrAbsentStore(t *testing.T) {
+	m := testMemory(t)
+	if got := m.Recent(10); len(got) != 0 {
+		t.Errorf("a fresh store returned %d sessions", len(got))
+	}
+	var nilMem *chatMemory
+	if got := nilMem.Recent(10); got != nil {
+		t.Errorf("a nil memory returned %v", got)
+	}
+}

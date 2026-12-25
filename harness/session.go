@@ -139,6 +139,22 @@ type Session struct {
 	// safeword is the word this user chose, in addition to the built-ins.
 	safeword string
 
+	// lastStopWord is the word that halted it, for the record.
+	lastStopWord string
+
+	// remainingAfterSafeword is what the user said besides naming their
+	// safeword, kept so the rest of the message is not thrown away.
+	remainingAfterSafeword string
+
+	// endDetail is why a safety stop fired, in the Monitor's own words.
+	endDetail string
+
+	// How and when this session ended. Empty while it runs.
+	endReason string
+	endWord   string
+	endedAt   time.Time
+	createdAt time.Time
+
 	// Game scoreboard.
 	startedAt time.Time
 	edges     int
@@ -181,6 +197,7 @@ func NewGameSession(id, goal string, game Game, client *llm.Client, exec Executo
 	return &Session{
 		ID:           id,
 		Goal:         goal,
+		createdAt:    time.Now(),
 		goalFromUser: goalFromUser,
 		Game:         game,
 		llm:          client,
@@ -288,7 +305,34 @@ func (s *Session) LastWatch() Watch {
 // turn from the goal) and returns the machine's reply turn. The agent may
 // emit hardware actions, which are executed and fed back so it can adapt
 // within this single call, up to maxSteps.
+// Send takes the user's words. A safeword declaration is handled here,
+// before anything else, and the REST of the message carries on into
+// sendInner — naming a word must not cost you the sentence it was in.
 func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
+	if w := safewordInDeclaration(userText); w != "" {
+		if s.SetSafeword(w) {
+			confirm := "Your safeword is \"" + w + "\". Say it and everything stops at once. " +
+				"Red, stop and halt still work too — they always will."
+			rest := withoutSafewordDeclaration(userText)
+			s.mu.Lock()
+			s.remainingAfterSafeword = rest
+			s.mu.Unlock()
+			if strings.TrimSpace(rest) == "" {
+				return Turn{Text: confirm}, nil
+			}
+			turn, err := s.sendInner(ctx, rest)
+			turn.Text = confirm + "\n\n" + turn.Text
+			return turn, err
+		}
+		// A built-in word was offered. It already stops the machine.
+		return Turn{Text: "\"" + w + "\" already stops this machine, so there's nothing to set — " +
+			"it works, along with red, stop, safeword and halt. " +
+			"Pick a different word if you want one of your own."}, nil
+	}
+	return s.sendInner(ctx, userText)
+}
+
+func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) {
 	s.mu.Lock()
 	if s.done {
 		s.mu.Unlock()
@@ -330,24 +374,10 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 	// SafeState, leaving the machine running after the session was marked
 	// over. Both are fixed here: no model is consulted, nothing is driven,
 	// and the machine is vented before this returns.
-	// A DECLARATION IS READ BEFORE THE STOP SCAN, and this order is the
-	// whole point. "Safeword is stop." contains both "safeword" and "stop"
-	// as whole words, so checking for a stop first means the act of
-	// answering the machine's own question halts the machine. That ended a
-	// live session. Naming a word is not using it.
-	if w := safewordInDeclaration(userText); w != "" {
-		if s.SetSafeword(w) {
-			return Turn{Text: "Your safeword is \"" + w + "\". Say it and everything stops at once. " +
-				"Red, stop and halt still work too — they always will."}, nil
-		}
-		// A built-in word was offered. It already stops the machine, so
-		// nothing is recorded; say so rather than implying a choice was made.
-		return Turn{Text: "\"" + w + "\" already stops this machine, so there's nothing to set — " +
-			"it works, along with red, stop, safeword and halt. " +
-			"Pick a different word if you want one of your own."}, nil
-	}
-
 	if s.isStopFor(userText) {
+		s.mu.Lock()
+		s.lastStopWord = stopWordIn(userText, s.safeword)
+		s.mu.Unlock()
 		return s.stopNow("user said stop", true), nil
 	}
 
@@ -563,6 +593,15 @@ func (s *Session) Send(ctx context.Context, userText string) (Turn, error) {
 		}
 	}
 	if watch.Decision == "stop" || watch.Safeword {
+		// Record WHY before the generic end path labels it. A safeword is
+		// the person; a Monitor decision is the safety layer. The history
+		// must be able to tell those apart.
+		if !watch.Safeword {
+			s.mu.Lock()
+			s.endDetail = watch.Reason
+			s.noteEndLocked(EndFault, "")
+			s.mu.Unlock()
+		}
 		// Every stop goes through the safe state. Marking the session ended
 		// without venting is what left the pump running at the last
 		// intensity it was given.
@@ -1074,6 +1113,18 @@ func (s *Session) stopNow(reason string, safeword bool) Turn {
 	s.mu.Lock()
 	s.penalizing = false
 	s.rewarding = false
+	// Record how this ended, before anything else can relabel it. The
+	// caller knows what it is: a safeword, the console's STOP, or the arc
+	// running out. Filing every ending as "finished" is what made the
+	// history unable to answer which nights were tapped out of.
+	switch {
+	case safeword:
+		s.noteEndLocked(EndSafeword, s.lastStopWord)
+	case reason == "stopped from the console":
+		s.noteEndLocked(EndStopButton, "")
+	default:
+		s.noteEndLocked(EndFinished, "")
+	}
 	s.mu.Unlock()
 
 	res := s.exec.Execute(Action{Type: ActionEndSession})
@@ -1696,8 +1747,28 @@ func (s *Session) Cap() float64 { return s.cap() }
 var limitPhraseRe = regexp.MustCompile(
 	`(?:never above|never past|nothing above|nothing past|not above|no higher than|no more than|max(?:imum)?|under|below|cap(?:ped)? at|dont go past|do not go past|dont go above|do not go above)\s+(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?`)
 
-// limitMaxRe matches the trailing form: "0.3 max".
-var limitMaxRe = regexp.MustCompile(`(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?\s+max(?:imum)?\b`)
+// limitMaxRe matches the trailing forms, where the number comes first and
+// the word that makes it a ceiling comes after:
+//
+//	"0.3 max"   "0.8 limit"   "0.8 is my limit"   "0.4 is as high as I go"
+//
+// This is the half that was missing, and it is the half people use. A live
+// session said "0.8 is my limit", was told "0.8 it is", and ran to 0.85,
+// because none of these forms matched and no limit means the game's own
+// ceiling applies.
+var limitMaxRe = regexp.MustCompile(
+	`(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?\s*(?:is\s+(?:my|the)\s+(?:hard\s+)?(?:limit|max(?:imum)?|cap|ceiling)` +
+		`|is\s+as\s+(?:high|hard|far)\s+as\s+i\s+(?:go|can|want)` +
+		`|\s+max(?:imum)?\b|\s+limit\b|\s+cap\b|\s+ceiling\b|\s+or\s+(?:under|below|less))`)
+
+// limitLeadRe matches the leading forms, where the word comes first:
+//
+//	"my limit is 0.8"   "limit 0.8"   "my max is 0.7"   "stop at 0.65"
+//	"keep it at 0.6 or under"   "nothing over 0.5"
+var limitLeadRe = regexp.MustCompile(
+	`(?:(?:my|the)\s+(?:hard\s+)?(?:limit|max(?:imum)?|cap|ceiling)\s+is` +
+		`|limit|ceiling|nothing\s+over|not\s+over|stop\s+at|keep\s+it\s+(?:at|to|under|below))` +
+		`\s+(\d{1,3})(?:\.(\d{1,2}))?\s*(%|percent)?`)
 
 // parseUserLimit reads a hard intensity ceiling out of the user's own words.
 // Zero means they stated none.
@@ -1725,14 +1796,20 @@ func parseUserLimit(text string) float64 {
 		}
 	}
 
-	m := limitPhraseRe.FindStringSubmatch(t)
-	if m == nil {
-		m = limitMaxRe.FindStringSubmatch(t)
+	// Every form, tightest wins. A sentence that states a ceiling more than
+	// one way means the lowest of them: erring downward costs a restart,
+	// erring upward runs the machine past what was asked for.
+	best := 0.0
+	for _, re := range []*regexp.Regexp{limitPhraseRe, limitMaxRe, limitLeadRe} {
+		m := re.FindStringSubmatch(t)
+		if m == nil {
+			continue
+		}
+		if v := limitValue(m[1], m[2], m[3]); v > 0 && (best == 0 || v < best) {
+			best = v
+		}
 	}
-	if m == nil {
-		return 0
-	}
-	return limitValue(m[1], m[2], m[3])
+	return best
 }
 
 // limitValue turns a matched number into a 0..1 fraction. "40%" and "0.4"

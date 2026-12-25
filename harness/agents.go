@@ -96,7 +96,9 @@ If the goal names a NUMBER, compare it with the counted record above and act on 
 - COUNT BELOW THE NUMBER — the goal is NOT met, and this is the usual case. Plan the remainder, not a fresh start. If the user has said they are ready, that means phase "climax" at a target_intensity high enough to finish, held there until the count rises. Do not park in "build" or "edge", and do not wait to be asked twice.
 - COUNT AT OR ABOVE THE NUMBER — the goal is met. Now move to "cooldown", drop target_intensity and stop driving for more. The number the user said is the number they consented to; another climax past it is not generosity.
 
-Delivering is the default. The cooldown rule applies only when the count above actually says the number has been reached.`, goal, progressLine)
+Delivering is the default. The cooldown rule applies only when the count above actually says the number has been reached.
+
+THE MACHINE MUST REST. It cannot draw continuously for more than 180 seconds. At that point the safety monitor STOPS THE SESSION, whatever your arc says — it does not negotiate and it does not care what you promised. Never hold a high intensity "until" something happens, and never plan an outcome that needs an unbroken run longer than that. Build pauses into the arc and let the level drop between them, or the session ends before the user gets where you were taking them.`, goal, progressLine)
 }
 
 func (p *Planner) Plan(ctx context.Context, goal string, history []Turn, prev Plan, pr Progress) (Plan, error) {
@@ -192,6 +194,12 @@ Your job this stage:
 - Propose an arc in your own voice and ask the user what they want: how intense, how fast, how long, what they are in the mood for, any limits or safeword.
 - React to their answers and refine. Keep it short and hot — this is foreplay, not a form.
 - If the user states the numbers outright (e.g. "0.8 for ten minutes"), take them as given, confirm them back in one line and set "ready": true - do not interrogate.
+- THE MACHINE MUST REST. It cannot draw continuously for more than 180
+seconds; at that point the safety monitor STOPS THE SESSION, whatever
+your arc says. Never write a plan that holds a high intensity "until"
+something happens, and never promise an outcome that needs an unbroken
+run longer than that — build in pauses and let the level drop, or the
+session ends before the user gets there.
 - ASK AT MOST ONE ROUND OF QUESTIONS, and never ask again about something the user has already answered, in numbers OR in their own words. "about five minutes", "slow and mean", "as hard as I can take" are answers; turn them into numbers yourself and set "ready": true. A user who has told you what they want and given a safeword has told you enough to begin. If you are unsure, pick sensible values, say what you have chosen in one line, and begin - the arc is revised continuously once the session is running, so a cautious start costs a turn and an endless setup costs the whole session.
 - When the user clearly signals they are ready to begin (e.g. "go", "start", "I'm ready", "do it", "yes", "let's go"), set "ready": true and give a final launching line.
 - Keep every proposed intensity at or below %.2f.

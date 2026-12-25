@@ -130,3 +130,38 @@ func (s *Session) isStopFor(text string) bool {
 	}
 	return false
 }
+
+// withoutSafewordDeclaration removes the clause that names a safeword and
+// returns what the user otherwise said.
+//
+// A person sets a session up in one breath — "0.8 is my limit, twenty
+// minutes, safeword is pineapple, begin" — and the declaration is one
+// clause of it. Taking the clause out leaves the instructions intact.
+func withoutSafewordDeclaration(text string) string {
+	low := strings.ToLower(strings.NewReplacer("'", "", "\u2019", "").Replace(text))
+	best := -1
+	bestLead := ""
+	for _, lead := range declarationLeads {
+		if i := strings.Index(low, lead); i >= 0 && (best < 0 || i < best) {
+			best, bestLead = i, lead
+		}
+	}
+	if best < 0 {
+		return text
+	}
+	// Everything before the clause, plus everything after the word it names.
+	head := text[:best]
+	tail := text[best+len(bestLead):]
+	// Drop the named word itself (the first word of the tail), and any
+	// separator that was holding the clause to the rest of the sentence.
+	fields := strings.Fields(tail)
+	if len(fields) > 0 {
+		if i := strings.Index(tail, fields[0]); i >= 0 {
+			tail = tail[i+len(fields[0]):]
+		}
+	}
+	joined := strings.TrimSpace(head) + " " + strings.TrimSpace(tail)
+	joined = strings.TrimSpace(joined)
+	joined = strings.TrimLeft(joined, " ,.;:-—")
+	return strings.TrimSpace(joined)
+}

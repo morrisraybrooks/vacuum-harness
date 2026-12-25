@@ -226,7 +226,7 @@ const indexHTML = `<!DOCTYPE html>
   <h1>Machine</h1>
   <span class="sub">session console</span>
   <span class="spacer"></span>
-  <a href="/settings">Settings</a>
+  <a href="/history" style="margin-right:16px">History</a><a href="/settings">Settings</a>
   <span class="mode" id="mode">dry-run</span>
 </header>
 
@@ -510,6 +510,7 @@ async function pollStatus(){
     const j = await r.json();
     const lvl = (j.level||0);
     $('#meterfill').style.width = Math.round(lvl*100)+'%';
+    const ul = (j.userLimit||0);
     const sw = j.safeword || '';
     const swEl = $('#swline');
     if(swEl){
@@ -523,7 +524,8 @@ async function pollStatus(){
     b.textContent = paused ? 'RESUME' : 'PAUSE';
     b.classList.toggle('on', paused);
     const bits = [];
-    bits.push('ceiling ' + (j.cap||0).toFixed(2));
+    bits.push('ceiling ' + (j.cap||0).toFixed(2) +
+      (ul > 0 ? '  (your limit ' + ul.toFixed(2) + ')' : ''));
     if(j.orgasms !== undefined) bits.push(j.orgasms + ' came, ' + (j.edges||0) + ' edges');
     if(j.penalizing) bits.push('PENALTY');
     if(j.planning) bits.push('setting up');

@@ -106,6 +106,13 @@ func endingLabel(out chatOutcome) (cls, label string) {
 		}
 	case "stop button":
 		cls = "stop"
+	case "grip failure":
+		// The anti-detachment backstop fired: the cup's seal was failing
+		// while the insert was still engaged. Red, and never the green a
+		// clean finish gets — a lost game rendered as "session finished"
+		// was a real bug on this page, and this is the same shape.
+		cls = "distress"
+		label = "grip failure — the cup's seal was going while you were engaged"
 	case "fault":
 		cls = "fault"
 		if d := strings.TrimSpace(out.Detail); d != "" {

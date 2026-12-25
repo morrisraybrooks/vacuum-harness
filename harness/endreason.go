@@ -21,6 +21,16 @@ const (
 	// important thing this history can tell anybody.
 	EndDistress = "distress"
 
+	// EndGripFailure: the anti-detachment backstop fired. The shell's seal
+	// was failing while the insert was still engaged.
+	//
+	// Its own reason, and not EndFault, for the same arithmetic reason
+	// EndDistress is not EndSafeword. A grip failure is the one fault that
+	// means the cup was coming off a body with a 4 mm insert undercut
+	// hooked into it, and counting it among ordinary faults would hide how
+	// often the seal actually fails behind ADC timeouts and model errors.
+	EndGripFailure = "grip failure"
+
 	// EndLost: the game reached its own lose condition.
 	//
 	// Separate from EndFinished, and that separation is a correction to an

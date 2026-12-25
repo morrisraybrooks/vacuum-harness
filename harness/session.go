@@ -1189,6 +1189,9 @@ func (s *Session) stopNow(reason string, safeword bool) Turn {
 		s.noteEndLocked(EndSafeword, s.lastStopWord)
 	case reason == "stopped from the console":
 		s.noteEndLocked(EndStopButton, "")
+	case reason == gripFailureReason:
+		s.endDetail = "the machine stopped itself: the cup's grip was failing while you were still engaged"
+		s.noteEndLocked(EndGripFailure, "")
 	case reason == distressReason:
 		// Not a safeword: the person did not choose this, the machine
 		// stopped because it was hurting them. Not "finished" either.
@@ -2303,4 +2306,30 @@ func (s *Session) noteOperatorEndLocked() {
 	defer s.mu.Unlock()
 	s.done = true
 	s.noteOperatorEndReasonLocked()
+}
+
+// gripFailureReason is the stop reason the anti-detachment backstop uses.
+const gripFailureReason = "grip failure"
+
+// ShellTripped is the anti-detachment backstop firing: the shell's seal was
+// failing while the insert was engaged. It vents and ends the session.
+//
+// WHY A TRIP ENDS THE SESSION rather than handing the shell back and
+// carrying on. Morris decided this, and the reason is that a trip is not a
+// scene beat. It means the cup was coming off a body with a 4 mm insert
+// undercut hooked into it, and an Operator narrating through that is worse
+// than a session that stops and gets restarted. The alternative — vent, tell
+// the Operator, continue — survives a one-off sensor spike, at the cost of
+// letting a real grip failure be improvised around.
+//
+// A SESSION ALREADY OVER IS LEFT ALONE. A second trip must not re-run a stop
+// whose lines may be gone, and a safeword that already ended the session
+// keeps the record: the user's own stop outranks a machine fault, because
+// the history page is the only place anyone later reads what happened.
+func (s *Session) ShellTripped() Turn {
+	if s.Done() {
+		return Turn{Role: "machine", Text: "already stopped", At: time.Now()}
+	}
+	log.Printf("session %s: shell grip failure, stopping and venting", s.ID)
+	return s.stopNow(gripFailureReason, false)
 }

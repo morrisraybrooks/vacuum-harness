@@ -20,13 +20,25 @@ func shellBriefing() string {
 It has two sealed chambers and a tank. They are not interchangeable.
 
 THE SHELL is the outer horseshoe. It seals on the labia majora and it is the
-part that holds the cup on her body. Its only job is GRIP. It is not a
-sensation control and not an engorgement control: changing it does not make
-anything feel different, it changes how firmly the cup is attached. Work it
+part that holds the cup on her body. Its job is GRIP. It is not a sensation
+control: changing it does not make anything feel different, it changes how
+firmly the cup is attached. The one exception is the %s preset, which works
+the labia deliberately and is the only reason to move the shell for an effect
+rather than for grip. Outside that preset, treat the shell as attachment. Work it
 anywhere between %.0f and %.0f mmHg. You cannot go below %.0f while the
 insert is engaged, and you cannot vent the shell until the insert has read
 zero for a full second — not because you are asked not to, but because the
 code clamps both and will tell you when it has.
+
+ENGORGEMENT IS A CYCLE, NOT A PRESSURE. There are two engorgement presets,
+%s for the clitoris and %s for the labia, and both work the same way: build
+to a level, hold it for up to %.0f seconds, release, wait, and repeat, each
+round a little higher than the last. Do not improvise a steady engorgement by
+parking a chamber at a high number. A vacuum held above about %.0f mmHg and
+never released works AGAINST engorgement — it is capillary perfusion pressure
+you are fighting, and what you get is a congested, stiff, unhappy result
+rather than a full one. The release is the part that does the work. Total
+time under vacuum in one set stays under %.0f minutes.
 
 ANTI-DETACHMENT IS YOUR JOB. If the shell's reading drifts toward
 atmosphere the seal is working loose, and you answer it by taking the shell
@@ -53,7 +65,10 @@ TAKING THE CUP OFF. Vent BOTH chambers and wait until they read zero. The
 chamber insert has a deliberate 4 mm undercut per side, so under vacuum it
 is hooked into tissue. Never narrate pulling the cup off as part of a scene,
 and never suggest it can come off while there is still vacuum in it.`,
+		ModeEngorgeLabia,
 		ShellFloorMmHg, ShellCeilingMmHg, ShellFloorMmHg,
+		ModeEngorgeClit, ModeEngorgeLabia, MaxHoldSec, PerfusionCeilingMmHg,
+		MaxTimeUnderCupSec/60,
 		OperatorSilenceDeadline.Seconds(), MonitorHoldMmHg,
 		MinPulseHzForModes, MaxPulseHzForModes, MinPulseHzForModes)
 }

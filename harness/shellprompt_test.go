@@ -12,6 +12,11 @@ import (
 // sensation" — which it did, on the first run of this file.
 func flat(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
+// flatCase collapses whitespace the same way but KEEPS CASE, for assertions
+// on the briefing's capitalised headings. flat() lowercases, which silently
+// turns a case-sensitive assertion into one that can never match.
+func flatCase(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func TestTheBriefingTeachesBothZones(t *testing.T) {
 	b := flat(shellBriefing())
 	for _, want := range []string{"shell", "insert", "grip", "detach", "tank"} {
@@ -94,5 +99,47 @@ func TestTheBriefingIsNotEmpty(t *testing.T) {
 	if len(strings.TrimSpace(shellBriefing())) < 200 {
 		t.Errorf("the briefing is %d chars; an empty briefing passes every Contains check",
 			len(shellBriefing()))
+	}
+}
+
+// THE BRIEFING MUST TEACH THE CYCLE, because a steady hold at a high number
+// is exactly what a capable agent would invent if left to reason it out, and
+// it is the one shape the research rules out. The prose is the SECOND layer
+// here as everywhere — ProfileFor's presets are the first — but an agent
+// improvising its own engorgement never reaches a preset at all.
+func TestTheBriefingTeachesTheEngorgementCycleAndBothPresets(t *testing.T) {
+	b := flatCase(shellBriefing())
+	for _, want := range []string{
+		"ENGORGEMENT IS A CYCLE, NOT A PRESSURE",
+		string(ModeEngorgeClit),
+		string(ModeEngorgeLabia),
+		"Do not improvise a steady engorgement",
+		"The release is the part that does the work",
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the briefing does not contain %q", want)
+		}
+	}
+	// The numbers must come from the constants, not from prose that drifts.
+	for _, want := range []string{
+		fmt.Sprintf("up to %.0f seconds", MaxHoldSec),
+		fmt.Sprintf("above about %.0f mmHg", PerfusionCeilingMmHg),
+		fmt.Sprintf("under %.0f minutes", MaxTimeUnderCupSec/60),
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the briefing does not state %q; a hand-typed number here drifts from the constant silently", want)
+		}
+	}
+}
+
+// AND IT MUST NOT STILL CLAIM THE SHELL HAS NO EFFECT ROLE. It said "not an
+// engorgement control" until the labia preset existed, which is now false.
+func TestTheBriefingNoLongerDeniesTheShellAnyEffectRole(t *testing.T) {
+	b := flatCase(shellBriefing())
+	if strings.Contains(b, "not an engorgement control") {
+		t.Error("the briefing still tells the agents the shell is not an engorgement control; engorge_labia makes that false")
+	}
+	if !strings.Contains(b, string(ModeEngorgeLabia)) {
+		t.Error("the briefing does not name the labia preset, so the shell's one effect role is invisible to the agents")
 	}
 }

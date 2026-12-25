@@ -66,8 +66,17 @@ func TestAnUnknownModeIsRefused(t *testing.T) {
 }
 
 // THE FOUR NAMED MODES RESOLVE.
-func TestTheFourModesResolve(t *testing.T) {
-	for _, name := range []string{"hold", "engorge", "pulse", "alternating", "HOLD", " pulse "} {
+// There are five now, not four: "engorge" split into one mode per chamber
+// on 2026-12-25. A bare "engorge" is deliberately NOT in this list — it is
+// refused, and TestABareEngorgeIsRefusedAndSaysWhichToPick covers that.
+// The purpose here is unchanged: every real name resolves, and the parser
+// stays tolerant of case and surrounding space.
+func TestTheFiveModesResolve(t *testing.T) {
+	names := []string{"HOLD", " pulse ", "  Engorge_Clit  ", "ENGORGE_LABIA"}
+	for _, m := range AllModes() {
+		names = append(names, string(m))
+	}
+	for _, name := range names {
 		if _, err := ModeFor(name); err != nil {
 			t.Errorf("mode %q was refused: %v", name, err)
 		}
@@ -84,7 +93,12 @@ func TestSteadyModesDoNotOscillate(t *testing.T) {
 		steady bool
 	}{
 		{ModeHold, true},
-		{ModeEngorge, true},
+		// ENGORGEMENT USED TO BE LISTED HERE AS STEADY, and that was the
+		// bug: a steady hold is the one shape the research rules out. Both
+		// engorge modes now cycle, so both are not steady. See
+		// engorge_test.go for why.
+		{ModeEngorgeClit, false},
+		{ModeEngorgeLabia, false},
 		{ModePulse, false},
 		{ModeAlternating, false},
 	} {
@@ -102,10 +116,15 @@ func TestSteadyModesDoNotOscillate(t *testing.T) {
 // distinguishes them and the names promise it.
 func TestHoldIsGentlerThanEngorge(t *testing.T) {
 	h, _ := ProfileFor(ModeHold)
-	e, _ := ProfileFor(ModeEngorge)
-	if !(h.High < e.High) {
-		t.Errorf("hold high %.1f is not below engorge high %.1f; the names promise otherwise",
-			h.High, e.High)
+	for _, m := range []Mode{ModeEngorgeClit, ModeEngorgeLabia} {
+		e, err := ProfileFor(m)
+		if err != nil {
+			t.Fatalf("ProfileFor(%q): %v", m, err)
+		}
+		if !(h.High < e.High) {
+			t.Errorf("hold high %.1f is not below %s high %.1f; the names promise otherwise",
+				h.High, m, e.High)
+		}
 	}
 }
 

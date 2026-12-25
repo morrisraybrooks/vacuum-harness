@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/morris/vacuum-agents/harness"
+	"github.com/morris/vacuum-agents/safety"
 	"github.com/morris/vacuum-agents/safety/limits"
 )
 
@@ -23,5 +24,25 @@ func TestTheAgentCeilingMatchesTheEnforcedCeiling(t *testing.T) {
 		t.Errorf("harness.MaxZonePressureMmHg = %.1f but limits.MaxPressureStimulationMmHg = %.1f; "+
 			"agents would be told a different ceiling than the one enforced",
 			harness.MaxZonePressureMmHg, limits.MaxPressureStimulationMmHg)
+	}
+}
+
+// THE AGENT-FACING PULSE RANGE AND THE ENFORCED ONE ARE THE SAME NUMBERS.
+//
+// harness.MinPulseHzForModes and MaxPulseHzForModes restate safety.MinPulseHz
+// and safety.MaxPulseHz for the same reason as the ceiling: harness must not
+// depend on safety. Same restatement, same drift risk, same guard.
+//
+// If these separate, the mode presets would describe a pulse the generator
+// then clamps to something else — the mode would not be the mode anybody
+// designed, and nothing would say so.
+func TestTheModePulseRangeMatchesTheEnforcedRange(t *testing.T) {
+	if harness.MinPulseHzForModes != safety.MinPulseHz {
+		t.Errorf("harness.MinPulseHzForModes = %.1f but safety.MinPulseHz = %.1f",
+			harness.MinPulseHzForModes, safety.MinPulseHz)
+	}
+	if harness.MaxPulseHzForModes != safety.MaxPulseHz {
+		t.Errorf("harness.MaxPulseHzForModes = %.1f but safety.MaxPulseHz = %.1f",
+			harness.MaxPulseHzForModes, safety.MaxPulseHz)
 	}
 }

@@ -64,6 +64,9 @@ func main() {
 		"That's one. Keep going.",
 		"I can go again. Don't stop.",
 		"Again. Finish me a second time.",
+		"Keep going.",
+		"Don't stop.",
+		"Again.",
 	}
 
 	for i, t := range turns {

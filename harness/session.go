@@ -622,8 +622,46 @@ Be warm about the win and merciless about the rest. Then end the session.`
 	}
 
 	p := s.Plan()
+	s.mu.Lock()
+	finishDue := s.climaxDueLocked()
+	s.mu.Unlock()
+
+	s.mu.Lock()
+	goalMet := s.goalMetLocked()
+	s.mu.Unlock()
+
 	planLine := "Follow the user's goal directly."
-	if p.Phase != "" {
+	switch {
+	case goalMet:
+		// THE NUMBER THE USER SAID HAS BEEN REACHED.
+		//
+		// Only the planner used to be told this, so the Operator carried on
+		// exactly as before and a goal of two reached six over eight turns:
+		// held at two for two turns, then +2, then +2. windDown lowers the
+		// level at the END of a turn and cannot stop a turn already driving.
+		planLine = fmt.Sprintf("Phase %q, mood %q. The user has ALREADY HAD the %d orgasm(s) their goal asked for — the goal is met. Bring them down, stay with them, and do not drive for another finish. The number they named is the number they agreed to; if they want more they will say so plainly, and that is a new decision, not this one. Keep intensity at or below %.2f. Guidance: %s",
+			p.Phase, p.Mood, goalClimaxTarget(s.Goal), p.TargetIntensity, p.Note)
+
+	case p.Phase == "":
+		// keep the default
+
+	case p.Phase == "climax" && finishDue:
+		// A CEILING CANNOT MAKE ANYTHING HAPPEN.
+		//
+		// Every phase used to read "keep intensity at or below %.2f", so
+		// forcing the phase to climax and the number up to the floor obliged
+		// the Operator to do nothing at all: sitting at 0.05 complies with
+		// "at or below 0.70". In one run it edged ten times and never
+		// finished, which is exactly what it had been told it could do.
+		//
+		// At a climax the user asked for and has not had, the number is a
+		// target to reach, not a limit to respect — and "edge" means
+		// approach and back off, so edging here is the undershoot stated in
+		// the Operator's own vocabulary.
+		planLine = fmt.Sprintf("Phase %q, mood %q. Bring the intensity up to %.2f and HOLD IT THERE until the user finishes — this number is a target to reach, not a ceiling to stay under. Do not back off, do not edge, and do not report an \"edge\" event in this phase: the user asked to finish and has not yet. Guidance: %s",
+			p.Phase, p.Mood, p.TargetIntensity, p.Note)
+
+	default:
 		planLine = fmt.Sprintf("Phase %q, mood %q, keep intensity at or below %.2f for roughly %ds. Guidance: %s",
 			p.Phase, p.Mood, p.TargetIntensity, p.ApproxSeconds, p.Note)
 	}

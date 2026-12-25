@@ -40,6 +40,14 @@ const (
 	ShellCeilingMmHg = 50.0
 )
 
+// InsertUndercutMm is the clitoral insert's undercut per side.
+//
+// It is the reason the shell floor exists: under vacuum the undercut hooks
+// into tissue, so dropping the grip while the insert is engaged does not
+// release a cup, it hangs one off a body. The figure was spelled out in
+// three separate places before this constant existed.
+const InsertUndercutMm = 4.0
+
 // MaxZonePressureMmHg is the ceiling any agent-commanded zone pressure is
 // clamped to. It mirrors limits.MaxPressureStimulationMmHg; it is restated
 // rather than imported so this package does not depend on safety, and

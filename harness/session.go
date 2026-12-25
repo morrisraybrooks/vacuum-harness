@@ -130,6 +130,15 @@ type Session struct {
 	// the goal box, cleared once the opening turn has carried it.
 	safewordNotice string
 
+	// insertLevel is where the insert was last commanded, 0..1. Two things
+	// need it: the shell's floor (which only holds while a body is hooked
+	// onto the insert's undercut) and the vent gate.
+	insertLevel float64
+
+	// ventGate refuses a shell vent until the insert has read zero for a
+	// full second. Created on first use.
+	ventGate *VentGate
+
 	// activePattern is the preset the session is running, or "" for none.
 	// It feeds the Operator's prompt with a playbook in set_intensity and
 	// wait terms. Cleared when the session stops, so a vented machine never
@@ -868,7 +877,7 @@ You drive the machine. Each turn you MUST reply with ONE JSON object and nothing
 {"say": "<what you tell the user>", "actions": [ {"type":"...","params":{...}} ], "events": [], "done": <bool>}
 
 Available actions and params:
-- set_intensity {"level": 0.0-1.0}
+- set_intensity {"level": 0.0-1.0, "zone": "insert" (default) or "shell"}
 - pulse {"intensity": 0.0-1.0, "duration_ms": 1-30000}
 - set_pattern {"pattern": "name"}   RECORDS THE NAME ONLY. It drives NOTHING.
 - tens {"intensity": 0.0-1.0, "duration_ms": 1-30000}
@@ -882,6 +891,19 @@ Rules:
   preset run, YOU run it, with set_intensity and wait, in the shape given
   above. Emitting set_pattern and then describing a hold you did not command
   is telling her something happened to her body that did not.
+- THE SHELL IS YOURS TO DRIVE, and it is the only thing holding the cup on
+  her. set_intensity with "zone": "shell" sets the grip; leave the zone out
+  and you are driving the insert, as before. The grip band is %.0f to %.0f
+  mmHg and nothing you send leaves it. Your sensation ceiling does NOT apply
+  to the shell — a softer scene must never mean a weaker hold — so do not
+  cut the grip because you are being gentle.
+- YOU CANNOT DROP THE GRIP WHILE THE INSERT IS ENGAGED. Below %.0f mmHg is
+  clamped up for as long as the insert is holding, because that is a body
+  hooked onto a %.0f mm undercut. Vent the insert first, then the shell.
+- SAY NOTHING ABOUT THE SHELL YOU DID NOT SEND. Before this turn you had no
+  way to touch it at all, and shell pressures were being reported that
+  nothing had ever commanded. If you did not send a shell action, you do not
+  know where the grip is.
 - YOUR CEILING RIGHT NOW IS %.2f, which is %.1f mmHg. That is the tightest of
   the game's limit, the plan's, anything she said in her own words, and the
   default — you cannot work it out yourself, so it is given to you. Do not
@@ -901,6 +923,7 @@ Rules:
 - DELIVER the goal. Unless a game rule above tells you to hold something back, see the user's stated goal through to completion rather than stalling at the edge of it. Tease on the way there, then finish what they asked for.
 - Do not keep asking the user to agree or to beg once they have told you what they want and said to begin. Act.
 - Reply with the JSON object ONLY. No markdown, no code fences, no prose outside it.`, s.persona, goalLine, gameBlock, planLine, mode, winBlock,
+		ShellFloorMmHg, ShellCeilingMmHg, ShellFloorMmHg, InsertUndercutMm,
 		capNow, IntensityToMmHg(capNow),
 		MaxZonePressureMmHg, IntensityToMmHg(0.25), IntensityToMmHg(0.50), IntensityToMmHg(0.75))
 }
@@ -1494,6 +1517,18 @@ func (s *Session) execCapped(a Action) Result {
 	var key, channel string
 	switch a.Type {
 	case ActionSetIntensity:
+		// THE ONE BRANCH. A stimulation action may now name a chamber, and
+		// the shell does not take the insert's path: the sensation cap and
+		// the ramp limiter answer "how hard should this feel", which is not
+		// the question the grip holding the cup on a body is answering.
+		// See execShell.
+		zone, err := shellZoneOf(a)
+		if err != nil {
+			return Result{Action: a, OK: false, Detail: err.Error(), At: time.Now()}
+		}
+		if zone == ZoneShell {
+			return s.execShell(clampDurations(a))
+		}
 		key, channel = "level", "pump"
 	case ActionPulse:
 		key, channel = "intensity", "pump"
@@ -1548,6 +1583,12 @@ func (s *Session) execCapped(a Action) Result {
 	// for. This ran as a deferred call on the pre-clamp action, so the duty
 	// tracker was fed the Operator's request rather than the clamped value.
 	s.recordDuty(a)
+
+	// Record where the insert now is, for the shell's floor and the vent
+	// gate. Only the pump channel moves the insert; tens does not.
+	if channel == "pump" {
+		s.sampleInsert(got)
+	}
 
 	res := s.exec.Execute(a)
 	if got != want {

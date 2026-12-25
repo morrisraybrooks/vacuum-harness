@@ -102,6 +102,10 @@ func (e *LogExecutor) Log() []Result {
 func describe(a Action) string {
 	switch a.Type {
 	case ActionSetIntensity:
+		// A shell command carries its own chamber and its own units.
+		if z, err := ZoneFor(str(a.Params, "zone")); err == nil && z == ZoneShell {
+			return shellDryRunLine(a)
+		}
 		return fmt.Sprintf("[dry-run] set intensity -> %.2f", num(a.Params, "level"))
 	case ActionPulse:
 		return fmt.Sprintf("[dry-run] pulse %.2f for %.0fms", num(a.Params, "intensity"), num(a.Params, "duration_ms"))

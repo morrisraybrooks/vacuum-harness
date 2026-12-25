@@ -182,7 +182,7 @@ var profiles = map[Mode]Profile{
 	//
 	// The shell's vacuum is what holds the cup on the body. "Release fully"
 	// on the shell means the cup falls off mid-session with the insert still
-	// hooked into tissue by its 4 mm undercut. So this cycles between the
+	// hooked into tissue by its undercut (InsertUndercutMm). So this cycles between the
 	// grip floor and the engorge level, never to zero.
 	//
 	// NOTHING IN THE RESEARCH COVERS A PARTIAL-RELEASE CYCLE. Whether 10

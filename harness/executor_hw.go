@@ -70,6 +70,17 @@ func (e *HardwareExecutor) Execute(a Action) Result {
 	var err error
 	switch a.Type {
 	case ActionSetIntensity:
+		// THE SHELL HAS NO REGULATOR YET. The machine exposes valves
+		// (SetOuterVacuumValve, SetOuterVentValve), not a setpoint, and
+		// closing the loop from a pressure to those valves needs a bench.
+		// Falling through to SetIntensity would drive the INSERT while the
+		// Operator believed it had set the grip — the set_pattern trap, on
+		// the subsystem that keeps the cup attached to a body. Refuse, and
+		// say why, so it fails in the open.
+		if z, zerr := ZoneFor(str(a.Params, "zone")); zerr == nil && z == ZoneShell {
+			err = fmt.Errorf("no shell regulator on live hardware yet: the outer chamber has valves but no closed loop to a setpoint, so a shell pressure cannot be commanded: %w", ErrNotImplemented)
+			break
+		}
 		err = e.m.SetIntensity(num(a.Params, "level"))
 	case ActionPulse:
 		err = e.m.Pulse(num(a.Params, "intensity"), msDur(a.Params, "duration_ms"))

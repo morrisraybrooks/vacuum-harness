@@ -76,7 +76,7 @@ You do not run the pump — the regulator does that, and it keeps the tank
 inside its band whether or not you are paying attention.
 
 TAKING THE CUP OFF. Vent BOTH chambers and wait until they read zero. The
-chamber insert has a deliberate 4 mm undercut per side, so under vacuum it
+chamber insert has a deliberate %.0f mm undercut per side, so under vacuum it
 is hooked into tissue. Never narrate pulling the cup off as part of a scene,
 and never suggest it can come off while there is still vacuum in it.`,
 		ModeEngorgeLabia,
@@ -84,5 +84,6 @@ and never suggest it can come off while there is still vacuum in it.`,
 		ModeEngorgeClit, ModeEngorgeLabia, MaxHoldSec, PerfusionCeilingMmHg,
 		MaxTimeUnderCupSec/60,
 		OperatorSilenceDeadline.Seconds(), MonitorHoldMmHg,
-		MinPulseHzForModes, MaxPulseHzForModes, MinPulseHzForModes)
+		MinPulseHzForModes, MaxPulseHzForModes, MinPulseHzForModes,
+		InsertUndercutMm)
 }

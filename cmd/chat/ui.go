@@ -261,6 +261,15 @@ const indexHTML = `<!DOCTYPE html>
 
 </div>
 
+<div id="ctlbar" style="display:none">
+  <div class="inner">
+    <button id="bStop" title="End the session and vent the machine">STOP</button>
+    <button id="bPause" title="Hold at rest without ending">PAUSE</button>
+    <div id="meter"><div id="meterfill"></div><span id="meterval">0.00</span></div>
+    <div id="ctlinfo"></div>
+  </div>
+</div>
+
 <div id="sendbar" style="display:none">
   <div class="inner">
     <input id="msg" placeholder="Talk to the machine…" autocomplete="off">
@@ -268,8 +277,33 @@ const indexHTML = `<!DOCTYPE html>
   </div>
 </div>
 
+<style>
+#ctlbar{position:fixed;left:0;right:0;bottom:84px;background:#16181d;
+  border-top:2px solid #3a3f4b;padding:14px 0;z-index:40}
+#ctlbar .inner{max-width:1100px;margin:0 auto;display:flex;gap:16px;
+  align-items:center;padding:0 24px;flex-wrap:wrap}
+#bStop,#bPause{font-size:30px;font-weight:800;letter-spacing:2px;
+  padding:18px 40px;border:none;border-radius:10px;cursor:pointer;
+  min-width:190px;font-family:inherit}
+#bStop{background:#c0271c;color:#fff}
+#bStop:hover{background:#e03226}
+#bPause{background:#d8a01a;color:#1a1a1a}
+#bPause:hover{background:#f0b422}
+#bPause.on{background:#2a7d46;color:#fff}
+#meter{position:relative;flex:1;min-width:240px;height:52px;background:#0c0d10;
+  border:2px solid #3a3f4b;border-radius:8px;overflow:hidden}
+#meterfill{position:absolute;left:0;top:0;bottom:0;width:0%;
+  background:linear-gradient(90deg,#2a7d46,#d8a01a,#c0271c);transition:width .25s}
+#meterval{position:absolute;right:16px;top:50%;transform:translateY(-50%);
+  font-size:30px;font-weight:800;color:#fff;text-shadow:0 0 6px #000}
+#ctlinfo{font-size:19px;color:#cfd3dc;min-width:200px;line-height:1.5}
+#sendbar{bottom:0}
+</style>
+
 <script>
 let sid = null;
+let paused = false;
+let statusTimer = null;
 let selectedGame = '';
 const $ = s => document.querySelector(s);
 const chat = $('#chat');
@@ -410,11 +444,84 @@ $('#start').onclick = async () => {
     $('#games').style.display='none';
     $('#goalbar').style.display='none';
     $('#sendbar').style.display='flex';
+    $('#ctlbar').style.display='block';
+    startStatusPolling();
     var em=$('#empty'); if(em){ em.style.display='none'; }
     if(j.done){ endUI(); } else { $('#msg').focus(); }
   } catch(e){ showErr(e.message); }
   setBusy(false);
 };
+
+// --- The console's controls. ---
+// These act on the session directly and never call the model, so they work
+// while a turn is in flight and while the LLM is unreachable, which is
+// exactly when they are most wanted. The only previous way to halt was to
+// type "stop" into the chat box and wait for a model round trip.
+
+async function ctl(path, body){
+  const r = await fetch(path, {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({session_id: sid}, body||{}))});
+  return r.json();
+}
+
+$('#bStop').onclick = async () => {
+  if(!sid) return;
+  $('#bStop').textContent = 'STOPPING…';
+  try {
+    const j = await ctl('/api/chat/stop', {});
+    if(j.text){ addTurn({role:'machine', text:j.text}); }
+  } catch(e){ showErr(e.message); }
+  $('#bStop').textContent = 'STOP';
+  stopStatusPolling();
+  endUI();
+};
+
+$('#bPause').onclick = async () => {
+  if(!sid) return;
+  try {
+    const j = await ctl('/api/chat/pause', {paused: !paused});
+    paused = !!j.paused;
+    const b = $('#bPause');
+    b.textContent = paused ? 'RESUME' : 'PAUSE';
+    b.classList.toggle('on', paused);
+  } catch(e){ showErr(e.message); }
+};
+
+// The live readout. The page showed prose and chips scrolling past and no
+// number at all, so there was no way to see what the machine was doing.
+async function pollStatus(){
+  if(!sid) return;
+  try {
+    const r = await fetch('/api/chat/status?session_id='+encodeURIComponent(sid));
+    if(!r.ok) return;              // a 404 is never drawn as a resting machine
+    const j = await r.json();
+    const lvl = (j.level||0);
+    $('#meterfill').style.width = Math.round(lvl*100)+'%';
+    const pk = (j.peak||0);
+    $('#meterval').textContent = lvl.toFixed(2) + '  peak ' + pk.toFixed(2);
+    paused = !!j.paused;
+    const b = $('#bPause');
+    b.textContent = paused ? 'RESUME' : 'PAUSE';
+    b.classList.toggle('on', paused);
+    const bits = [];
+    bits.push('ceiling ' + (j.cap||0).toFixed(2));
+    if(j.orgasms !== undefined) bits.push(j.orgasms + ' came, ' + (j.edges||0) + ' edges');
+    if(j.penalizing) bits.push('PENALTY');
+    if(j.planning) bits.push('setting up');
+    if(j.live) bits.push('LIVE HARDWARE'); else bits.push('dry-run');
+    $('#ctlinfo').innerHTML = bits.join('<br>');
+    if(j.done){ stopStatusPolling(); endUI(); }
+  } catch(e){ /* a dropped poll must never break the page */ }
+}
+function startStatusPolling(){
+  stopStatusPolling();
+  pollStatus();
+  statusTimer = setInterval(pollStatus, 1000);
+}
+function stopStatusPolling(){
+  if(statusTimer){ clearInterval(statusTimer); statusTimer = null; }
+}
 
 $('#send').onclick = async () => {
   const text = $('#msg').value.trim();

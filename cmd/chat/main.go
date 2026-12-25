@@ -106,6 +106,9 @@ func run(ctx context.Context) error {
 	})
 	mux.HandleFunc("/api/chat/new", handleNew(mgr))
 	mux.HandleFunc("/api/chat/send", handleSend(mgr))
+	mux.HandleFunc("/api/chat/stop", handleStop(mgr))
+	mux.HandleFunc("/api/chat/pause", handlePause(mgr))
+	mux.HandleFunc("/api/chat/status", handleStatus(mgr))
 	mux.HandleFunc("/api/games", handleGames)
 
 	log.Printf("vacuum chat (%s) listening on http://%s", mode, addr)

@@ -126,6 +126,9 @@ type Session struct {
 	// reaching the number their goal named. See noteAnotherRequestLocked.
 	extraOrgasms int
 
+	// paused holds the machine at rest without ending the session. See
+	// Pause.
+	paused bool
 	// planningTurns counts exchanges spent in the opening stage. See
 	// maxPlanningTurns.
 	planningTurns int
@@ -1249,6 +1252,16 @@ func (s *Session) execCapped(a Action) Result {
 	// goes back to the planner: see noteAnotherRequestLocked.
 	if isStimulation(a) {
 		s.mu.Lock()
+		paused := s.paused
+		s.mu.Unlock()
+		if paused {
+			return Result{Action: a, OK: false,
+				Detail: "refused: the session is paused"}
+		}
+	}
+
+	if isStimulation(a) {
+		s.mu.Lock()
 		met := s.goalMetLocked()
 		target := s.effectiveTargetLocked()
 		s.mu.Unlock()
@@ -1956,3 +1969,71 @@ func (s *Session) notePlanningTurnLocked() {
 	log.Printf("session %s: %d planning exchanges — beginning with the arc as it stands",
 		s.ID, s.planningTurns)
 }
+
+// Pause holds the machine at rest without ending the session.
+//
+// THE PAGE THIS MACHINE IS PLAYED ON HAD NO PAUSE AND NO STOP BUTTON. The
+// dashboard cmd/server serves has START, PAUSE and END; the chat console —
+// the page actually used — had "Start session" and "Send", and the only way
+// to halt it was to type the word "stop" into the chat box, mid-session.
+//
+// Pausing DRIVES THE LEVEL DOWN IMMEDIATELY rather than only refusing the
+// next action. Between turns nothing new is requested, so a pause that
+// merely refused would leave whatever is standing to keep standing until
+// the Operator happened to speak again.
+func (s *Session) Pause() {
+	s.mu.Lock()
+	if s.done || s.paused {
+		s.mu.Unlock()
+		return
+	}
+	s.paused = true
+	id := s.ID
+	s.mu.Unlock()
+
+	// Down first, bookkeeping second.
+	down := Action{Type: ActionSetIntensity, Params: map[string]interface{}{"level": 0.0}}
+	s.recordDuty(down)
+	_ = s.exec.Execute(down)
+	log.Printf("session %s: paused — intensity returned to 0", id)
+}
+
+// Resume lets the session run again. A session that has been stopped stays
+// stopped: resume is for a pause, never a way back from the safeword.
+func (s *Session) Resume() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done {
+		return
+	}
+	if s.paused {
+		s.paused = false
+		log.Printf("session %s: resumed", s.ID)
+	}
+}
+
+// Paused reports whether the session is holding at rest.
+func (s *Session) Paused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.paused
+}
+
+// Peak is the highest level this session has commanded.
+func (s *Session) Peak() float64 { return s.duty.Peak() }
+
+// CurrentLevel is the level standing now, for the console to display.
+func (s *Session) CurrentLevel() float64 {
+	return s.duty.CurrentLevel()
+}
+
+// Stop ends the session and leaves the machine in its safe state.
+//
+// This is the STOP button. It acts on the session directly and takes no
+// model round trip, so it works while a turn is in flight and while the LLM
+// is unreachable — the console's only previous way to halt was to type the
+// word "stop" into the chat box and wait for the model to notice it.
+//
+// safeword is false: pressing a button is not tapping out, and a game that
+// can be lost by tapping out must not record a loss for using the controls.
+func (s *Session) Stop(reason string) Turn { return s.stopNow(reason, false) }

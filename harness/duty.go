@@ -161,3 +161,19 @@ func (d *Duty) Peak() float64 {
 	defer d.mu.Unlock()
 	return d.peak
 }
+
+// CurrentLevel is the level standing right now, or zero when nothing is
+// running. For display: the console had no way to show what the machine was
+// actually doing.
+func (d *Duty) CurrentLevel(now ...time.Time) float64 {
+	t := time.Now()
+	if len(now) > 0 {
+		t = now[0]
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.running || d.expired(t) {
+		return 0
+	}
+	return d.level
+}

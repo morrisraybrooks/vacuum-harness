@@ -93,7 +93,7 @@ func TestThePlannerIsToldTheContinuousDrawLimit(t *testing.T) {
 	if !strings.Contains(low, "must rest") {
 		t.Error("the planner is not told the machine must rest")
 	}
-	if !strings.Contains(low, "180 seconds") {
+	if !strings.Contains(low, "300 seconds") {
 		t.Errorf("the planner is not told the %v second limit in words", maxContinuousSec)
 	}
 	if !strings.Contains(low, "stops the session") {

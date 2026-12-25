@@ -31,6 +31,7 @@ func handleHistory(mem *chatMemory) http.HandlerFunc {
  .r{font-weight:700;font-size:21px}
  .safeword{color:#e8705a}
  .stop{color:#e8b63a}
+ .fault{color:#e07a3a}
  .finished{color:#5fbf7a}
  .peak{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
  .goal{color:#bdbdbd;font-size:18px}
@@ -50,17 +51,7 @@ func handleHistory(mem *chatMemory) http.HandlerFunc {
 <th>ended</th><th>how it ended</th><th>peak</th><th>lasted</th>
 <th>game</th><th>came</th><th>edges</th><th>goal</th></tr>`)
 		for _, s := range rows {
-			cls := "finished"
-			label := s.Reason
-			switch s.Reason {
-			case "safeword":
-				cls = "safeword"
-				if s.Word != "" {
-					label = "safeword — \"" + s.Word + "\""
-				}
-			case "stop button":
-				cls = "stop"
-			}
+			cls, label := endingLabel(chatOutcome{Reason: s.Reason, Word: s.Word, Detail: s.Detail})
 			b.WriteString("<tr>")
 			b.WriteString("<td>" + html.EscapeString(shortTime(s.EndedAt)) + "</td>")
 			b.WriteString(`<td class="r ` + cls + `">` + html.EscapeString(label) + "</td>")
@@ -93,4 +84,39 @@ func mmss(sec int) string {
 		return "—"
 	}
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
+}
+
+// endingLabel turns an ending into the class the row is painted with and
+// the words it reads.
+//
+// A FAULT SAYS WHY. The Monitor records the rule that fired in its own
+// words and nothing ever showed them: the console said "session ended" and
+// the history said "fault". Three sessions were diagnosed by guesswork for
+// want of this sentence, and two of those guesses were wrong.
+//
+// Only a fault carries one. A safeword or a finished arc explains itself,
+// and an explanation on every row would bury the ones that matter.
+func endingLabel(out chatOutcome) (cls, label string) {
+	cls, label = "finished", out.Reason
+	switch out.Reason {
+	case "safeword":
+		cls = "safeword"
+		if out.Word != "" {
+			label = "safeword — \"" + out.Word + "\""
+		}
+	case "stop button":
+		cls = "stop"
+	case "fault":
+		cls = "fault"
+		if d := strings.TrimSpace(out.Detail); d != "" {
+			label = "fault — because " + d
+		}
+	}
+	return cls, label
+}
+
+// historyRowFor is what one ending reads as in the history.
+func historyRowFor(out chatOutcome) string {
+	_, label := endingLabel(out)
+	return label
 }

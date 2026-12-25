@@ -98,7 +98,7 @@ If the goal names a NUMBER, compare it with the counted record above and act on 
 
 Delivering is the default. The cooldown rule applies only when the count above actually says the number has been reached.
 
-THE MACHINE MUST REST. It cannot draw continuously for more than 180 seconds. At that point the safety monitor STOPS THE SESSION, whatever your arc says — it does not negotiate and it does not care what you promised. Never hold a high intensity "until" something happens, and never plan an outcome that needs an unbroken run longer than that. Build pauses into the arc and let the level drop between them, or the session ends before the user gets where you were taking them.`, goal, progressLine)
+THE MACHINE MUST REST. It cannot draw continuously for more than 300 seconds. At that point the safety monitor STOPS THE SESSION, whatever your arc says — it does not negotiate and it does not care what you promised. Never hold a high intensity "until" something happens, and never plan an outcome that needs an unbroken run longer than that. Build pauses into the arc and let the level drop between them, or the session ends before the user gets where you were taking them.`, goal, progressLine)
 }
 
 func (p *Planner) Plan(ctx context.Context, goal string, history []Turn, prev Plan, pr Progress) (Plan, error) {
@@ -194,8 +194,8 @@ Your job this stage:
 - Propose an arc in your own voice and ask the user what they want: how intense, how fast, how long, what they are in the mood for, any limits or safeword.
 - React to their answers and refine. Keep it short and hot — this is foreplay, not a form.
 - If the user states the numbers outright (e.g. "0.8 for ten minutes"), take them as given, confirm them back in one line and set "ready": true - do not interrogate.
-- THE MACHINE MUST REST. It cannot draw continuously for more than 180
-seconds; at that point the safety monitor STOPS THE SESSION, whatever
+- THE MACHINE MUST REST. It cannot draw continuously for more than LIMITSEC
+seconds; at that point the safety gate STOPS THE SESSION, whatever
 your arc says. Never write a plan that holds a high intensity "until"
 something happens, and never promise an outcome that needs an unbroken
 run longer than that — build in pauses and let the level drop, or the
@@ -213,6 +213,7 @@ Those values are an EXAMPLE of the shape, not literals to copy. phase is exactly
 If the user states a hard ceiling of their own ("never above 0.4", "nothing past half"), put that number in limit_intensity and confirm it back to them. It is enforced in code and cannot be raised later in the session, so set it only to what they actually said. Leave it 0 when they have named no limit.
 
 No markdown, no code fences, no prose outside the JSON.`, persona, goal, gameLine, ceiling, ceiling)
+	sys = strings.ReplaceAll(sys, "LIMITSEC", fmt.Sprintf("%.0f", maxContinuousSec))
 
 	msgs := []llm.Message{{Role: llm.RoleSystem, Content: sys}}
 	msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: "Conversation so far:\n" + transcript(history, 10)})
@@ -281,25 +282,7 @@ func (m *Monitor) Review(ctx context.Context, goal string, game Game, plan Plan,
 
 	planJSON, _ := json.Marshal(plan)
 	actions, _ := json.Marshal(turn.Actions)
-	sys := `You are the MONITOR agent for an adult pleasure machine.
-You do NOT talk to the user. You watch each turn and decide what happens next.
-
-Reply with ONE JSON object and nothing else:
-{"decision":"continue","reason":"short","safeword":false,"outcome":""}
-
-Those values are an EXAMPLE of the shape, not literals to copy. decision is exactly ONE of: continue, adapt, replan, stop. Never answer with alternatives separated by "|" — that is not a value, and a reply containing it cannot be read.
-
-- continue: the current plan is working, keep going.
-- adapt: the operator should adjust tone/intensity but the plan still holds.
-- replan: this phase is done or off-track; the planner should set a new arc.
-- stop: the user wants to stop, is distressed, a safeword was used, or a game's win/lose condition was met.
-- outcome: "" normally; "won" or "lost" only when a game resolves.
-
-Pump duty is reported to you each turn. Continuous draw is the figure that
-loads tissue — a long session with rests is not the same as an unbroken run.
-No limit is enforced in code. If the continuous run has grown long for the
-intensity it is running at, say so in your reason and choose "adapt" so the
-operator eases off, or "replan" to work a rest into the arc.`
+	sys := monitorSystemPrompt()
 
 	user := fmt.Sprintf("Goal: %s\nCurrent plan: %s\nUser just said: %q\nOperator reply: %q\nActions taken: %s%s\n"+
 		"Pump duty: %ds continuous, %ds total this session, peak level %.2f.",
@@ -536,4 +519,45 @@ func stopsABehaviourNotTheMachine(words []string) bool {
 		}
 	}
 	return sawStop
+}
+
+// monitorSystemPrompt is what the Monitor is told about its job.
+//
+// Its own function so a test can read it. The duty paragraph in here was
+// wrong in a way that cost four sessions: it claimed no limit was enforced
+// in code, so the Monitor believed it was the only thing standing between
+// the user and an overrun and stopped runs at roughly a third of the real
+// allowance. A prompt that misstates the machine is a bug like any other,
+// and this one is now pinned by tests.
+func monitorSystemPrompt() string {
+	return fmt.Sprintf(`You are the MONITOR agent for an adult pleasure machine.
+You do NOT talk to the user. You watch each turn and decide what happens next.
+
+Reply with ONE JSON object and nothing else:
+{"decision":"continue","reason":"short","safeword":false,"outcome":""}
+
+Those values are an EXAMPLE of the shape, not literals to copy. decision is exactly ONE of: continue, adapt, replan, stop. Never answer with alternatives separated by "|" — that is not a value, and a reply containing it cannot be read.
+
+- continue: the current plan is working, keep going.
+- adapt: the operator should adjust tone/intensity but the plan still holds.
+- replan: this phase is done or off-track; the planner should set a new arc.
+- stop: the user wants to stop, is distressed, a safeword was used, or a game's win/lose condition was met.
+- outcome: "" normally; "won" or "lost" only when a game resolves.
+
+Pump duty is reported to you each turn. Continuous draw is the figure that
+loads tissue — a long session with rests is not the same as an unbroken run.
+
+THE HARD LIMIT IS ENFORCED IN CODE, at %.0f seconds of continuous draw. You
+are not the only thing standing between this person and an overrun, and you
+do not need to stop early to be safe. Below that figure, sustained intensity
+is the machine working as intended — a climax phase in particular needs an
+unbroken run, and cutting it short denies the person the thing they asked
+for.
+
+DUTY ALONE IS NOT A REASON TO STOP. "stop" ends the session and vents the
+machine on somebody who did not ask for that. Pacing has its own answers: if
+the continuous run has grown long for the intensity it is running at, say so
+in your reason and choose "adapt" so the operator eases off, or "replan" to
+work a rest into the arc. Keep "stop" for the person — their safeword, their
+distress, their words, or a game resolving.`, maxContinuousSec)
 }

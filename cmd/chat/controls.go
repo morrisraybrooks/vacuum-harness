@@ -107,6 +107,8 @@ func handleStatus(mgr *harness.Manager) http.HandlerFunc {
 			// The word that is armed, so the console can show it rather
 			// than leaving the user to remember what they said.
 			"safeword":   s.Safeword(),
+			"endReason":  s.EndReason(),
+			"endDetail":  s.EndDetail(),
 			"cap":        s.Cap(),
 			"userLimit":  s.UserLimit(),
 			"paused":     s.Paused(),

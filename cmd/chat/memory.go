@@ -94,11 +94,14 @@ func (m *chatMemory) Started(id, game, goal string) {
 
 // chatOutcome is what a finished session is worth remembering for.
 type chatOutcome struct {
-	Peak       float64
-	Edges      int
-	Orgasms    int
-	Phase      string
-	Reason     string
+	Peak    float64
+	Edges   int
+	Orgasms int
+	Phase   string
+	Reason  string
+	// Detail is the Monitor's own words for WHY a fault fired. Empty for
+	// every other ending.
+	Detail     string
 	Word       string // the safeword that ended it, if one did
 	SecondsRun int
 }
@@ -128,6 +131,7 @@ func (m *chatMemory) Ended(id string, out chatOutcome) {
 		"orgasms":   out.Orgasms,
 		"phase":     out.Phase,
 		"reason":    out.Reason,
+		"detail":    out.Detail,
 		"word":      out.Word,
 		"seconds":   out.SecondsRun,
 		"endedAt":   time.Now().UTC().Format(time.RFC3339),
@@ -154,6 +158,7 @@ func outcomeOf(s *harness.Session, fallback string) chatOutcome {
 		Orgasms:    p.Orgasms,
 		Phase:      s.Plan().Phase,
 		Reason:     reason,
+		Detail:     s.EndDetail(),
 		Word:       s.EndWord(),
 		SecondsRun: int(s.Duration().Seconds()),
 	}
@@ -169,6 +174,7 @@ type pastSession struct {
 	Orgasms int     `json:"orgasms"`
 	Phase   string  `json:"phase"`
 	Reason  string  `json:"reason"`
+	Detail  string  `json:"detail"`
 	Word    string  `json:"word"`
 	Seconds int     `json:"seconds"`
 	EndedAt string  `json:"endedAt"`
@@ -211,6 +217,7 @@ func (m *chatMemory) Recent(n int) []pastSession {
 				Orgasms: i0(e.Data, "orgasms"),
 				Phase:   str(e.Data, "phase"),
 				Reason:  str(e.Data, "reason"),
+				Detail:  str(e.Data, "detail"),
 				Word:    str(e.Data, "word"),
 				Seconds: i0(e.Data, "seconds"),
 				EndedAt: str(e.Data, "endedAt"),

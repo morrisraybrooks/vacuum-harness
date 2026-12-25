@@ -496,7 +496,23 @@ func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) 
 			res := s.execCapped(a)
 			allResults = append(allResults, res)
 			if a.Type == ActionEndSession {
-				ended = true
+				s.mu.Lock()
+				honor := s.honorEndRequestLocked()
+				s.mu.Unlock()
+				if honor {
+					ended = true
+				} else {
+					// The machine is OFF — end_session already ran and vented
+					// it. What is refused is the DEATH, not the vent: this
+					// becomes a rest between finishes, and the planner builds
+					// the arc for the ones still owed.
+					s.mu.Lock()
+					s.needReplan = true
+					log.Printf("session %s: Operator asked to end at %d of %d finishes — "+
+						"vented, session held open, replanning",
+						s.ID, s.orgasms, s.effectiveTargetLocked())
+					s.mu.Unlock()
+				}
 			}
 		}
 		// SCORE EACH STEP AS IT HAPPENS, not once at the end of the turn.
@@ -599,7 +615,7 @@ func (s *Session) sendInner(ctx context.Context, userText string) (Turn, error) 
 		if !watch.Safeword {
 			s.mu.Lock()
 			s.endDetail = watch.Reason
-			s.noteEndLocked(EndFault, "")
+			s.noteEndLocked(s.monitorEndReasonLocked(), "")
 			s.mu.Unlock()
 		}
 		// Every stop goes through the safe state. Marking the session ended
@@ -1507,7 +1523,13 @@ const (
 // did at 0.85-0.9. Duty.Continuous measured the run and the planner was told
 // it, but nothing enforced it.
 const (
-	maxContinuousSec = 180.0
+	// RAISED FROM 180 TO 300 AT THE OWNER'S REQUEST, 2026-12-25, so that a
+	// short hard session can reach a second climax: Orgasm Control needs
+	// sustained intensity and 180s cut three playthroughs off mid-grant.
+	// Still a placeholder, now a longer one — five minutes of unbroken
+	// vacuum on tissue is a bigger claim than three, and nothing here has
+	// been measured on a body. Revert this line to 180.0 to undo it.
+	maxContinuousSec = 300.0
 	minRestSec       = 30.0
 )
 
@@ -1885,6 +1907,47 @@ func (s *Session) effectiveLimitLocked(planLimit float64) float64 {
 //
 // The exact complement of climaxDueLocked for a goal that names a number:
 // the machine is either still working toward it or finished with it.
+// monitorEndReasonLocked says how to file a session the Monitor stopped.
+//
+// A Monitor stop used to be filed as a fault without looking at what the
+// session had achieved, so a run that delivered everything asked of it
+// showed up amber in the history, beside the red of a safeword. The history
+// is where drift gets caught; a record that cries fault on good runs is one
+// nobody reads.
+//
+// The goal being met is the whole test. Short of it, something cut the run
+// off and the record says so. Caller holds s.mu.
+func (s *Session) monitorEndReasonLocked() string {
+	if s.goalMetLocked() {
+		return EndFinished
+	}
+	return EndFault
+}
+
+// honorEndRequestLocked reports whether an end_session the OPERATOR asked
+// for should actually end the session.
+//
+// It should not, while the user's own stated count is unmet. A live run
+// granted one of two finishes, said "We're not stopping, second one's
+// coming right behind", and emitted end_session in the same turn. The words
+// and the actions disagreed and the actions won.
+//
+// Only a count the USER gave is measured against (see
+// effectiveTargetLocked). With no such count there is nothing to be short
+// of, and the Operator decides — inventing a target would hold a session
+// open that everybody is finished with.
+//
+// This governs the Operator's ask alone. A safeword, the STOP button and
+// the safety Monitor all vent by calling the executor directly, never
+// through the action loop, so none of them can be held open by this.
+// Caller holds s.mu.
+func (s *Session) honorEndRequestLocked() bool {
+	if s.effectiveTargetLocked() <= 0 {
+		return true
+	}
+	return s.goalMetLocked()
+}
+
 func (s *Session) goalMetLocked() bool {
 	target := s.effectiveTargetLocked()
 	if target <= 0 {

@@ -425,6 +425,7 @@ async function post(url, body){
   return j;
 }
 
+let lastEndReason = '', lastEndDetail = '';
 function endUI(){
   $('#msg').placeholder='Session ended. Reload to play again.';
   $('#msg').disabled=true; $('#send').disabled=true;
@@ -438,7 +439,15 @@ function endUI(){
   if(bs){ bs.disabled = true; bs.style.opacity = '0.4'; bs.style.cursor = 'default'; }
   if(bp){ bp.disabled = true; bp.style.opacity = '0.4'; bp.style.cursor = 'default'; }
   const ci = $('#ctlinfo');
-  if(ci){ ci.innerHTML = 'session ended<br>machine is in its safe state'; }
+  if(ci){
+    let why = 'session ended';
+    if(lastEndReason){
+      why = lastEndReason === 'fault' && lastEndDetail
+        ? 'stopped: ' + lastEndDetail
+        : 'ended: ' + lastEndReason;
+    }
+    ci.innerHTML = why + '<br>machine is in its safe state';
+  }
 }
 
 $('#start').onclick = async () => {
@@ -511,6 +520,8 @@ async function pollStatus(){
     const lvl = (j.level||0);
     $('#meterfill').style.width = Math.round(lvl*100)+'%';
     const ul = (j.userLimit||0);
+    lastEndReason = j.endReason || '';
+    lastEndDetail = j.endDetail || '';
     const sw = j.safeword || '';
     const swEl = $('#swline');
     if(swEl){
